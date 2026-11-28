@@ -23,6 +23,7 @@ namespace BiliXbox.FeedNavigationTests
             IgnoredModeActionsPreserveCurrentRequest();
             RecommendationsClearUserMode();
             InvalidModesDoNotCorruptNavigation();
+            MediaModesSwitchAndResetPagination();
             NewQueryCanRetainExplicitUserMode();
             SectionsKeepIndependentRequests();
             TabSwitchesRestorePagesAndInvalidateOldRequests();
@@ -262,7 +263,7 @@ namespace BiliXbox.FeedNavigationTests
             state.SelectSearchMode(Controls.FeedSearchMode.Users);
             state.NextPage();
             var current = state.BeginRequest();
-            foreach (int invalid in new[] { -1, 2, int.MaxValue })
+            foreach (int invalid in new[] { -1, 4, int.MaxValue })
             {
                 bool rejected = false;
                 try { state.SelectSearchMode((Controls.FeedSearchMode)invalid); }
@@ -272,6 +273,28 @@ namespace BiliXbox.FeedNavigationTests
                     && state.Mode == Controls.FeedSearchMode.Users,
                     "Rejecting an invalid mode must preserve the active user route and request.");
             }
+        }
+
+        private static void MediaModesSwitchAndResetPagination()
+        {
+            var state = new Controls.FeedNavigationState();
+            state.Search("葬送的芙莉莲");
+            state.NextPage();
+            var oldVideo = state.BeginRequest();
+            Check(state.SelectSearchMode(Controls.FeedSearchMode.Anime),
+                "Switching to anime mode on an active search must load results.");
+            Check(state.Mode == Controls.FeedSearchMode.Anime && state.Page == 1,
+                "Anime mode resets pagination to the first page.");
+            Check(!state.IsCurrent(oldVideo), "A delayed video response cannot overwrite anime results.");
+            state.NextPage();
+            var oldAnime = state.BeginRequest();
+            Check(state.SelectSearchMode(Controls.FeedSearchMode.Film),
+                "Switching from anime to film must load results.");
+            Check(state.Mode == Controls.FeedSearchMode.Film && state.Page == 1 && !state.IsCurrent(oldAnime),
+                "Film mode is a distinct route and invalidates the anime request.");
+            state.Search("葬送的芙莉莲");
+            Check(state.Mode == Controls.FeedSearchMode.Videos && state.Page == 1,
+                "A plain new query returns to related videos.");
         }
 
         private static void NewQueryCanRetainExplicitUserMode()

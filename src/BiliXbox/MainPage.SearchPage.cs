@@ -28,7 +28,7 @@ namespace BiliXbox
             var recent = new List<Button>();
             int lastColumn = 0;
 
-            const string placeholder = "搜索视频或用户，支持 BV 号 / 视频链接";
+            const string placeholder = "搜索视频、动漫、影视或用户，支持 BV 号 / 视频链接";
             string current = _feedNavigation.IsSearch ? SearchInput.Text?.Trim() ?? "" : "";
             // The bar shows a real search glyph (the row style's text font has
             // none) and opens the native keyboard on an editor inside this page,

@@ -16,7 +16,7 @@
 
 ## 功能
 
-- **浏览**：直播、推荐、热门、动画、影视分区；关键词相关视频、BV/链接和用户搜索。分区切换保留已加载的页码、滚动与焦点，明确刷新时才重新换批。
+- **浏览**：直播、推荐、热门、动画、影视分区；关键词相关视频、动漫、影视、用户搜索，以及 BV/链接直达。动漫与影视搜索命中剧集条目后进入选集播放。分区切换保留已加载的页码、滚动与焦点，明确刷新时才重新换批。
 - **播放**：原生 DASH / MP4 播放、分 P、画质选择、缓冲速度和进度显示；分别检查片源解码和实际输出能力。支持已验证 4K HDR10 源的系统 SDR 色调映射，并将特殊帧率来源明确标为兼容试播。
 - **音频与缓冲**：播放设置中选择真实标准、杜比或 Hi-Res 无损音轨，按账号权限及系统解码器提供；高级音轨失败先回退同画质标准音轨。仅显示片源已知的采样率、位深等信息，不保证设备输出保持原始格式。按真实连续可播缓存达到 3 秒恢复，保留主动暂停与片尾处理。
 - **弹幕**：滚动、顶部和底部弹幕，显示区域、透明度、密度、字号、屏蔽规则；滚动和固定弹幕独立布局，固定弹幕显示在上层；支持平台提供的人物防挡遮罩。
@@ -66,6 +66,7 @@ pwsh -NoProfile -File tools/Test-CreatorAccess.ps1
 pwsh -NoProfile -File tools/Test-ReleaseVersion.ps1
 pwsh -NoProfile -File tools/Test-CreatorProfileRefresh.ps1
 pwsh -NoProfile -File tools/Test-Search.ps1
+pwsh -NoProfile -File tools/Test-MediaSearch.ps1
 pwsh -NoProfile -File tools/Test-HomeFeedCache.ps1
 pwsh -NoProfile -File tools/Test-PlaybackHistory.ps1
 pwsh -NoProfile -File tools/Test-PlaybackQuality.ps1
