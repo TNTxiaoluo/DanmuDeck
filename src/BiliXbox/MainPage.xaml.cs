@@ -175,12 +175,14 @@ namespace BiliXbox
             _hasNextFeed = false;
             EmptyState.Visibility = Visibility.Visible;
             bool userMode = request.IsSearch && request.Mode == FeedSearchMode.Users;
+            bool mediaMode = request.IsSearch &&
+                (request.Mode == FeedSearchMode.Anime || request.Mode == FeedSearchMode.Film);
             UserGrid.Visibility = userMode ? Visibility.Visible : Visibility.Collapsed;
             VideoGrid.Visibility = userMode ? Visibility.Collapsed : Visibility.Visible;
-            EmptyState.Text = userMode ? "正在搜索用户…" : "正在加载视频…";
+            EmptyState.Text = userMode ? "正在搜索用户…" : mediaMode ? "正在搜索剧集…" : "正在加载视频…";
             NextPage.IsEnabled = PreviousPage.IsEnabled = false;
             long accountMid = CurrentAccountMid;
-            FeedTitle.Text = request.IsSearch ? (userMode ? "用户" : "相关视频") : SectionTitle(request.Section);
+            FeedTitle.Text = request.IsSearch ? (userMode ? "用户" : mediaMode ? SearchModeTitle(request.Mode) : "相关视频") : SectionTitle(request.Section);
             UpdateSectionButtons();
             UpdateSearchModeUi(request);
             FeedNotice.Text = "";
@@ -196,6 +198,11 @@ namespace BiliXbox
                 {
                     var result = await _api.SearchUsersAsync(request.Keyword, request.Page, token);
                     users = result.Users; hasMore = result.HasMore; total = result.Total; notice = result.Notice;
+                }
+                else if (mediaMode)
+                {
+                    var result = await _api.SearchMediaAsync(request.Mode, request.Keyword, request.Page, token);
+                    items = result.Items; hasMore = result.HasMore; total = result.Total; notice = result.Notice;
                 }
                 else if (request.IsSearch)
                 {
@@ -229,10 +236,13 @@ namespace BiliXbox
                 FeedNotice.Visibility = string.IsNullOrWhiteSpace(notice) ? Visibility.Collapsed : Visibility.Visible;
                 EmptyState.Text = !request.IsSearch ? "此页暂无视频，请稍后刷新或返回上一页。" : userMode
                     ? "没有找到相关用户，请尝试其他昵称。"
+                    : mediaMode ? "没有找到相关剧集，请尝试其他关键词。"
                     : "没有找到相关视频。试试其他关键词，或输入 BV 号。";
                 int count = userMode ? users.Count : items.Count;
                 EmptyState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                SetStatus(userMode ? "已找到 " + count + " 位用户" + (total > 0 ? " · 共 " + total + " 位" : "") : "已加载 " + count + " 个视频");
+                SetStatus(userMode ? "已找到 " + count + " 位用户" + (total > 0 ? " · 共 " + total + " 位" : "")
+                    : mediaMode ? "已找到 " + count + " 个剧集" + (total > 0 ? " · 共 " + total + " 个" : "")
+                    : "已加载 " + count + " 个视频");
                 RememberHomeFeedPage(request, accountMid, items, hasMore, notice);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -241,7 +251,7 @@ namespace BiliXbox
                 if (!token.IsCancellationRequested && _feedCts == owner && _feedNavigation.IsCurrent(request) && accountMid == CurrentAccountMid)
                 {
                     EmptyState.Text = "加载失败\n" + Friendly(ex) + "\n可按下方「刷新」重试。";
-                    SetStatus((userMode ? "用户搜索失败：" : "视频加载失败：") + Friendly(ex));
+                    SetStatus((userMode ? "用户搜索失败：" : mediaMode ? "剧集搜索失败：" : "视频加载失败：") + Friendly(ex));
                 }
             }
             finally
@@ -261,17 +271,30 @@ namespace BiliXbox
         {
             SearchQueryLabel.Visibility = request.IsSearch ? Visibility.Visible : Visibility.Collapsed;
             SearchModes.Visibility = request.IsSearch ? Visibility.Visible : Visibility.Collapsed;
-            bool creator = request.Mode == FeedSearchMode.Users;
             var selected = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 251, 114, 153));
             var normal = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 37, 41, 56));
             var darkText = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 17, 19, 29));
             var lightText = new SolidColorBrush(Windows.UI.Colors.White);
-            SearchVideosButton.Background = creator ? normal : selected;
-            SearchVideosButton.Foreground = creator ? lightText : darkText;
-            SearchCreatorButton.Background = creator ? selected : normal;
-            SearchCreatorButton.Foreground = creator ? darkText : lightText;
-            Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchVideosButton, "相关视频" + (creator ? "" : "，已选择"));
-            Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchCreatorButton, "用户" + (creator ? "，已选择" : ""));
+            Button[] modeButtons = { SearchVideosButton, SearchAnimeButton, SearchFilmButton, SearchCreatorButton };
+            int active = request.Mode == FeedSearchMode.Videos ? 0 : request.Mode == FeedSearchMode.Anime ? 1
+                : request.Mode == FeedSearchMode.Film ? 2 : 3;
+            for (int i = 0; i < modeButtons.Length; ++i)
+            {
+                bool on = i == active;
+                modeButtons[i].Background = on ? selected : normal;
+                modeButtons[i].Foreground = on ? darkText : lightText;
+            }
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchVideosButton, "相关视频" + (active == 0 ? "，已选择" : ""));
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchAnimeButton, "动漫" + (active == 1 ? "，已选择" : ""));
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchFilmButton, "影视" + (active == 2 ? "，已选择" : ""));
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchCreatorButton, "用户" + (active == 3 ? "，已选择" : ""));
+        }
+
+        private static string SearchModeTitle(FeedSearchMode mode)
+        {
+            if (mode == FeedSearchMode.Anime) return "动漫";
+            if (mode == FeedSearchMode.Film) return "影视";
+            return "相关视频";
         }
 
         private async Task SelectSearchModeAsync(FeedSearchMode mode)
@@ -1971,6 +1994,8 @@ namespace BiliXbox
             else await ShowSearchInputAsync();
         }
         private async void SearchVideos_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSearchModeAsync(FeedSearchMode.Videos); }
+        private async void SearchAnime_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSearchModeAsync(FeedSearchMode.Anime); }
+        private async void SearchFilm_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSearchModeAsync(FeedSearchMode.Film); }
         private async void SearchCreator_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSearchModeAsync(FeedSearchMode.Users); }
         private async void SearchInput_KeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { e.Handled = true; await SearchAsync(); } }
         private async void Refresh_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await RefreshFeedAsync(); }

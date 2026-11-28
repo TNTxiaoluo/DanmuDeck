@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace BiliXbox.Controls
 {
-    internal enum FeedSearchMode { Videos, Users }
+    internal enum FeedSearchMode { Videos, Users, Anime, Film }
     internal enum HomeSection { Live, Recommendations, Popular, Animation, Film }
 
     internal sealed class FeedNavigationState
@@ -65,7 +65,7 @@ namespace BiliXbox.Controls
         public FeedRequest BeginRequest() => new FeedRequest(Keyword, Page, Mode, ++_revision, Section);
         public bool IsCurrent(FeedRequest request) => request != null && request.Revision == _revision;
         private static void ValidateMode(FeedSearchMode mode)
-        { if (mode != FeedSearchMode.Videos && mode != FeedSearchMode.Users) throw new ArgumentOutOfRangeException(nameof(mode)); }
+        { if (!Enum.IsDefined(typeof(FeedSearchMode), mode)) throw new ArgumentOutOfRangeException(nameof(mode)); }
     }
 
     internal sealed class FeedRequest

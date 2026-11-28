@@ -27,6 +27,14 @@ namespace BiliXbox.Models
         public string Notice { get; set; } = "";
     }
 
+    public sealed class MediaSearchPage
+    {
+        public IReadOnlyList<VideoItem> Items { get; set; } = Array.Empty<VideoItem>();
+        public bool HasMore { get; set; }
+        public long Total { get; set; }
+        public string Notice { get; set; } = "";
+    }
+
     public sealed class VideoDetail : VideoItem
     {
         public long Cid { get; set; }
