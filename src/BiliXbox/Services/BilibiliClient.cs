@@ -457,7 +457,8 @@ namespace BiliXbox.Services
             var basic = MapVideo(data);
             var parts = (data["pages"] as JArray ?? new JArray()).Select(part => new VideoPart
             {
-                Cid = Number(part, "cid"), Page = (int)Number(part, "page"), Title = Str(part, "part")
+                Cid = Number(part, "cid"), Page = (int)Number(part, "page"), Title = Str(part, "part"),
+                DurationSeconds = Number(part, "duration")
             }).ToList();
             var detail = new VideoDetail
             {

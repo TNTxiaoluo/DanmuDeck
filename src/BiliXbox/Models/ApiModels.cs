@@ -55,6 +55,15 @@ namespace BiliXbox.Models
     public sealed class CollectionEpisode : VideoItem
     {
         public long Cid { get; set; }
+        // 0 for a collection episode; the 1-based 分 P number when the entry is a part of the current video.
+        public int Page { get; set; }
+    }
+
+    // Where the signed-in account last stopped in a video (player/wbi/v2).
+    public sealed class PlaybackResumePoint
+    {
+        public long Cid { get; set; }
+        public TimeSpan Position { get; set; }
     }
 
     public sealed class VideoPart
@@ -62,6 +71,7 @@ namespace BiliXbox.Models
         public long Cid { get; set; }
         public string Title { get; set; } = "";
         public int Page { get; set; }
+        public long DurationSeconds { get; set; }
     }
 
     public enum PlaybackQualityFailure { None, ServerNotReturned, SourceUnsupported, DeviceUnsupported, CapabilityUnconfirmed, PlaybackFailed, DisplayFailed }

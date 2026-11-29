@@ -30,6 +30,19 @@ namespace BiliXbox
                 _historyUploads = new PlaybackHistoryUploadQueue(_api.ReportPlaybackHistoryAsync, HistoryReported);
         }
 
+        // Bounded so a slow history lookup never holds up playback.
+        private async Task<PlaybackResumePoint> LoadResumePointAsync(VideoDetail video, System.Threading.CancellationToken token)
+        {
+            if (!_api.IsLoggedIn || video == null) return null;
+            using (var timeout = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(2));
+                try { return await _api.GetResumePointAsync(video, timeout.Token); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+                catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is OutOfMemoryException)) { return null; }
+            }
+        }
+
         private void HistoryReported(PlaybackHistoryReport report)
         {
             // The worker has no UI affinity. A completed old-account request

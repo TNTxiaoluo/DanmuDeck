@@ -23,7 +23,7 @@ namespace BiliXbox.Controls
                 if (_pane == Pane.GiftAmount || _pane == Pane.GiftConfirm)
                 { _quote = null; OpenPane(Pane.Gifts); FocusFirstRow(); return true; }
                 var prior = _pane; _pane = Pane.None; ++_paneGeneration; _drawer.Visibility = Visibility.Collapsed; WakeChrome();
-                Focus(prior == Pane.Chat ? _chatButton : prior == Pane.Quality ? _qualityButton : prior == Pane.DanmakuSettings ? _danmakuSettingsButton : _giftButton); return true;
+                Focus(prior == Pane.Chat ? _chatButton : prior == Pane.Quality ? _qualityButton : prior == Pane.Volume ? _volumeButton : prior == Pane.DanmakuSettings ? _danmakuSettingsButton : _giftButton); return true;
             }
             if (_chrome.Visibility == Visibility.Visible) { _chrome.Visibility = Visibility.Collapsed; return true; }
             LeaveRoom(); return true;
@@ -55,7 +55,7 @@ namespace BiliXbox.Controls
                 if (_chrome.Visibility != Visibility.Visible && _pane == Pane.None) { WakeChrome(); Focus(_play); return true; }
                 WakeChrome();
                 if (_pane != Pane.None) { NavigateDrawer(current, direction); return true; }
-                var buttons = new List<Control> { _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton };
+                var buttons = new List<Control> { _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton, _volumeButton };
                 int index = buttons.IndexOf(current);
                 if (ReferenceEquals(current, _leave)) { Focus(direction == PlayerDirection.Down ? _play : _leave); return true; }
                 if (direction == PlayerDirection.Up) { Focus(_leave); return true; }

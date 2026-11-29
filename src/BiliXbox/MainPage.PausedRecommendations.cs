@@ -29,33 +29,44 @@ namespace BiliXbox
         private int _pausedRecommendationIndex = -1, _pausedCollectionIndex = -1, _pausedRecommendationFocus;
         private int _pausedTab = PausedIntroTab, _pausedPreferredTab = PausedIntroTab;
         private GridView _pausedFocusGrid;
+        private List<CollectionEpisode> _pausedEpisodes = new List<CollectionEpisode>();
 
         private bool CanOpenPausedRecommendations => !_disposed && _watching && !_creatorVisible && !_libraryVisible && !_liveVisible
             && !_sourceLoading && _media.Source != null && _video != null
-            && (!_wantsPlayback || CurrentCollectionIndex() >= 0)
             && !_dialogOpen && !_inputPaneVisible && _playerUi.Drawer == PlayerDrawer.None;
 
-        private int CurrentCollectionIndex()
-        {
-            var collection = _video?.CollectionEpisodes;
-            if (collection == null) return -1;
-            for (int index = 0; index < collection.Count; ++index)
-                if (collection[index].Bvid == _video.Bvid) return index;
-            return -1;
-        }
+        private int CurrentCollectionIndex() => PlaybackEpisodeList.CurrentIndex(_pausedEpisodes, _video?.Bvid, _currentCid);
 
+        // The 合集 page lists the collection, the video's 分 P, or both (the
+        // current episode expanded into its parts).
         private int PreparePausedCollection()
         {
+            _pausedEpisodes = PausedEpisodeEntries();
             int index = CurrentCollectionIndex();
             _pausedHasCollection = index >= 0;
             PausedCollectionGrid.Items.Clear();
             if (_pausedHasCollection)
-                foreach (var episode in _video.CollectionEpisodes) PausedCollectionGrid.Items.Add(episode);
+                foreach (var episode in _pausedEpisodes) PausedCollectionGrid.Items.Add(episode);
             PausedTabCollection.Visibility = _pausedHasCollection ? Visibility.Visible : Visibility.Collapsed;
-            PausedCollectionTitle.Text = _pausedHasCollection ? "当前第 " + (index + 1) + " / " + _video.CollectionEpisodes.Count + " 集" : "";
+            PausedTabCollection.Content = PausedCollectionIsSeason() ? "合集" : "分 P";
+            PausedCollectionTitle.Text = _pausedHasCollection ? PausedCollectionHeading(index) : "";
             if (index >= 0) _pausedCollectionIndex = index;
             PreparePausedIntro();
             return index;
+        }
+
+        private List<CollectionEpisode> PausedEpisodeEntries() => PlaybackEpisodeList.Build(_video);
+        private bool PausedCollectionIsSeason() => PlaybackEpisodeList.InCollection(_video);
+
+        private string PausedCollectionHeading(int index)
+        {
+            var entry = _pausedEpisodes[index];
+            int parts = _video?.Parts?.Count ?? 0;
+            string part = entry.Page > 0 ? "P" + entry.Page + " / 共 " + parts + " P" : "";
+            if (!PausedCollectionIsSeason()) return "当前 " + part;
+            var collection = _video.CollectionEpisodes;
+            int episode = collection.ToList().FindIndex(item => item.Bvid == _video.Bvid);
+            return "合集第 " + (episode + 1) + " / " + collection.Count + " 集" + (part.Length > 0 ? " · " + part : "");
         }
 
         private async Task OpenPausedRecommendationsAsync(bool refresh = false)
@@ -221,10 +232,17 @@ namespace BiliXbox
         private async Task OpenPausedCollectionEpisodeAsync(CollectionEpisode episode)
         {
             var collection = _video?.CollectionEpisodes;
-            if (!_pausedRecommendationsVisible || !CanOpenPausedRecommendations || collection == null
-                || episode == null || !collection.Contains(episode)) return;
+            if (!_pausedRecommendationsVisible || !CanOpenPausedRecommendations
+                || episode == null || !_pausedEpisodes.Contains(episode)) return;
             if (episode.Bvid == _video.Bvid)
             {
+                if (episode.Page > 0 && episode.Cid > 0 && episode.Cid != _currentCid)
+                {
+                    ClosePausedRecommendations(false);
+                    _wantsPlayback = true;
+                    await LoadPartAsync(episode.Cid);
+                    return;
+                }
                 ClosePausedRecommendations();
                 if (!_wantsPlayback) PlayPause_Click(PlayPauseButton, new RoutedEventArgs());
                 return;

@@ -25,6 +25,9 @@ namespace BiliXbox.Controls
         private const double FixedLifetime = 4.5;
         private const double SeekThreshold = 0.75;
         private const double MaximumLeadSeconds = 0.25;
+        // With compositor-driven motion the UI thread only admits new
+        // messages; it does not need to run on every display frame.
+        private const double AdmissionIntervalSeconds = 0.05;
 
         private readonly List<Entry> _sourceEntries = new List<Entry>();
         private readonly List<Entry> _entries = new List<Entry>();
@@ -48,6 +51,7 @@ namespace BiliXbox.Controls
         private bool _isLoaded;
         private bool _rendering;
         private bool _disposed;
+        private readonly Stopwatch _admissionClock = Stopwatch.StartNew();
 
         public DanmakuOverlay()
         {
@@ -59,6 +63,9 @@ namespace BiliXbox.Controls
 
         // Installed by the app; offline tests leave it unset (no edge drawn).
         internal static IDanmakuStrokeRenderer StrokeRenderer { get; set; }
+        // Installed by the app; offline tests leave it unset and scrolling
+        // messages are moved by per-frame transform writes instead.
+        internal static IDanmakuMotion Motion { get; set; }
 
         public DanmakuSettings Settings => _settings;
         internal Func<IReadOnlyList<CommentContentPart>, double, double, int, FrameworkElement> RichContentFactory { get; set; }
@@ -155,6 +162,7 @@ namespace BiliXbox.Controls
             // Keep the rendered clock monotonic and correct small drift through
             // its rate; real seeks and pause/buffer transitions still lock to media.
             bool smooth = !seek && _isPlaying && isPlaying;
+            bool rateChanged = Math.Abs(_playbackRate - playbackRate) > 0.001;
             _anchorSeconds = smooth
                 ? Math.Max(Math.Max(_lastRenderedSeconds, expected), seconds - MaximumLeadSeconds * playbackRate)
                 : seconds;
@@ -174,8 +182,45 @@ namespace BiliXbox.Controls
                 _nextEntry = LowerBound(seconds);
             }
 
+            if (!seek && (!smooth || rateChanged)) ResyncMotion(CurrentSeconds());
             Render(CurrentSeconds(), seek);
             UpdateRendering();
+        }
+
+        // Pause, resume, buffering and speed changes re-anchor every moving
+        // message to the media clock; ordinary samples leave animations alone.
+        private void ResyncMotion(double seconds)
+        {
+            if (Motion == null) return;
+            foreach (var visual in _visuals)
+            {
+                if (visual.Mode != 1) continue;
+                StopMotion(visual);
+                double x = ActualWidth - visual.Speed * (seconds - visual.Start);
+                visual.Translation.X = x; visual.StrokeTranslation.X = x; visual.LastX = x;
+                if (_isPlaying) StartMotion(visual, x);
+            }
+        }
+
+        private void StartMotion(Visual visual, double x)
+        {
+            if (Motion == null || !_isPlaying || visual.Speed <= 0) return;
+            double to = -visual.Width - 1;
+            double seconds = (x - to) / visual.Speed;
+            if (seconds <= 0) return;
+            try
+            {
+                visual.MotionHandle = Motion.Start(visual.MotionHandle, visual.Translation, visual.StrokeTranslation, x, to, seconds, _playbackRate);
+                visual.Animated = visual.MotionHandle != null;
+            }
+            catch (Exception) { visual.Animated = false; }
+        }
+
+        private static void StopMotion(Visual visual)
+        {
+            if (!visual.Animated) return;
+            visual.Animated = false;
+            try { Motion?.Stop(visual.MotionHandle); } catch (Exception) { }
         }
 
         /// <summary>Rewinds and stops the overlay without discarding its timeline.</summary>
@@ -231,7 +276,13 @@ namespace BiliXbox.Controls
 
         private void OnRendering(object sender, object args)
         {
-            if (!_disposed && _isPlaying && _isLoaded) Render(CurrentSeconds());
+            if (_disposed || !_isPlaying || !_isLoaded) return;
+            if (Motion != null)
+            {
+                if (_admissionClock.Elapsed.TotalSeconds < AdmissionIntervalSeconds) return;
+                _admissionClock.Restart();
+            }
+            Render(CurrentSeconds());
         }
 
         private double CurrentSeconds()
@@ -273,7 +324,7 @@ namespace BiliXbox.Controls
             for (int i = 0; i < _visuals.Count; i++)
             {
                 Visual visual = _visuals[i];
-                if (visual.Mode == 1)
+                if (visual.Mode == 1 && !visual.Animated)
                 {
                     double x = ActualWidth - visual.Speed * (seconds - visual.Start);
                     if (Math.Abs(x - visual.LastX) >= 0.25)
@@ -292,6 +343,7 @@ namespace BiliXbox.Controls
                 Visual visual = _visuals[i];
                 if (seconds >= visual.End)
                 {
+                    StopMotion(visual);
                     Children.Remove(visual.Element);
                     if (visual.StrokeShown) Children.Remove(visual.StrokeHost);
                     _visuals.RemoveAt(i);
@@ -373,6 +425,7 @@ namespace BiliXbox.Controls
             visual.Entry = entry; visual.Mode = entry.Mode; visual.Lane = lane; visual.Y = y;
             visual.Start = entry.Seconds; visual.End = end; visual.Width = width; visual.Speed = speed; visual.LastX = x;
             _visuals.Add(visual);
+            if (entry.Mode == 1) StartMotion(visual, x);
             return true;
         }
 
@@ -492,6 +545,7 @@ namespace BiliXbox.Controls
 
         private void ClearVisuals()
         {
+            foreach (var visual in _visuals) StopMotion(visual);
             Children.Clear();
             foreach (var visual in _visuals) RecycleVisual(visual);
             _visuals.Clear();
@@ -628,6 +682,9 @@ namespace BiliXbox.Controls
             public double Speed;
             public double Y, LastX;
             public Entry Entry;
+            // Compositor animation state (see IDanmakuMotion).
+            public object MotionHandle;
+            public bool Animated;
         }
     }
 }
@@ -641,5 +698,14 @@ namespace BiliXbox.Controls
     {
         FrameworkElement Create(TextBlock text);
         void Apply(FrameworkElement host, DanmakuStrokeStyle style);
+    }
+
+    // Moves a scrolling message's transforms off the UI thread. Start returns
+    // a reusable handle (the previous one may be passed back in).
+    internal interface IDanmakuMotion
+    {
+        object Start(object reuse, TranslateTransform primary, TranslateTransform secondary,
+            double fromX, double toX, double seconds, double rate);
+        void Stop(object handle);
     }
 }

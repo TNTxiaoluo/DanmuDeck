@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $code = [IO.File]::ReadAllText((Join-Path $root 'src/BiliXbox/MainPage.PausedRecommendations.cs'))
 $methods = ''
-foreach ($signature in @('private int CurrentCollectionIndex', 'private int PreparePausedCollection',
+foreach ($signature in @('private int PreparePausedCollection',
     'private async Task OpenPausedRecommendationsAsync', 'private void ClosePausedRecommendations',
     'private async Task OpenPausedCollectionEpisodeAsync', 'private bool HandlePausedRecommendationKey', 'private void ShowPausedTab', 'private void SwitchPausedTab', 'private List<int> PausedTabs', 'private void FocusPausedTabButton', 'private bool PausedHeaderFocused', 'private void ScrollPausedIntro')) {
     $match = [regex]::Match($code, '(?ms)^        ' + [regex]::Escape($signature) + '\([^\r\n]*\)\s*\{.*?^        \}')

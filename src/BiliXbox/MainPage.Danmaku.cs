@@ -31,6 +31,15 @@ namespace BiliXbox
             _danmakuMaskController = new DanmakuMaskController(DanmakuMaskHost);
             Danmaku.ApplySettings(_danmakuSettings, _danmakuCloudRules);
             UpdateDanmakuSettingsUi();
+            ApplyDanmakuEnabled(_danmakuSettingsStore.LoadEnabled());
+        }
+
+        // The 弹幕 开/关 choice persists across videos and app restarts.
+        private void ApplyDanmakuEnabled(bool enabled)
+        {
+            DanmakuToggle.IsChecked = enabled;
+            Danmaku.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            DanmakuToggle.Content = enabled ? "弹幕 开" : "弹幕 关";
         }
 
         private void DanmakuSettings_Click(object sender, RoutedEventArgs args)

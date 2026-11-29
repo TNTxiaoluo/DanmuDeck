@@ -45,6 +45,7 @@ namespace BiliXbox.Controls
                 + " quality=" + quality + " attempts=" + _watchdog.Attempts + " state=" + state
                 + " position=" + position.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                 + " liveClockMin=" + (_liveClock.Elapsed.TotalMinutes).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+            MarkLiveHostFailed(reason);
             _liveReloadInFlight = true;
             try { await LoadPlaybackAsync(quality, generation); }
             catch (Exception ex) { RecordLive("auto-reload-failed", ex); }
@@ -72,7 +73,7 @@ namespace BiliXbox.Controls
                 _chatInput.Text = ""; _uncertainChat = ""; ResetChatScroll(); _messages.Items.Clear(); _watchNotice.Text = "左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回";
                 _browse.Visibility = Visibility.Collapsed; _watch.Visibility = Visibility.Visible;
                 _drawer.Visibility = Visibility.Collapsed; _wantsPlay = true;
-                _liveClock.Reset(); _watchdog.Reset(); _overlay.Reset(); _overlay.Load(Array.Empty<DanmakuItem>()); _overlayAdmissions = 0;
+                _liveClock.Reset(); _watchdog.Reset(); ResetLiveRoute(); _overlay.Reset(); _overlay.Load(Array.Empty<DanmakuItem>()); _overlayAdmissions = 0;
                 _overlay.Visibility = _danmaku ? Visibility.Visible : Visibility.Collapsed;
                 WakeChrome(); _tick.Start(); PlaybackChanged?.Invoke(this, EventArgs.Empty); Focus(_play);
                 // The room and its chat remain usable when the streamer is
@@ -104,7 +105,9 @@ namespace BiliXbox.Controls
                 var playback = await _api.GetLivePlaybackAsync(roomId, quality, owner.Token);
                 if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
                 _watchNotice.Text = "正在连接直播视频…";
-                var candidates = new[] { playback.Url }.Concat(playback.BackupUrls ?? Array.Empty<string>()).Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToArray();
+                var candidates = await RankLiveCandidatesAsync(new[] { playback.Url }.Concat(playback.BackupUrls ?? Array.Empty<string>())
+                    .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToArray(), roomId, owner.Token);
+                if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
                 Exception failure = null; bool attached = false;
                 foreach (string address in candidates)
                 {
@@ -154,6 +157,7 @@ namespace BiliXbox.Controls
                             ? (expires.Value - now).TotalMinutes.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "unknown")
                             + " refreshInMin=" + (_watchdog.RefreshAt - now).TotalMinutes.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                             + " host=" + uri.Host);
+                        _currentLiveHost = uri.Host; ApplyLiveVolume(player);
                         _surface.SetMediaPlayer(player); player.Source = media;
                         _qualityButton.Content = string.IsNullOrWhiteSpace(playback.QualityLabel) ? "画质" : playback.QualityLabel;
                         if (_wantsPlay) player.Play();
@@ -293,6 +297,7 @@ namespace BiliXbox.Controls
             catch (Exception ex) { RecordLive("state-read-failed", ex); DisposeMedia(); SetBuffering(false); _watchNotice.Text = "直播播放器已停止，可在画质面板重新加载。"; }
             if (playing) _liveClock.Start(); else _liveClock.Stop();
             ObserveLiveWatchdog(playing);
+            KeepNearLiveEdge(playing);
             _overlay.Update(_liveClock.Elapsed, playing && _danmaku);
             FlushMessages();
             if (_pane == Pane.None && !_editing && playing && DateTimeOffset.UtcNow - _lastActivity > TimeSpan.FromSeconds(5))

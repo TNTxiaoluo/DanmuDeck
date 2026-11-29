@@ -81,6 +81,7 @@ namespace BiliXbox
             if (AppVersionInfo.IsTestBuild) InitializePlaybackDiagnostics();
             if (AppVersionInfo.IsTestBuild) BilibiliClient.PlaybackCatalogueProbe = DolbyVisionProbe.Start;
             DanmakuOverlay.StrokeRenderer = new CompositionDanmakuStrokeRenderer();
+            DanmakuOverlay.Motion = new DanmakuStoryboardMotion();
             if (Windows.Storage.ApplicationData.Current.LocalSettings.Values.TryGetValue("preferredVideoQuality", out var saved)
                 && saved is int savedQuality && savedQuality > 0)
                 // Dolby Vision is a per-video choice; an older build may have
@@ -424,7 +425,23 @@ namespace BiliXbox
                     _restorePosition = bookmark.Position;
                     _wantsPlayback = _resumeAfterOpen = bookmark.Playing && !_libraryVisible && !_creatorVisible;
                 }
-                await Task.WhenAll(LoadPartAsync(startCid, bookmark?.Quality, bookmark != null), LoadCommentsAsync(true, owner));
+                bool restore = bookmark != null;
+                // Opening a video from home, search or a collection continues
+                // where this account last stopped, like the website.
+                if (_playingEpisodeItem == null && (bookmark == null || (bookmark.Position <= TimeSpan.Zero && bookmark.Episode == null)))
+                {
+                    var resume = await LoadResumePointAsync(video, token);
+                    token.ThrowIfCancellationRequested();
+                    var part = resume == null ? null : video.Parts.FirstOrDefault(item => item.Cid == resume.Cid);
+                    if (part != null && (bookmark == null || bookmark.Cid <= 0 || bookmark.Cid == resume.Cid)
+                        && resume.Position.TotalSeconds >= 5
+                        && (part.DurationSeconds <= 0 || resume.Position.TotalSeconds < part.DurationSeconds - 10))
+                    {
+                        startCid = resume.Cid; _restorePosition = resume.Position; restore = true;
+                        SetStatus("已从上次看到的 " + MediaTimeFormatter.Format(resume.Position) + " 继续播放");
+                    }
+                }
+                await Task.WhenAll(LoadPartAsync(startCid, bookmark?.Quality, restore), LoadCommentsAsync(true, owner));
                 if (!token.IsCancellationRequested && !_creatorVisible && !_libraryVisible && !_dialogOpen && _playerUi.Drawer == PlayerDrawer.None)
                 {
                     if (_playerInput.Mode == PlayerInputMode.Controls) FocusPlayerInput();
@@ -1124,8 +1141,6 @@ namespace BiliXbox
         private void UpdatePlaybackUi()
         {
             if (_disposed) return;
-            if (_pausedRecommendationsVisible && _wantsPlayback && !_pausedHasCollection)
-                ClosePausedRecommendations();
             var session = _media.PlaybackSession;
             bool playing = _media.Source != null && _wantsPlayback && session.PlaybackState == MediaPlaybackState.Playing;
             bool opening = _sourceLoading || (_media.Source != null && session.PlaybackState == MediaPlaybackState.Opening);
@@ -1234,8 +1249,9 @@ namespace BiliXbox
         {
             if (IgnorePlayerClick()) { DanmakuToggle.IsChecked = Danmaku.Visibility == Visibility.Visible; return; }
             bool enabled = DanmakuToggle.IsChecked == true;
-            Danmaku.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-            DanmakuToggle.Content = enabled ? "弹幕 开" : "弹幕 关";
+            ApplyDanmakuEnabled(enabled);
+            try { _danmakuSettingsStore.SaveEnabled(enabled); }
+            catch (Exception ex) { SetStatus("弹幕开关已生效，但保存失败：" + Friendly(ex)); }
         }
         private void ShowControls(bool focus = false)
         {
