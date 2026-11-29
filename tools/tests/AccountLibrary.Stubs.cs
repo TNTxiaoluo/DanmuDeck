@@ -193,8 +193,9 @@ namespace BiliXbox.AccountLibraryTests
             using (var client = new BilibiliClient())
             {
                 await Login(client); var playback = await client.GetEpisodePlaybackAsync(501, 120);
-                Check(playback.QualityId == 80 && !playback.AvailableQualities.First(item => item.Id == 120).IsVisible,
-                    "PGC applies the same display capability filter and hides unavailable4K");
+                var uhd = playback.AvailableQualities.First(item => item.Id == 120);
+                Check(playback.QualityId == 80 && uhd.IsVisible && !uhd.IsAvailable && uhd.Reason.Length > 0,
+                    "PGC applies the same display capability filter and lists unavailable 4K with its reason");
             }
             Stub(request =>
             {

@@ -183,7 +183,7 @@ namespace BiliXbox.MultiTrackPlaybackTests
                     await Login(api);var result=await api.GetPlaybackAsync(Video,120);
                     var option=result.AvailableQualities.First(item=>item.Id==120);
                     Check(result.QualityId==(outcome=="Probably"?120:80),"Probably authorizes real track; other results do not");
-                    Check(option.IsVisible==(outcome!="NotSupported") && option.IsAvailable==(outcome=="Probably"),"real NotSupported hides; Maybe/exception remain pending");
+                    Check(option.IsVisible && option.IsAvailable==(outcome=="Probably") && (outcome=="Probably" || option.Reason.Length>0),"4K stays listed with its reason when NotSupported; Maybe/exception remain pending");
                     if(outcome!="Probably") Check(result.QualityFailure==(outcome=="NotSupported"?PlaybackQualityFailure.DeviceUnsupported:PlaybackQualityFailure.CapabilityUnconfirmed),
                         "device refusal and unknown capability keep distinct classifications");
                 }
@@ -248,8 +248,8 @@ namespace BiliXbox.MultiTrackPlaybackTests
             using(var api=new BilibiliClient())
             {
                 await Login(api);var messages=new List<string>();api.PlaybackDiagnostic+=messages.Add;var result=await api.GetPlaybackAsync(Video,120);
-                var chain=Chain(result);Check(chain.Count==13 && chain.Take(12).All(item=>item.QualityId==120) && chain.Last().QualityId==80,"candidate retry budget preserves final lower-resolution fallback");
-                Check(messages.Any(value=>value.Contains("omittedByBudget=3")),"retry budget omissions are explicit");
+                var chain=Chain(result);Check(chain.Count==10 && chain.Take(9).All(item=>item.QualityId==120) && chain.Last().QualityId==80,"candidate retry budget (9 same-tier) preserves final lower-resolution fallback");
+                Check(messages.Any(value=>value.Contains("omittedByBudget=6")),"retry budget omissions are explicit");
                 Check(result.PlaybackDiagnostic.Contains("track index=15"),"complete catalogue remains logged beyond retry budget");
             }
             var drm=Track(120,"hvc1.1.6.L153.90","encrypted.m4s");drm["is_drm"]=true;

@@ -258,8 +258,9 @@ namespace BiliXbox.Controls
 {
     public sealed class AccountLibraryView
     {
-        private enum LibraryPane { Overview, History, Activity }
+        private enum LibraryPane { Overview, History, Activity, Offline }
         private void RestoreActivityFocus() { }
+        private void FocusOffline() { }
         private sealed class ViewState { public LibraryPane Pane; public bool NeedsRefresh; public int SelectedIndex = 0; }
         private readonly ViewState _state = new ViewState { Pane = LibraryPane.History };
         private readonly Stack<ViewState> _trail = new Stack<ViewState>();

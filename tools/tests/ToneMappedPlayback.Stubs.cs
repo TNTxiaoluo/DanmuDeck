@@ -99,9 +99,10 @@ namespace BiliXbox.ToneMappedPlaybackTests
                     var option=result.AvailableQualities.Single(item=>item.Id==120);
                     Check(option.IsVisible&&option.IsAvailable&&option.HasPlaybackSource&&!option.IsProbe&&option.Label.Contains("色调映射"),
                         "absent rawvideo120 still offers the genuine HDR-to-SDR4K output variant");
-                    Check(!result.AvailableQualities.Single(item=>item.Id==125).IsVisible
+                    var hdrOption=result.AvailableQualities.Single(item=>item.Id==125);
+                    Check(hdrOption.IsVisible&&!hdrOption.IsAvailable&&hdrOption.Reason.Length>0
                         && !result.AvailableQualities.Single(item=>item.Id==127).IsVisible,
-                        "SDR output variant cannot re-enable unsupported HDR125 or8K127 menu options");
+                        "SDR output variant lists HDR125 as unavailable with its reason and keeps8K127 hidden");
                     var manifest=XDocument.Parse(result.DashManifest);XNamespace ns="urn:mpeg:dash:schema:mpd:2011";
                     var representation=manifest.Descendants(ns+"Representation").Single(item=>item.Attribute("id")?.Value=="video-125");
                     Check(representation.Attribute("codecs").Value=="hvc1.2.4.L153.B0"
@@ -182,8 +183,10 @@ namespace BiliXbox.ToneMappedPlaybackTests
                 using(var api=new BilibiliClient())
                 {
                     await Login(api);var result=await api.GetPlaybackAsync(Video,120);
-                    Check(result.QualityId==80&&!result.UsesSdrToneMapping,
-                        "denied or unknown SDR output cannot authorize HDR-to-SDR4K");
+                    // Xbox scales an SDR 4K decode to its system mode, so the tone-mapped
+                    // variant stays selectable without claiming a verified UHD display.
+                    Check(result.QualityId==120&&result.UsesSdrToneMapping&&result.AllowsScaledSdrOutput&&!result.FourKDisplayVerified,
+                        "denied or unknown SDR4K display keeps Xbox scaled HDR-to-SDR4K without claiming UHD output");
                 }
             }
             Stub(Data(),decode:false);
@@ -212,8 +215,10 @@ namespace BiliXbox.ToneMappedPlaybackTests
             {
                 await Login(api);var result=await api.GetPlaybackAsync(Video,120);
                 var hdr=result.AvailableQualities.Single(item=>item.Id==125);
-                Check(result.UsesSdrToneMapping&&result.QualityId==120&&hdr.IsCapabilityPending&&!hdr.IsAvailable,
-                    "independent confirmed SDR variant remains usable while HDR output is unconfirmed");
+                // On Xbox the HDMI mode list is authoritative: without an HDR10 mode the
+                // HDR tier is listed as unavailable with its reason, not left pending.
+                Check(result.UsesSdrToneMapping&&result.QualityId==120&&hdr.IsVisible&&!hdr.IsAvailable&&!hdr.IsCapabilityPending&&hdr.Reason.Length>0,
+                    "independent confirmed SDR variant remains usable while HDR output is unavailable");
             }
             return "PASS: "+_checks+" production4K HDR-source/SDR-output, raw identity, menu, MPD, authorization, audio fallback and no8K relabelling assertions (offline fixtures).";
         }
