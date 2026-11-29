@@ -207,6 +207,9 @@ jobs:
       - name: Test related video search, explicit uploader mode, and website parsing
         shell: pwsh
         run: ./tools/Test-Search.ps1
+      - name: Test anime and film keyword search, paging, and error notices
+        shell: pwsh
+        run: ./tools/Test-MediaSearch.ps1
       - name: Test actual download byte metering
         shell: pwsh
         run: ./tools/Test-DownloadSpeed.ps1

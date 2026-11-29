@@ -22,6 +22,7 @@ pwsh -NoProfile -File tools/Test-Creator.ps1
 pwsh -NoProfile -File tools/Test-CreatorAccess.ps1
 pwsh -NoProfile -File tools/Test-CreatorProfileRefresh.ps1
 pwsh -NoProfile -File tools/Test-Search.ps1
+pwsh -NoProfile -File tools/Test-MediaSearch.ps1
 pwsh -NoProfile -File tools/Test-GamepadInput.ps1
 pwsh -NoProfile -File tools/Test-HomeFeedCache.ps1
 pwsh -NoProfile -File tools/Test-HomeFeedFocus.ps1

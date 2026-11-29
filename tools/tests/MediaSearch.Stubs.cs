@@ -64,7 +64,7 @@ namespace BiliXbox.MediaSearchTests
 
         // Full pipeline: bootstrap cookie -> WBI keys -> signed typed search.
         private static void Stub(Func<Dictionary<string, string>, JObject> responder,
-            int code = 0, int size = 20, int total = 40)
+            int code = 0, int size = 20, int total = 40, Func<Dictionary<string, string>, int> codeFor = null)
         {
             Transport.Reset((request, token) =>
             {
@@ -85,6 +85,7 @@ namespace BiliXbox.MediaSearchTests
                 Check(!query.ContainsKey("page_size") && !query.ContainsKey("order"),
                     "categorized PGC search sends only search_type, keyword and page");
                 Check(query.ContainsKey("keyword") && query.ContainsKey("page"), "keyword and page are transmitted");
+                if (codeFor != null) code = codeFor(query);
                 return Transport.Json(new JObject { ["code"] = code,
                     ["data"] = code == 0 ? responder(query) : new JObject() }.ToString());
             });
@@ -96,6 +97,7 @@ namespace BiliXbox.MediaSearchTests
             await MissingFieldsAndNullScore();
             await PaginationAndSessionScope();
             await ErrorCodes();
+            await FilteredPageKeepsPaging();
             await CancellationAndBounds();
         }
 
@@ -227,6 +229,19 @@ namespace BiliXbox.MediaSearchTests
                 }
                 Check(reported, "downgraded search type becomes an explicit notice");
             }
+            Stub(query => MediaData(query["search_type"], "降级翻页", int.Parse(query["page"]), 20, 40),
+                codeFor: query => query["page"] == "2" ? -1200 : 0);
+            using (var api = Client())
+            {
+                await api.SearchMediaAsync(FeedSearchMode.Anime, "降级翻页", 1);
+                bool reported = false;
+                try { await api.SearchMediaAsync(FeedSearchMode.Anime, "降级翻页", 2); }
+                catch (BilibiliApiException ex)
+                {
+                    reported = ex.Code == -1200 && ex.Message.Contains("暂未提供");
+                }
+                Check(reported, "a downgraded later page also becomes an explicit notice");
+            }
             Stub(query => new JObject(), -412);
             using (var api = Client())
             {
@@ -234,6 +249,26 @@ namespace BiliXbox.MediaSearchTests
                 try { await api.SearchMediaAsync(FeedSearchMode.Anime, "风控", 1); }
                 catch (BilibiliApiException ex) { reported = ex.Code == -412; }
                 Check(reported, "access restriction is passed through, never replaced with empty success");
+            }
+        }
+
+        private static async Task FilteredPageKeepsPaging()
+        {
+            // Every row on page 1 lacks a season id; page 2 is still reachable.
+            Stub(query =>
+            {
+                var data = MediaData(query["search_type"], "无季号", int.Parse(query["page"]), 20, 40);
+                if (query["page"] == "1")
+                    foreach (var row in (JArray)data["result"]) row["season_id"] = 0;
+                return data;
+            });
+            using (var api = Client())
+            {
+                var first = await api.SearchMediaAsync(FeedSearchMode.Film, "无季号", 1);
+                Check(first.Items.Count == 0 && first.HasMore,
+                    "a page whose rows were all filtered still offers the next server page");
+                var second = await api.SearchMediaAsync(FeedSearchMode.Film, "无季号", 2);
+                Check(second.Items.Count == 20 && !second.HasMore, "the next page loads and ends at the last server page");
             }
         }
 

@@ -41,17 +41,7 @@ namespace BiliXbox.Services
             }
             if (page != 1)
                 throw new BilibiliApiException(-1, "请先从第1页重新搜索，再继续翻页。");
-            JToken data;
-            try
-            {
-                data = await GetTypedMediaDataAsync(searchType, keyword, page, 0, ct);
-            }
-            catch (BilibiliApiException ex) when (ex.Code == -1200)
-            {
-                // -1200 means the requested search type was downgraded/filtered.
-                // Keep it explicit instead of presenting an empty success.
-                throw new BilibiliApiException(ex.Code, "B站暂未提供这类搜索结果，请稍后重试。");
-            }
+            var data = await GetTypedMediaDataAsync(searchType, keyword, page, 0, ct);
             var result = MapMediaPage(data, page, 0);
             ct.ThrowIfCancellationRequested();
             _mediaSearchSessions[key] = new MediaSearchSession { PageSize = (int)Number(data, "pagesize") };
@@ -76,7 +66,17 @@ namespace BiliXbox.Services
                 ["search_type"] = searchType, ["keyword"] = keyword,
                 ["page"] = Invariant(page)
             };
-            var data = RequireData(await GetSignedJsonAsync("/x/web-interface/wbi/search/type", parameters, ct));
+            JToken data;
+            try
+            {
+                data = RequireData(await GetSignedJsonAsync("/x/web-interface/wbi/search/type", parameters, ct));
+            }
+            catch (BilibiliApiException ex) when (ex.Code == -1200)
+            {
+                // -1200 means the requested search type was downgraded/filtered,
+                // on any page. Keep it explicit instead of an empty success.
+                throw new BilibiliApiException(ex.Code, "B站暂未提供这类搜索结果，请稍后重试。");
+            }
             int size = (int)Number(data, "pagesize");
             // A single search must keep one real page size. A mid-search change
             // would skip or duplicate ranks, even when both pages carry data.
@@ -110,7 +110,9 @@ namespace BiliXbox.Services
             var seasons = items.OfType<AccountLibraryItem>()
                 .Where(item => item.SeasonId > 0)
                 .GroupBy(item => item.SeasonId).Select(group => group.First()).Cast<VideoItem>().ToList();
-            bool hasMore = seasons.Count > 0 && (pages > 0
+            // Paging follows the server's rows, not the filtered list: a page whose
+            // entries all lack season_id must not hide the pages after it.
+            bool hasMore = rows.Count > 0 && (pages > 0
                 ? page < Math.Min(pages, 50)
                 : total > 0 && (long)page * size < Math.Min(total, 1000));
             return new MediaSearchPage { Items = seasons, HasMore = hasMore, Total = total };
