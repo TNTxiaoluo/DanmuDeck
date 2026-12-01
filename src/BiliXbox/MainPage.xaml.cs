@@ -423,6 +423,8 @@ namespace BiliXbox
                 if (bookmark?.CollectionEpisodes?.Any(episode => episode.Bvid == video.Bvid) == true)
                     video.CollectionEpisodes = bookmark.CollectionEpisodes;
                 _video = video;
+                ResetPlayingSeason();
+                if (_playingEpisodeItem != null) _ = EnsurePlayingSeasonAsync();
                 _requestedTitle = video.Title;
                 VideoTitle.Text = video.Title;
                 VideoOwner.Text = (_playingEpisodeItem == null ? "UP · " : "剧集 · ") + video.Owner + "    " + video.PlayText;

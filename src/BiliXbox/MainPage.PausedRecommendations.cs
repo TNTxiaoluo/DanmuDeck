@@ -35,7 +35,8 @@ namespace BiliXbox
             && !_sourceLoading && _media.Source != null && _video != null
             && !_dialogOpen && !_inputPaneVisible && _playerUi.Drawer == PlayerDrawer.None;
 
-        private int CurrentCollectionIndex() => PlaybackEpisodeList.CurrentIndex(_pausedEpisodes, _video?.Bvid, _currentCid);
+        private int CurrentCollectionIndex() => _playingEpisodeItem != null ? CurrentSeasonEntryIndex()
+            : PlaybackEpisodeList.CurrentIndex(_pausedEpisodes, _video?.Bvid, _currentCid);
 
         // The 合集 page lists the collection, the video's 分 P, or both (the
         // current episode expanded into its parts).
@@ -48,18 +49,19 @@ namespace BiliXbox
             if (_pausedHasCollection)
                 foreach (var episode in _pausedEpisodes) PausedCollectionGrid.Items.Add(episode);
             PausedTabCollection.Visibility = _pausedHasCollection ? Visibility.Visible : Visibility.Collapsed;
-            PausedTabCollection.Content = PausedCollectionIsSeason() ? "合集" : "分 P";
+            PausedTabCollection.Content = _playingEpisodeItem != null ? "选集" : PausedCollectionIsSeason() ? "合集" : "分 P";
             PausedCollectionTitle.Text = _pausedHasCollection ? PausedCollectionHeading(index) : "";
             if (index >= 0) _pausedCollectionIndex = index;
             PreparePausedIntro();
             return index;
         }
 
-        private List<CollectionEpisode> PausedEpisodeEntries() => PlaybackEpisodeList.Build(_video);
+        private List<CollectionEpisode> PausedEpisodeEntries() => _playingEpisodeItem != null ? SeasonEntries(_pausedSeason) : PlaybackEpisodeList.Build(_video);
         private bool PausedCollectionIsSeason() => PlaybackEpisodeList.InCollection(_video);
 
         private string PausedCollectionHeading(int index)
         {
+            if (_playingEpisodeItem != null) return SeasonHeading();
             var entry = _pausedEpisodes[index];
             int parts = _video?.Parts?.Count ?? 0;
             string part = entry.Page > 0 ? "P" + entry.Page + " / 共 " + parts + " P" : "";
@@ -99,7 +101,9 @@ namespace BiliXbox
             PausedRecommendationRefresh.IsEnabled = false;
             try
             {
-                var videos = await _api.GetRelatedVideosAsync(bvid, owner.Token);
+                var season = _playingEpisodeItem?.SeasonId ?? 0;
+                var videos = season > 0 ? await _api.GetSeasonRecommendationsAsync(season, owner.Token)
+                    : await _api.GetRelatedVideosAsync(bvid, owner.Token);
                 if (owner != _pausedRecommendationsCts || owner.IsCancellationRequested || !_pausedRecommendationsVisible
                     || watch != _watchCts || bvid != _video?.Bvid || account != CurrentAccountMid || !CanOpenPausedRecommendations) return;
                 foreach (var item in videos) PausedRecommendationGrid.Items.Add(item);
@@ -234,6 +238,21 @@ namespace BiliXbox
             var collection = _video?.CollectionEpisodes;
             if (!_pausedRecommendationsVisible || !CanOpenPausedRecommendations
                 || episode == null || !_pausedEpisodes.Contains(episode)) return;
+            if (episode.SeasonCardId > 0) { await ShowPausedSeasonAsync(episode.SeasonCardId); return; }
+            if (episode.Episode != null)
+            {
+                if (episode.Episode.EpisodeId == _playingEpisodeItem?.EpisodeId)
+                {
+                    ClosePausedRecommendations();
+                    if (!_wantsPlayback) PlayPause_Click(PlayPauseButton, new RoutedEventArgs());
+                    return;
+                }
+                if (!episode.Episode.IsPlayable) { SetStatus(episode.Episode.UnavailableReason); return; }
+                ClosePausedRecommendations(false, true);
+                if (_pausedSeason != null) _episodeChoices = _pausedSeason.Episodes;
+                await PlaySelectedEpisodeAsync(episode.Episode);
+                return;
+            }
             if (episode.Bvid == _video.Bvid)
             {
                 if (episode.Page > 0 && episode.Cid > 0 && episode.Cid != _currentCid)
@@ -258,6 +277,7 @@ namespace BiliXbox
             ClosePausedRecommendations(false, true);
             // A related video is outside an uploader/account playlist. Do not let its end trigger that older queue.
             ClearCreatorNavigation(); ClearAccountLibraryNavigation();
+            if (item is AccountLibraryItem series && series.IsSeason) { await PlaySeasonFirstEpisodeAsync(series); return; }
             await OpenVideoAsync(item.Bvid, item.Title);
         }
 

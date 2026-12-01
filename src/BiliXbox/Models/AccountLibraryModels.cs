@@ -42,5 +42,16 @@ namespace BiliXbox.Models
         public string CoverUrl { get; set; } = "";
         public IReadOnlyList<AccountLibraryItem> Episodes { get; set; } = Array.Empty<AccountLibraryItem>();
         public string Notice { get; set; } = "";
+        // Introduction shown in the player's 简介 page.
+        public string SeasonTitle { get; set; } = "";
+        public string Evaluate { get; set; } = "";
+        public string RatingText { get; set; } = "";
+        public string PublishText { get; set; } = "";
+        public string AreaText { get; set; } = "";
+        public IReadOnlyList<string> Styles { get; set; } = Array.Empty<string>();
+        public long? Views { get; set; }
+        public long? Danmakus { get; set; }
+        // Other seasons of the same series (第一季 / 第二季 / 剧场版…), this one included.
+        public IReadOnlyList<AccountLibraryItem> Seasons { get; set; } = Array.Empty<AccountLibraryItem>();
     }
 }

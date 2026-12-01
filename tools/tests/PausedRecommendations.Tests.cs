@@ -12,7 +12,17 @@ namespace BiliXbox
         private enum VirtualKey { Left, Right, Up, Down, A }
         private enum PlayerDirection { Left, Right, Up, Down }
         private class VideoItem { public string Bvid; public IReadOnlyList<CollectionEpisode> CollectionEpisodes = Array.Empty<CollectionEpisode>(); }
-        private sealed class CollectionEpisode : VideoItem { public int Page; public long Cid; }
+        private sealed class CollectionEpisode : VideoItem { public int Page; public long Cid; public long SeasonCardId; public AccountLibraryItem Episode; }
+        private class AccountLibraryItem : VideoItem { public long EpisodeId, SeasonId; public bool IsPlayable = true, IsSeason; public string UnavailableReason = ""; }
+        private sealed class SeasonDetail { public long SeasonId; public List<AccountLibraryItem> Episodes = new List<AccountLibraryItem>(); }
+        private AccountLibraryItem _playingEpisodeItem;
+        private SeasonDetail _pausedSeason;
+        private IReadOnlyList<AccountLibraryItem> _episodeChoices;
+        private static List<CollectionEpisode> SeasonEntries(SeasonDetail season) => new List<CollectionEpisode>();
+        private string SeasonHeading() => "season";
+        private Task ShowPausedSeasonAsync(long id) => Task.CompletedTask;
+        private Task PlaySelectedEpisodeAsync(AccountLibraryItem item) => Task.CompletedTask;
+        private void SetStatus(string text) { }
         private sealed class GridView { public List<VideoItem> Items = new List<VideoItem>(); public Visibility Visibility; }
         private sealed class Panel { public Visibility Visibility; public double Height; }
         private sealed class Label { public string Text; public Visibility Visibility; }
@@ -34,6 +44,7 @@ namespace BiliXbox
             public int Requests;
             public Func<CancellationToken,Task<IReadOnlyList<VideoItem>>> Handler = token => Task.FromResult<IReadOnlyList<VideoItem>>(new[] { new VideoItem { Bvid = "related" } });
             public Task<IReadOnlyList<VideoItem>> GetRelatedVideosAsync(string bvid,CancellationToken token) { Requests++; return Handler(token); }
+            public Task<IReadOnlyList<VideoItem>> GetSeasonRecommendationsAsync(long season,CancellationToken token) { Requests++; return Handler(token); }
         }
         private bool _disposed, _watching = true, _creatorVisible, _libraryVisible, _liveVisible, _wantsPlayback, _sourceLoading, _dialogOpen, _inputPaneVisible;
         private enum PlayerDrawer { None, Settings }

@@ -217,6 +217,7 @@
           <!-- 简介 page -->
           <ScrollViewer x:Name="PausedIntroScroll" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled" IsTabStop="False">
             <StackPanel x:Name="PausedIntro" Spacing="10" Margin="8,4,8,16">
+              <Image x:Name="PausedSeasonCover" Height="240" HorizontalAlignment="Left" Stretch="Uniform" Visibility="Collapsed" AutomationProperties.Name="剧集封面" />
               <TextBlock x:Name="PausedIntroTitle" FontSize="22" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
               <StackPanel Orientation="Horizontal" Spacing="22">
                 <StackPanel Orientation="Horizontal" Spacing="7" AutomationProperties.Name="播放量"><FontIcon Glyph="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="17" Foreground="#99FFFFFF" /><TextBlock x:Name="PausedViewCount" FontSize="17" Foreground="#CCFFFFFF" VerticalAlignment="Center" /></StackPanel>

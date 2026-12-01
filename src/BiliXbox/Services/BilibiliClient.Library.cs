@@ -157,8 +157,53 @@ namespace BiliXbox.Services
                 .GroupBy(item => item.EpisodeId).Select(group => group.First()).ToList();
             if (episodeId > 0 && !episodes.Any(item => item.EpisodeId == episodeId))
                 throw new BilibiliApiException(-1, "当前剧集没有返回所选分集，请刷新后重试。");
-            return new AccountSeasonDetail { SeasonId = returned, Title = title, CoverUrl = cover, Episodes = episodes,
+            var detail = new AccountSeasonDetail { SeasonId = returned, Title = title, CoverUrl = cover, Episodes = episodes,
                 Notice = episodes.Count == 0 ? "平台暂未提供可查看的分集。" : "" };
+            try { FillSeasonIntro(detail, data); } catch (Exception ex) when (!(ex is OutOfMemoryException)) { /* The introduction is optional. */ }
+            return detail;
+        }
+
+        private static void FillSeasonIntro(AccountSeasonDetail detail, JToken data)
+        {
+            detail.SeasonTitle = PlainText(Str(data, "season_title"));
+            detail.Evaluate = PlainText(Str(data, "evaluate")).Trim();
+            var rating = data["rating"] as JObject;
+            if (rating != null && rating["score"] != null && rating["score"].Type != JTokenType.Null)
+                detail.RatingText = "评分 " + rating["score"].ToString() + (Number(rating, "count") > 0 ? "（" + FormatCount(Number(rating, "count")) + "人）" : "");
+            detail.PublishText = PlainText(Str(data["publish"], "pub_time_show"));
+            detail.AreaText = string.Join(" / ", LibraryArray(data, "areas", true).Select(area => PlainText(Str(area, "name"))).Where(name => name.Length > 0));
+            var styles = data["styles"] as JArray ?? new JArray();
+            detail.Styles = styles.Select(style => style.Type == JTokenType.String ? style.ToString() : Str(style, "name"))
+                .Select(PlainText).Where(name => name.Length > 0).Distinct().Take(12).ToList();
+            var stat = data["stat"] as JObject;
+            detail.Views = OptionalCount(stat?["views"]);
+            detail.Danmakus = OptionalCount(stat?["danmakus"]);
+            detail.Seasons = LibraryArray(data, "seasons", true).Select(item => new AccountLibraryItem
+            {
+                Key = "season:" + Invariant(Number(item, "season_id")), IsSeason = true, SeasonId = Number(item, "season_id"),
+                Title = PlainText(Str(item, "season_title")).Length > 0 ? PlainText(Str(item, "season_title")) : PlainText(Str(item, "title")),
+                CoverUrl = ImageUrl(Str(item, "cover")), Owner = detail.Title,
+                DurationText = PlainText(Str(item["new_ep"], "index_show"))
+            }).Where(item => item.SeasonId > 0).GroupBy(item => item.SeasonId).Select(group => group.First()).Take(30).ToList();
+        }
+
+        // Series that the website recommends beside a bangumi / film season.
+        public async Task<IReadOnlyList<VideoItem>> GetSeasonRecommendationsAsync(long seasonId, CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(seasonId, nameof(seasonId));
+            var root = await GetJsonAsync(Api + "/pgc/season/web/related/recommend?season_id=" + Invariant(seasonId), ct);
+            int code = ResponseCode(root);
+            if (code != 0) throw ApiError(code, Str(root, "message"));
+            var data = root["data"] ?? root["result"];
+            var list = data?["season"] as JArray ?? new JArray();
+            return list.Select(item => (VideoItem)new AccountLibraryItem
+            {
+                Key = "season:" + Invariant(Number(item, "season_id")), IsSeason = true, SeasonId = Number(item, "season_id"),
+                Title = PlainText(Str(item, "title")), CoverUrl = ImageUrl(Str(item, "cover")),
+                Owner = PlainText(Str(item, "subtitle")).Length > 0 ? PlainText(Str(item, "subtitle")) : PlainText(Str(item, "rcmd_reason")),
+                PlayText = Number(item["stat"], "view") > 0 ? FormatCount(Number(item["stat"], "view")) + "播放" : "",
+                DurationText = PlainText(Str(item["new_ep"], "index_show"))
+            }).Where(item => ((AccountLibraryItem)item).SeasonId > 0 && item.Title.Length > 0).Take(30).ToList();
         }
 
         public async Task<PlaybackInfo> GetEpisodePlaybackAsync(long episodeId, int quality = 80,
