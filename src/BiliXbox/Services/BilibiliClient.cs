@@ -56,6 +56,9 @@ namespace BiliXbox.Services
         internal static Action<JToken, Action<string>> PlaybackCatalogueProbe { get; set; }
         internal static bool DolbyVisionHlgFfmpegEnabled { get; set; } = true;
         internal static bool DolbyVisionProfile8OutputEnabled { get; set; }
+        // Test builds: Profile 8.4 under Dolby Vision output keeps the HLG
+        // transfer tag (18) or rewrites it to 14 (BT.2020) / 16 (PQ).
+        internal static int DolbyVisionHlgTransferTarget { get; set; } = 18;
 
         private void PublishPlaybackDiagnostic(string text)
         {

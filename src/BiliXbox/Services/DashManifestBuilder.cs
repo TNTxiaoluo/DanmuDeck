@@ -79,7 +79,7 @@ namespace BiliXbox.Services
         // must read primaries 9, transfer 18, matrix 9 at exactly one bit
         // position of exactly one SPS in hvcC, and the change must not create an
         // emulation-prevention start-code pattern. Otherwise null.
-        internal static KeyValuePair<long, byte[]>? FindHlgTransferPatch(byte[] init)
+        internal static KeyValuePair<long, byte[]>? FindHlgTransferPatch(byte[] init, int target = 14)
         {
             if (init == null) return null;
             KeyValuePair<long, byte[]>? found = null;
@@ -103,7 +103,7 @@ namespace BiliXbox.Services
                         if (at + length > end) return null;
                         if (type == 33)
                         {
-                            var patch = FindTransferInSps(init, at, length);
+                            var patch = FindTransferInSps(init, at, length, target);
                             if (patch == null) return null;
                             if (found != null) return null;
                             found = patch;
@@ -115,7 +115,7 @@ namespace BiliXbox.Services
             return found;
         }
 
-        private static KeyValuePair<long, byte[]>? FindTransferInSps(byte[] data, long start, int length)
+        private static KeyValuePair<long, byte[]>? FindTransferInSps(byte[] data, long start, int length, int target = 14)
         {
             KeyValuePair<long, byte[]>? found = null;
             long bits = (long)length * 8;
@@ -127,7 +127,7 @@ namespace BiliXbox.Services
                 if (first + 2 > start + length) return null;
                 int shift = (int)((p + 8) % 8);
                 int window = data[first] << 8 | data[first + 1];
-                int replaced = window & ~(0xFF << (8 - shift)) | (14 << (8 - shift));
+                int replaced = window & ~(0xFF << (8 - shift)) | ((target & 0xFF) << (8 - shift));
                 var bytes = new[] { (byte)(replaced >> 8), (byte)replaced };
                 // Refuse when the bytes around the change could form or break
                 // a 0x000000-0x000003 emulation-prevention pattern.

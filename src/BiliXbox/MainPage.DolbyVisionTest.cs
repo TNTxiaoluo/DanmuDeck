@@ -31,6 +31,20 @@ namespace BiliXbox
             return true;
         }
 
+        // Test builds: "dv84 18" keeps the HLG tag, "dv84 14" / "dv84 16"
+        // rewrites it to BT.2020 / PQ for the next Profile 8.4 playback.
+        private bool TrySetDolbyVisionHlgTarget(string query)
+        {
+            if (!AppVersionInfo.IsTestBuild || query == null) return false;
+            var parts = query.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int target;
+            if (parts.Length != 2 || !string.Equals(parts[0], "dv84", StringComparison.OrdinalIgnoreCase)
+                || !int.TryParse(parts[1], out target) || (target != 14 && target != 16 && target != 18)) return false;
+            BilibiliClient.DolbyVisionHlgTransferTarget = target;
+            SetStatus("8.4 杜比视界试验：传输特性设为 " + target + (target == 18 ? "（保留 HLG）" : target == 14 ? "（改写为 BT.2020）" : "（改写为 PQ）") + "，重新打开视频生效。");
+            return true;
+        }
+
         private async Task ShowDolbyVisionTestAsync(string url)
         {
             if (_disposed || _dialogOpen) return;
