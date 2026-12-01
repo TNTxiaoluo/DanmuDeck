@@ -57,8 +57,9 @@ namespace BiliXbox.Services
         internal static bool DolbyVisionHlgFfmpegEnabled { get; set; } = true;
         internal static bool DolbyVisionProfile8OutputEnabled { get; set; }
         // Test builds: Profile 8.4 under Dolby Vision output keeps the HLG
-        // transfer tag (18) or rewrites it to 14 (BT.2020) / 16 (PQ).
-        internal static int DolbyVisionHlgTransferTarget { get; set; } = 18;
+        // transfer tag (18, rejected: 0xC00D36B4) or rewrites it to 14 (BT.2020,
+        // wrong colours) / 16 (PQ, default: colours match the HDR10/SDR tracks).
+        internal static int DolbyVisionHlgTransferTarget { get; set; } = 16;
 
         private void PublishPlaybackDiagnostic(string text)
         {
