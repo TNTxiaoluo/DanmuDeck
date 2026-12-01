@@ -328,6 +328,8 @@ namespace BiliXbox
             ClearCreatorNavigation();
             ++_textInputRequest;
             _inputPane.TryHide();
+            string dolbyVisionTest;
+            if (TryParseDolbyVisionTest(query, out dolbyVisionTest)) { await ShowDolbyVisionTestAsync(dolbyVisionTest); return; }
             var match = Regex.Match(query, @"BV[0-9A-Za-z]{10}", RegexOptions.IgnoreCase);
             if (match.Success && mode == FeedSearchMode.Videos) { await OpenVideoAsync("BV" + match.Value.Substring(2)); return; }
             SearchHistoryStore.Record(query);
