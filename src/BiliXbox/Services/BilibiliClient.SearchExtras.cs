@@ -18,7 +18,10 @@ namespace BiliXbox.Services
         {
             term = (term ?? "").Trim();
             if (term.Length == 0 || term.Length > 100) return Array.Empty<string>();
-            var root = await GetJsonAsync("https://s.search.bilibili.com/main/suggest?main_ver=v1&term=" + Uri.EscapeDataString(term), ct);
+            // This host's charset header is not always honoured by WinRT text
+            // decoding; read the bytes and decode the documented UTF-8 JSON.
+            var request = new HttpRequestMessage(HttpMethod.Get, new Uri("https://s.search.bilibili.com/main/suggest?main_ver=v1&term=" + Uri.EscapeDataString(term)));
+            var root = ParseJson(System.Text.Encoding.UTF8.GetString(await SendBytesAsync(request, ct)));
             if (ResponseCode(root) != 0) return Array.Empty<string>();
             var tags = root["result"]?["tag"] as JArray ?? new JArray();
             return tags.Select(tag => PlainText(Str(tag, "value")).Trim())
@@ -112,7 +115,8 @@ namespace BiliXbox.Services
                     using (var response = await http.GetAsync(new Uri("https://www.bilibili.com/read/cv" + Invariant(articleId))).AsTask(timeout.Token))
                     {
                         if (!response.IsSuccessStatusCode) throw new BilibiliApiException((int)response.StatusCode, "图文读取失败（HTTP " + (int)response.StatusCode + "）。");
-                        html = await response.Content.ReadAsStringAsync().AsTask(timeout.Token);
+                        var buffer = await response.Content.ReadAsBufferAsync().AsTask(timeout.Token);
+                        html = System.Text.Encoding.UTF8.GetString(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(buffer));
                     }
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BilibiliApiException(-1, "读取图文超时，请稍后重试。"); }
