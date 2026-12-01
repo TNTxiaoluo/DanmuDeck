@@ -47,7 +47,11 @@
           <Button x:Name="SearchVideosButton" Content="相关视频" Click="SearchVideos_Click" Padding="16,8" MinHeight="40" FontSize="16" />
           <Button x:Name="SearchAnimeButton" Content="动漫" Click="SearchAnime_Click" Padding="16,8" MinHeight="40" FontSize="16" AutomationProperties.HelpText="按关键词查找番剧条目，选择后进入选集" />
           <Button x:Name="SearchFilmButton" Content="影视" Click="SearchFilm_Click" Padding="16,8" MinHeight="40" FontSize="16" AutomationProperties.HelpText="按关键词查找电影、电视剧等影视条目，选择后进入选集" />
+          <Button x:Name="SearchArticlesButton" Content="图文" Click="SearchArticles_Click" Padding="16,8" MinHeight="40" FontSize="16" AutomationProperties.HelpText="按关键词查找专栏图文，选择后在客户端阅读" />
           <Button x:Name="SearchCreatorButton" Content="用户" Click="SearchCreator_Click" Padding="16,8" MinHeight="40" FontSize="16" AutomationProperties.HelpText="按关键词查找相关用户，选择用户后进入主页" />
+          <Button x:Name="SearchFilterButton" Click="SearchFilter_Click" Padding="14,8" MinHeight="40" FontSize="16" AutomationProperties.Name="筛选与排序" AutomationProperties.HelpText="选择排序方式、发布时间和视频时长">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71C;" FontFamily="Segoe MDL2 Assets" FontSize="16" /><TextBlock x:Name="SearchFilterLabel" Text="筛选" /></StackPanel>
+          </Button>
         </StackPanel>
         <TextBlock x:Name="FeedNotice" Grid.Row="1" Foreground="#B7BECE" FontSize="15" TextWrapping="Wrap" Margin="4,0,4,12" Visibility="Collapsed" />
         <GridView x:Name="VideoGrid" Grid.Row="2" ItemsSource="{x:Bind Videos}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Video_ItemClick" Padding="20,18,20,24" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.VerticalScrollMode="Enabled" ScrollViewer.VerticalScrollBarVisibility="Hidden" XYFocusKeyboardNavigation="Enabled">

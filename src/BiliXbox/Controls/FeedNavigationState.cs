@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace BiliXbox.Controls
 {
-    internal enum FeedSearchMode { Videos, Users, Anime, Film }
+    internal enum FeedSearchMode { Videos, Users, Anime, Film, Articles }
     internal enum HomeSection { Live, Recommendations, Popular, Animation, Film }
 
     internal sealed class FeedNavigationState

@@ -92,6 +92,8 @@ namespace BiliXbox
 
         private bool ScrollGamepadSurface(double delta)
         {
+            if (!_disposed && _tvPanelScrollsContent && IsTvPanelOpen && !_inputPaneVisible)
+            { TvPanelScroll.ChangeView(null, Math.Max(0, TvPanelScroll.VerticalOffset + delta), null, true); return true; }
             if (_disposed || _dialogOpen || _inputPaneVisible || IsNativeGamepadEditorActive) return false;
             if (_liveVisible) return LiveHub.ScrollBy(delta);
             if (_libraryVisible) return AccountLibrary.ScrollBy(delta);
