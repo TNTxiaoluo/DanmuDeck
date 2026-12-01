@@ -84,13 +84,14 @@ namespace BiliXbox
             panel.Children.Add(new TextBlock { Text = "音画质量：B 站搜索接口没有提供这个筛选项，暂不支持。", FontSize = 14, Opacity = 0.7,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Foreground = new SolidColorBrush(Color.FromArgb(255, 0xF2, 0xF2, 0xF7)) });
             var reset = CreateTvPanelRow("恢复默认", () => { pending = VideoSearchFilter.Default; foreach (var update in updates) update(); });
-            var done = CreateTvPanelRow("应用筛选", () => FinishTvPanel(true));
+            var done = CreateTvPanelRow("完成", () => FinishTvPanel(true));
             foreach (var row in new[] { reset, done }) { row.HorizontalAlignment = HorizontalAlignment.Stretch; panel.Children.Add(row); rows.Add(row); }
             foreach (var update in updates) update();
 
-            bool accepted = await ShowTvPanelAsync("筛选与排序", panel, rows, rows.FirstOrDefault(row => row.Content as string != null && ((string)row.Content).StartsWith("✓")) ?? done);
-            // B closes without changing the search; 应用 runs it again.
-            if (!accepted || _disposed || pending.Key == original.Key) return;
+            await ShowTvPanelAsync("筛选与排序", panel, rows, rows.FirstOrDefault(row => row.Content as string != null && ((string)row.Content).StartsWith("✓")) ?? done);
+            // Choosing an option is the change: closing with B applies it as
+            // well as 应用 (the panel offers 恢复默认 to undo).
+            if (_disposed || pending.Key == original.Key) return;
             _videoSearchFilter = pending;
             if (_feedNavigation.Mode != FeedSearchMode.Videos) return;
             _feedNavigation.Refresh();
