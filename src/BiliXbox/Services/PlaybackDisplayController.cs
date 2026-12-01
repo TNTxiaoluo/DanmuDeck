@@ -77,15 +77,18 @@ namespace BiliXbox.Services
                 // rate, switching only HDR/SDR. If HDR10 cannot be matched, use per-source rules.
                 if (HdmiOutputSettings.FollowSystem && await PrepareFollowSystemAsync(playback, hdr, ct, resetVersion)) return true;
                 ct.ThrowIfCancellationRequested();
-                bool highResolution = width > 1920 || height > 1080;
-                if (!hdr && !highResolution)
+                bool requires4K = width >= 3000 || height >= 2160 || playback.QualityId == 120;
+                // SDR below 4K (including wide 2160x1080 / 2560x1080 1080P
+                // sources) plays in the current system mode; the console
+                // scales it. Requiring an HDMI mode at least as wide as the
+                // source fails on 1080p consoles and dropped such videos to 720P.
+                if (!hdr && !requires4K)
                 {
                     Diagnostic = "action=default-for-hd owned=" + _ownsMode;
                     await ResetCoreAsync();
                     ct.ThrowIfCancellationRequested();
                     return !_ownsMode && resetVersion == Volatile.Read(ref _resetVersion);
                 }
-                bool requires4K = width >= 3000 || height >= 2160 || playback.QualityId == 120;
                 if (scaledSdrAllowed && !playback.FourKDisplayVerified)
                     return await UseDefaultSdrAsync(ct, resetVersion);
                 if ((hdr && !playback.Hdr10DisplayVerified)
