@@ -46,7 +46,7 @@ namespace BiliXbox.Services
             var data = RequireData(root);
             var dash = data["dash"];
             var rawVideos = dash?["video"] as JArray ?? new JArray();
-            if (!DashManifestBuilder.DolbyVisionOutputAvailable && rawVideos.Any(DashManifestBuilder.IsDolbyVision)
+            if (!DashManifestBuilder.DolbyVisionOutputAvailable && rawVideos.Any(track => DashManifestBuilder.IsDolbyVision(track) || DashManifestBuilder.IsDolbyVisionProfile8(track))
                 && PlaybackCodecSupport.CaptureDisplayModes().HasDolbyVisionMode)
                 DashManifestBuilder.DolbyVisionOutputAvailable = true;
             await CheckDolbyVisionProfile8Async(rawVideos, ct);

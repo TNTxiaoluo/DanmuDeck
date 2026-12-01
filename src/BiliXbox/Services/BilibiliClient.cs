@@ -569,7 +569,7 @@ namespace BiliXbox.Services
             // Dolby Vision tracks pass the prefilter only after the HDMI
             // connection has offered a Dolby Vision mode in this session (sticky:
             // the TV may stop listing it while another HDR mode is active).
-            if (!DashManifestBuilder.DolbyVisionOutputAvailable && rawVideos.Any(DashManifestBuilder.IsDolbyVision)
+            if (!DashManifestBuilder.DolbyVisionOutputAvailable && rawVideos.Any(track => DashManifestBuilder.IsDolbyVision(track) || DashManifestBuilder.IsDolbyVisionProfile8(track))
                 && PlaybackCodecSupport.CaptureDisplayModes().HasDolbyVisionMode)
                 DashManifestBuilder.DolbyVisionOutputAvailable = true;
             await CheckDolbyVisionProfile8Async(rawVideos, ct);
