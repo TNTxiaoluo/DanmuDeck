@@ -432,7 +432,7 @@ namespace BiliXbox
             _pausedFocusGrid = grid;
             if (grid == PausedCollectionGrid) _pausedCollectionIndex = index;
             else if (grid == PausedRecommendationGrid) _pausedRecommendationIndex = index;
-            else { _seasonRow = _seasonGrids.IndexOf(grid); _seasonCol = index; grid.StartBringIntoView(); }
+            else { _seasonRow = _seasonGrids.IndexOf(grid); _seasonCol = index; ScrollSeasonRowIntoView(_seasonRow); }
             object item = grid.Items[index];
             try {
             grid.ScrollIntoView(item, ScrollIntoViewAlignment.Default);

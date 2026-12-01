@@ -66,6 +66,28 @@ namespace BiliXbox
             return true;
         }
 
+        // Keep the whole focused row, its season title included, inside the
+        // scroller; the platform's bring-into-view left the last row cut off.
+        private void ScrollSeasonRowIntoView(int row)
+        {
+            if (row < 0 || row >= _seasonGrids.Count) return;
+            try
+            {
+                PausedSeasonScroll.UpdateLayout();
+                var grid = _seasonGrids[row];
+                int headerIndex = PausedSeasonRows.Children.IndexOf(grid) - 1;
+                var top = headerIndex >= 0 ? (FrameworkElement)PausedSeasonRows.Children[headerIndex] : grid;
+                double y = top.TransformToVisual(PausedSeasonRows).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                double bottom = grid.TransformToVisual(PausedSeasonRows).TransformPoint(new Windows.Foundation.Point(0, grid.ActualHeight)).Y;
+                double viewport = PausedSeasonScroll.ViewportHeight, offset = PausedSeasonScroll.VerticalOffset;
+                double target = offset;
+                if (y < offset) target = y;
+                else if (bottom > offset + viewport) target = Math.Min(y, bottom - viewport);
+                if (Math.Abs(target - offset) > 1) PausedSeasonScroll.ChangeView(null, Math.Max(0, target), null, false);
+            }
+            catch (Exception) { /* Layout may be changing while the panel closes. */ }
+        }
+
         private static void FillSeasonRow(GridView grid, AccountSeasonDetail season)
         {
             grid.Items.Clear();
