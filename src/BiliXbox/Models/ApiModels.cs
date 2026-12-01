@@ -156,6 +156,11 @@ namespace BiliXbox.Models
         // Profile 8.4: decoded by FFmpegInteropX (FFmpeg D3D11 hardware decoding)
         // keeping HLG under HDR output; CodecFallback is the SDR variant.
         public bool DolbyVisionHlgFfmpeg { get; set; }
+        // Experimental (test builds): Profile 8.1 sent as Dolby Vision under
+        // HDMI Dolby Vision output instead of its HDR10 base layer.
+        // 1 = sample entry renamed to dvh1/dvhe, dvvC kept; 2 = also dvvC→dvcC.
+        // CodecFallback leads back to the HDR10 base layer.
+        public int DolbyVisionProfile8Output { get; set; }
         // Played from the offline cache (OfflineCache entry id); no network source.
         public string OfflineEntryId { get; set; } = "";
         public bool UsesSdrToneMapping { get; set; }

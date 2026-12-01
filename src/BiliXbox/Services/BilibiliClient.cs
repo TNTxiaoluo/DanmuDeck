@@ -55,6 +55,7 @@ namespace BiliXbox.Services
         // the Dolby Vision probe); offline tests leave it unset.
         internal static Action<JToken, Action<string>> PlaybackCatalogueProbe { get; set; }
         internal static bool DolbyVisionHlgFfmpegEnabled { get; set; } = true;
+        internal static bool DolbyVisionProfile8OutputEnabled { get; set; }
 
         private void PublishPlaybackDiagnostic(string text)
         {
@@ -829,6 +830,24 @@ namespace BiliXbox.Services
                     trial.DolbyVisionHlgAsSdr = false;
                     trial.CodecFallback = candidate;
                     candidate = trial;
+                }
+                if (DolbyVisionProfile8OutputEnabled && requestedQuality == 126 && DashManifestBuilder.DolbyVisionOutputAvailable
+                    && candidate.DolbyVisionBaseLayer && !candidate.DolbyVisionHlgAsSdr && !candidate.DolbyVisionHlgFfmpeg)
+                {
+                    // Profile 8.1: try true Dolby Vision output first (two
+                    // signalling variants), then the HDR10 base layer as before.
+                    var baseLayer = candidate;
+                    for (int variant = 2; variant >= 1; --variant)
+                    {
+                        var trial = CreateDashPlayback(data, track, selectedAudio, duration, requestedQuality, provided, rawVideos,
+                            capabilities.HardwareHevc.Contains(track), capabilities.FourKDisplay.Contains(track), capabilities.Hdr10Display.Contains(track),
+                            capabilities.BlockedQualities, capabilities.UnknownQualities, capabilities.Diagnostic);
+                        trial.IsDolbyVision = true; trial.IsHdr10 = false; trial.DolbyVisionBaseLayer = false;
+                        trial.DolbyVisionProfile8Output = variant;
+                        trial.CodecFallback = candidate;
+                        candidate = trial;
+                    }
+                    PublishPlaybackDiagnostic("dolby-vision-p8-output-plan variants=2 baseLayerFallback=" + (baseLayer != null));
                 }
                 next = candidate;
             }

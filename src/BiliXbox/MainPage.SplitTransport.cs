@@ -59,6 +59,19 @@ namespace BiliXbox
             try
             {
                 var prefix = await stream.ReadPrefixAsync(token);
+                if (track == "video" && playback.DolbyVisionProfile8Output > 0)
+                {
+                    // Experiment: present Profile 8.1 as Dolby Vision instead of
+                    // hiding its configuration box.
+                    long entry = DolbyVisionBaseLayer.FindHevcSampleEntryType(prefix);
+                    if (entry < 0) throw new DolbyVisionProfile8PatchException();
+                    bool hev1 = prefix[entry + 3] == (byte)'1' && prefix[entry + 2] == (byte)'v' && prefix[entry + 1] == (byte)'e';
+                    stream.PatchBytes((ulong)entry, hev1 ? DolbyVisionBaseLayer.DvheType : DolbyVisionBaseLayer.Dvh1Type);
+                    var boxes = DolbyVisionBaseLayer.FindConfigBoxTypes(prefix);
+                    if (playback.DolbyVisionProfile8Output == 2) foreach (var offset in boxes) stream.PatchBytes((ulong)offset, DolbyVisionBaseLayer.DvcCType);
+                    RecordPlaybackTrack("dolby-vision-p8-output", playback, " variant=" + playback.DolbyVisionProfile8Output
+                        + " sampleEntry=" + (hev1 ? "hev1->dvhe" : "hvc1->dvh1") + " configBoxes=" + boxes.Count);
+                }
                 if (track == "video" && playback.DolbyVisionBaseLayer)
                 {
                     // Present only the HEVC base layer of Dolby Vision Profile 8.x.
@@ -78,7 +91,7 @@ namespace BiliXbox
                 RecordPlaybackTrack("split-random-access", playback, " track=" + track + " mfraBytes=" + (tail?.Length ?? 0));
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception ex) when (!(ex is OutOfMemoryException) && !playback.DolbyVisionHlgAsSdr)
+            catch (Exception ex) when (!(ex is OutOfMemoryException) && !playback.DolbyVisionHlgAsSdr && !(ex is DolbyVisionProfile8PatchException))
             { RecordPlaybackTrack("split-random-access-failed", playback, " track=" + track + " hresult=" + ex.HResult.ToString("X8")); }
         }
 
@@ -130,6 +143,11 @@ namespace BiliXbox
 
     // The HLG transfer byte of a Dolby Vision Profile 8.4 track could not be
     // rewritten; the track must not reach the media pipeline.
+    internal sealed class DolbyVisionProfile8PatchException : InvalidOperationException
+    {
+        internal DolbyVisionProfile8PatchException() : base("未找到可改写的杜比视界 Profile 8 样本描述，改用 HDR10 基础层。") { }
+    }
+
     internal sealed class DolbyVisionHlgPatchException : InvalidOperationException
     {
         internal DolbyVisionHlgPatchException() : base("此杜比视界视频的 HLG 基础层未能转换，已停止播放这一档，请选择其他画质。") { }
