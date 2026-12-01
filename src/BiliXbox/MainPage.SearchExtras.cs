@@ -24,7 +24,7 @@ namespace BiliXbox
         {
             new KeyValuePair<string, string>("totalrank", "综合排序"), new KeyValuePair<string, string>("pubdate", "最新发布"),
             new KeyValuePair<string, string>("click", "最多播放"), new KeyValuePair<string, string>("dm", "最多弹幕"),
-            new KeyValuePair<string, string>("stow", "最多收藏")
+            new KeyValuePair<string, string>("stow", "最多收藏"), new KeyValuePair<string, string>("scores", "最多评论")
         };
         private static readonly KeyValuePair<int, string>[] SearchPublished =
         {
