@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BiliXbox.Services;
 
 namespace BiliXbox.Controls
 {
@@ -11,6 +12,7 @@ namespace BiliXbox.Controls
         public string Keyword { get; private set; } = "";
         public int Page { get; private set; } = 1;
         public FeedSearchMode Mode { get; private set; } = FeedSearchMode.Videos;
+        public VideoSearchOrder Order { get; private set; } = VideoSearchOrder.TotalRank;
         public HomeSection Section { get; private set; } = HomeSection.Recommendations;
         public bool IsSearch => Keyword.Length > 0;
         public bool CanReturnToRecommendations => IsSearch || Page > 1 || Section != HomeSection.Recommendations;
@@ -29,6 +31,12 @@ namespace BiliXbox.Controls
             ValidateMode(mode);
             if (!IsSearch || Mode == mode) return false;
             Mode = mode; Page = 1; ++_revision;
+            return true;
+        }
+        public bool SelectSearchOrder(VideoSearchOrder order)
+        {
+            if (!VideoSearchOrderValue.IsDefined(order) || !IsSearch || Order == order) return false;
+            Order = order; Page = 1; ++_revision;
             return true;
         }
         public void Recommendations() => SelectSection(HomeSection.Recommendations);
@@ -62,7 +70,7 @@ namespace BiliXbox.Controls
         private void RememberHomePage() { if (!IsSearch) _sectionPages[Section] = Page; }
         public void NextPage() { if (Page < int.MaxValue) { ++Page; ++_revision; } }
         public bool PreviousPage() { if (Page <= 1) return false; --Page; ++_revision; return true; }
-        public FeedRequest BeginRequest() => new FeedRequest(Keyword, Page, Mode, ++_revision, Section);
+        public FeedRequest BeginRequest() => new FeedRequest(Keyword, Page, Mode, ++_revision, Section, Order);
         public bool IsCurrent(FeedRequest request) => request != null && request.Revision == _revision;
         private static void ValidateMode(FeedSearchMode mode)
         { if (!Enum.IsDefined(typeof(FeedSearchMode), mode)) throw new ArgumentOutOfRangeException(nameof(mode)); }
@@ -74,9 +82,12 @@ namespace BiliXbox.Controls
         public int Page { get; }
         public FeedSearchMode Mode { get; }
         public HomeSection Section { get; }
+        public VideoSearchOrder Order { get; }
         internal long Revision { get; }
         public bool IsSearch => Keyword.Length > 0;
-        internal FeedRequest(string keyword, int page, FeedSearchMode mode, long revision, HomeSection section = HomeSection.Recommendations)
-        { Keyword = keyword; Page = page; Mode = mode; Revision = revision; Section = section; }
+        internal FeedRequest(string keyword, int page, FeedSearchMode mode, long revision,
+            HomeSection section = HomeSection.Recommendations,
+            VideoSearchOrder order = VideoSearchOrder.TotalRank)
+        { Keyword = keyword; Page = page; Mode = mode; Revision = revision; Section = section; Order = order; }
     }
 }

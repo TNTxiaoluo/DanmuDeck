@@ -18,6 +18,37 @@ using Windows.Web.Http.Filters;
 
 namespace BiliXbox.Services
 {
+    public enum VideoSearchOrder
+    {
+        TotalRank,
+        Click,
+        Pubdate,
+        Dm,
+        Stow,
+        Scores
+    }
+
+    internal static class VideoSearchOrderValue
+    {
+        internal static string Of(VideoSearchOrder order)
+        {
+            switch (order)
+            {
+                case VideoSearchOrder.Click: return "click";
+                case VideoSearchOrder.Pubdate: return "pubdate";
+                case VideoSearchOrder.Dm: return "dm";
+                case VideoSearchOrder.Stow: return "stow";
+                case VideoSearchOrder.Scores: return "scores";
+                default: return "totalrank";
+            }
+        }
+
+        internal static bool IsDefined(VideoSearchOrder order)
+        {
+            return Enum.IsDefined(typeof(VideoSearchOrder), order);
+        }
+    }
+
     /// <summary>
     /// A client for Bilibili's website APIs. These endpoints can change or reject third-party clients.
     /// No fallback returns mock account, playback, comment, or danmaku success.
@@ -123,43 +154,50 @@ namespace BiliXbox.Services
         }
 
         public async Task<IReadOnlyList<VideoItem>> SearchAsync(string keyword, int page = 1,
+            VideoSearchOrder order = VideoSearchOrder.TotalRank,
             CancellationToken ct = default(CancellationToken))
         {
-            return (await SearchPageAsync(keyword, page, ct)).Videos;
+            return (await SearchPageAsync(keyword, page, order, ct)).Videos;
         }
 
         public async Task<SearchPage> SearchPageAsync(string keyword, int page = 1,
+            VideoSearchOrder order = VideoSearchOrder.TotalRank,
             CancellationToken ct = default(CancellationToken))
         {
             CheckPage(page);
             keyword = NormalizeSearchKeyword(keyword);
+            if (!VideoSearchOrderValue.IsDefined(order)) order = VideoSearchOrder.TotalRank;
+            string orderValue = VideoSearchOrderValue.Of(order);
+            // The transport and page size belong to one keyword AND order.
+            // Mixing ranks from different sort modes would duplicate or skip videos.
+            string sessionKey = keyword + "|" + orderValue;
             ct.ThrowIfCancellationRequested();
             VideoSearchSession session;
-            if (page > 1 && _videoSearchSessions.TryGetValue(keyword, out session))
+            if (page > 1 && _videoSearchSessions.TryGetValue(sessionKey, out session))
             {
                 // A search keeps its original transport and real page size.
                 // A mid-search switch between 42- and 20-item pages skips or
                 // duplicates ranks, even when both pages contain genuine data.
-                var later = session.Website ? await GetWebsiteSearchDataAsync(keyword, page, ct)
-                    : await GetKeywordSearchDataAsync(keyword, page, session.PageSize, ct);
+                var later = session.Website ? await GetWebsiteSearchDataAsync(keyword, page, orderValue, ct)
+                    : await GetKeywordSearchDataAsync(keyword, page, session.PageSize, orderValue, ct);
                 return MapKeywordSearchPage(later, page, session.PageSize);
             }
             if (page != 1)
                 throw new BilibiliApiException(-1, "请先从第1页重新搜索，再继续翻页。");
             JToken data;
             var website = true;
-            try { data = await GetWebsiteSearchDataAsync(keyword, page, ct); }
+            try { data = await GetWebsiteSearchDataAsync(keyword, page, orderValue, ct); }
             catch (BilibiliApiException)
             {
                 // The normal public search webpage is an independent source
                 // of server-rendered video results, not a verification bypass.
                 // If unavailable, the normal typed API is a first-page fallback.
                 website = false;
-                data = await GetKeywordSearchDataAsync(keyword, page, 42, ct);
+                data = await GetKeywordSearchDataAsync(keyword, page, 42, orderValue, ct);
             }
             var result = MapKeywordSearchPage(data, page, 0);
             ct.ThrowIfCancellationRequested();
-            _videoSearchSessions[keyword] = new VideoSearchSession
+            _videoSearchSessions[sessionKey] = new VideoSearchSession
                 { Website = website, PageSize = (int)Number(data, "pagesize") };
             return result;
         }
@@ -225,21 +263,21 @@ namespace BiliXbox.Services
             public int PageSize { get; set; }
         }
 
-        private async Task<JToken> GetWebsiteSearchDataAsync(string keyword, int page, CancellationToken ct)
+        private async Task<JToken> GetWebsiteSearchDataAsync(string keyword, int page, string order, CancellationToken ct)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, new Uri("https://search.bilibili.com/video?keyword="
-                + Uri.EscapeDataString(keyword) + "&page=" + Invariant(page)));
+                + Uri.EscapeDataString(keyword) + "&page=" + Invariant(page) + "&order=" + Uri.EscapeDataString(order)));
             request.Headers.TryAppendWithoutValidation("Accept", "text/html,application/xhtml+xml");
             return WebsiteSearchParser.Parse(await SendTextAsync(request, ct), keyword, page);
         }
 
-        private async Task<JToken> GetKeywordSearchDataAsync(string keyword, int page, int size, CancellationToken ct)
+        private async Task<JToken> GetKeywordSearchDataAsync(string keyword, int page, int size, string order, CancellationToken ct)
         {
             await PrepareSearchApiAsync(ct);
             var parameters = new Dictionary<string, string>
             {
                 ["search_type"] = "video", ["keyword"] = keyword,
-                ["page"] = Invariant(page), ["page_size"] = Invariant(size), ["order"] = "totalrank"
+                ["page"] = Invariant(page), ["page_size"] = Invariant(size), ["order"] = order
             };
             return RequireData(await GetSignedJsonAsync("/x/web-interface/wbi/search/type", parameters, ct));
         }

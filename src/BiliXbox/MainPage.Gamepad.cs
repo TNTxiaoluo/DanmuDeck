@@ -383,7 +383,9 @@ namespace BiliXbox
         private Control[] HomeSearchControls => new Control[] { FilmGenreButton };
         private Control[] HomeContentHeaderControls => SearchModes.Visibility == Visibility.Visible ? HomeModeControls
             : AvailableGamepadHomeControls(HomeSearchControls).Count > 0 ? HomeSearchControls : HomeHeaderControls;
-        private Control[] HomeModeControls => new Control[] { SearchVideosButton, SearchAnimeButton, SearchFilmButton, SearchCreatorButton };
+        private Control[] HomeModeControls => new Control[] { SearchVideosButton, SearchAnimeButton, SearchFilmButton,
+            SearchCreatorButton, SortTotalRankButton, SortClickButton, SortPubdateButton,
+            SortDmButton, SortStowButton, SortScoresButton };
         private Control[] HomePagerControls => new Control[] { PreviousPage, NextPage, RefreshFeedButton };
 
         private void EnsureGamepadHomeFocus()
@@ -702,6 +704,7 @@ namespace BiliXbox
                 else if (control == SearchAnimeButton) SearchAnime_Click(control, args);
                 else if (control == SearchFilmButton) SearchFilm_Click(control, args);
                 else if (control == SearchCreatorButton) SearchCreator_Click(control, args);
+                else if (Array.IndexOf(SearchSortButtons, control) >= 0) SearchSort_Click(control, args);
                 else if (control == PreviousPage) PreviousPage_Click(control, args);
                 else if (control == NextPage) NextPage_Click(control, args);
                 else if (control == RefreshFeedButton) Refresh_Click(control, args);

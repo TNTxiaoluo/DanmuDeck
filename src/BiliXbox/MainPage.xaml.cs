@@ -206,7 +206,7 @@ namespace BiliXbox
                 }
                 else if (request.IsSearch)
                 {
-                    var result = await _api.SearchPageAsync(request.Keyword, request.Page, token);
+                    var result = await _api.SearchPageAsync(request.Keyword, request.Page, request.Order, token);
                     items = result.Videos; hasMore = result.HasMore;
                     notice = result.Notice;
                     total = result.Total;
@@ -288,6 +288,36 @@ namespace BiliXbox
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchAnimeButton, "动漫" + (active == 1 ? "，已选择" : ""));
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchFilmButton, "影视" + (active == 2 ? "，已选择" : ""));
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchCreatorButton, "用户" + (active == 3 ? "，已选择" : ""));
+            UpdateSearchSortUi(request);
+        }
+
+        private void UpdateSearchSortUi(FeedRequest request)
+        {
+            SearchSorts.Visibility = request.IsSearch && request.Mode == FeedSearchMode.Videos
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (SearchSorts.Visibility != Visibility.Visible) return;
+            var selected = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 251, 114, 153));
+            var normal = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 37, 41, 56));
+            var darkText = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 17, 19, 29));
+            var lightText = new SolidColorBrush(Windows.UI.Colors.White);
+            foreach (var child in SearchSorts.Children)
+            {
+                var button = child as Button;
+                if (button == null || button.Tag == null) continue;
+                VideoSearchOrder order;
+                bool on = Enum.TryParse(button.Tag.ToString(), out order) && order == request.Order;
+                button.Background = on ? selected : normal;
+                button.Foreground = on ? darkText : lightText;
+            }
+        }
+
+        private async void SearchSort_Click(object sender, RoutedEventArgs e)
+        {
+            if (IgnorePlayerClick()) return;
+            var button = sender as Button;
+            VideoSearchOrder order;
+            if (button == null || button.Tag == null || !Enum.TryParse(button.Tag.ToString(), out order)) return;
+            if (_feedNavigation.SelectSearchOrder(order)) await LoadFeedAsync();
         }
 
         private static string SearchModeTitle(FeedSearchMode mode)
