@@ -42,6 +42,18 @@ namespace BiliXbox
         // current episode expanded into its parts).
         private int PreparePausedCollection()
         {
+            if (_playingEpisodeItem != null)
+            {
+                // Bangumi / film: one row per season instead of a single strip.
+                _pausedEpisodes = new List<CollectionEpisode>();
+                PausedCollectionGrid.Items.Clear();
+                _pausedHasCollection = BuildSeasonRows();
+                PausedTabCollection.Visibility = _pausedHasCollection ? Visibility.Visible : Visibility.Collapsed;
+                PausedTabCollection.Content = "选集";
+                PausedCollectionTitle.Text = _pausedHasCollection ? SeasonHeading() : "";
+                PreparePausedIntro();
+                return _pausedHasCollection ? 0 : -1;
+            }
             _pausedEpisodes = PausedEpisodeEntries();
             int index = CurrentCollectionIndex();
             _pausedHasCollection = index >= 0;
@@ -135,6 +147,9 @@ namespace BiliXbox
             _pausedPreferredTab = tab == PausedCollectionTab ? _pausedPreferredTab : tab;
             PausedIntroScroll.Visibility = tab == PausedIntroTab ? Visibility.Visible : Visibility.Collapsed;
             PausedCollectionPage.Visibility = PausedCollectionGrid.Visibility = tab == PausedCollectionTab ? Visibility.Visible : Visibility.Collapsed;
+            bool seasonRows = _seasonGrids.Count > 0 && _playingEpisodeItem != null;
+            PausedSeasonScroll.Visibility = seasonRows && tab == PausedCollectionTab ? Visibility.Visible : Visibility.Collapsed;
+            if (seasonRows) PausedCollectionGrid.Visibility = Visibility.Collapsed;
             PausedRecommendationGrid.Visibility = tab == PausedRelatedTab ? Visibility.Visible : Visibility.Collapsed;
             StylePausedTabs();
             if (PausedRecommendationGrid.Items.Count > 0 || !_pausedRecommendationsLoading) PausedRecommendationNotice.Text = PausedHint();
@@ -239,18 +254,19 @@ namespace BiliXbox
             if (!_pausedRecommendationsVisible || !CanOpenPausedRecommendations
                 || episode == null || !_pausedEpisodes.Contains(episode)) return;
             if (episode.SeasonCardId > 0) { await ShowPausedSeasonAsync(episode.SeasonCardId); return; }
-            if (episode.Episode != null)
+            var pgc = episode.Episode as AccountLibraryItem;
+            if (pgc != null)
             {
-                if (episode.Episode.EpisodeId == _playingEpisodeItem?.EpisodeId)
+                if (pgc.EpisodeId == _playingEpisodeItem?.EpisodeId)
                 {
                     ClosePausedRecommendations();
                     if (!_wantsPlayback) PlayPause_Click(PlayPauseButton, new RoutedEventArgs());
                     return;
                 }
-                if (!episode.Episode.IsPlayable) { SetStatus(episode.Episode.UnavailableReason); return; }
+                if (!pgc.IsPlayable) { SetStatus(pgc.UnavailableReason); return; }
                 ClosePausedRecommendations(false, true);
                 if (_pausedSeason != null) _episodeChoices = _pausedSeason.Episodes;
-                await PlaySelectedEpisodeAsync(episode.Episode);
+                await PlaySelectedEpisodeAsync(pgc);
                 return;
             }
             if (episode.Bvid == _video.Bvid)
@@ -338,6 +354,17 @@ namespace BiliXbox
                     else FocusPausedAction(action + (direction == PlayerDirection.Left ? -1 : 1));
                     return true;
                 }
+                int seasonRow = _seasonGrids.IndexOf(_pausedFocusGrid);
+                if (seasonRow >= 0)
+                {
+                    if (direction == PlayerDirection.Up)
+                    {
+                        if (!FocusSeasonCell(seasonRow - 1, _seasonCol, -1)) FocusPausedTabButton(PausedCollectionTab);
+                    }
+                    else if (direction == PlayerDirection.Down) FocusSeasonCell(seasonRow + 1, _seasonCol, 1);
+                    else FocusSeasonCell(seasonRow, _seasonCol + (direction == PlayerDirection.Left ? -1 : 1), 0);
+                    return true;
+                }
                 if (_pausedFocusGrid == PausedCollectionGrid)
                 {
                     if (direction == PlayerDirection.Up) FocusPausedTabButton(PausedCollectionTab);
@@ -380,6 +407,7 @@ namespace BiliXbox
                 else if (focused == PausedRecommendationClose) ClosePausedRecommendations();
                 else if (focused == PausedRecommendationRefresh)
                 { if (PausedRecommendationRefresh.IsEnabled) _ = OpenPausedRecommendationsAsync(true); }
+                else if (_seasonGrids.Contains(_pausedFocusGrid)) _ = OpenSeasonCellAsync(_seasonGrids.IndexOf(_pausedFocusGrid), _seasonCol);
                 else if (_pausedFocusGrid == PausedCollectionGrid && _pausedCollectionIndex >= 0 && _pausedCollectionIndex < PausedCollectionGrid.Items.Count)
                     _ = OpenPausedCollectionEpisodeAsync(PausedCollectionGrid.Items[_pausedCollectionIndex] as CollectionEpisode);
                 else if (_pausedFocusGrid == PausedRecommendationGrid && _pausedRecommendationIndex >= 0
@@ -391,7 +419,11 @@ namespace BiliXbox
         }
 
         private void FocusPausedRecommendation(int index) => FocusPausedGridItem(PausedRecommendationGrid, index);
-        private void FocusPausedCollection(int index) => FocusPausedGridItem(PausedCollectionGrid, index);
+        private void FocusPausedCollection(int index)
+        {
+            if (_seasonGrids.Count > 0 && _playingEpisodeItem != null) { FocusSeasonCell(_seasonRow, _seasonCol, 0); return; }
+            FocusPausedGridItem(PausedCollectionGrid, index);
+        }
 
         private async void FocusPausedGridItem(GridView grid, int index)
         {
@@ -399,7 +431,8 @@ namespace BiliXbox
             int generation = ++_pausedRecommendationFocus;
             _pausedFocusGrid = grid;
             if (grid == PausedCollectionGrid) _pausedCollectionIndex = index;
-            else _pausedRecommendationIndex = index;
+            else if (grid == PausedRecommendationGrid) _pausedRecommendationIndex = index;
+            else { _seasonRow = _seasonGrids.IndexOf(grid); _seasonCol = index; grid.StartBringIntoView(); }
             object item = grid.Items[index];
             try {
             grid.ScrollIntoView(item, ScrollIntoViewAlignment.Default);

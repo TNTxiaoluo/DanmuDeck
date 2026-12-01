@@ -12,7 +12,7 @@ namespace BiliXbox
         private enum VirtualKey { Left, Right, Up, Down, A }
         private enum PlayerDirection { Left, Right, Up, Down }
         private class VideoItem { public string Bvid; public IReadOnlyList<CollectionEpisode> CollectionEpisodes = Array.Empty<CollectionEpisode>(); }
-        private sealed class CollectionEpisode : VideoItem { public int Page; public long Cid; public long SeasonCardId; public AccountLibraryItem Episode; }
+        private sealed class CollectionEpisode : VideoItem { public int Page; public long Cid; public long SeasonCardId; public VideoItem Episode; }
         private class AccountLibraryItem : VideoItem { public long EpisodeId, SeasonId; public bool IsPlayable = true, IsSeason; public string UnavailableReason = ""; }
         private sealed class SeasonDetail { public long SeasonId; public List<AccountLibraryItem> Episodes = new List<AccountLibraryItem>(); }
         private AccountLibraryItem _playingEpisodeItem;
@@ -23,6 +23,12 @@ namespace BiliXbox
         private Task ShowPausedSeasonAsync(long id) => Task.CompletedTask;
         private Task PlaySelectedEpisodeAsync(AccountLibraryItem item) => Task.CompletedTask;
         private void SetStatus(string text) { }
+        private readonly List<GridView> _seasonGrids = new List<GridView>();
+        private int _seasonCol;
+        private bool FocusSeasonCell(int row, int column, int step) => false;
+        private Task OpenSeasonCellAsync(int row, int column) => Task.CompletedTask;
+        private bool BuildSeasonRows() => false;
+        private readonly Panel PausedSeasonScroll = new Panel();
         private sealed class GridView { public List<VideoItem> Items = new List<VideoItem>(); public Visibility Visibility; }
         private sealed class Panel { public Visibility Visibility; public double Height; }
         private sealed class Label { public string Text; public Visibility Visibility; }

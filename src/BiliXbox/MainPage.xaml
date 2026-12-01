@@ -256,6 +256,11 @@
               ItemContainerStyle="{StaticResource TvCardItemStyle}"
               ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden"
               ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
+            <!-- Bangumi / film: one row per season, first season on top. -->
+            <ScrollViewer x:Name="PausedSeasonScroll" Visibility="Collapsed" MaxHeight="600" IsTabStop="False"
+              VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
+              <StackPanel x:Name="PausedSeasonRows" Spacing="4" />
+            </ScrollViewer>
           </StackPanel>
           <!-- 相关推荐 page -->
           <GridView x:Name="PausedRecommendationGrid" Visibility="Collapsed" Height="218" VerticalAlignment="Top" SelectionMode="None" IsItemClickEnabled="True" ItemClick="PausedRecommendation_ItemClick" Padding="8,0"

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BiliXbox.Models;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media.Imaging;
 
 namespace BiliXbox
@@ -16,12 +17,131 @@ namespace BiliXbox
     {
         private AccountSeasonDetail _playingSeason, _pausedSeason;
         private long _seasonLoadEpisode;
+        // 选集 page rows: season order as the website lists it (第一季 on top).
+        private readonly List<GridView> _seasonGrids = new List<GridView>();
+        private readonly List<long> _seasonRowIds = new List<long>();
+        private readonly Dictionary<long, AccountSeasonDetail> _seasonCache = new Dictionary<long, AccountSeasonDetail>();
+        private int _seasonRow, _seasonCol, _seasonRowsVersion;
+
+        private bool BuildSeasonRows()
+        {
+            int version = ++_seasonRowsVersion;
+            foreach (var grid in _seasonGrids) grid.ItemClick -= SeasonRow_ItemClick;
+            _seasonGrids.Clear(); _seasonRowIds.Clear(); PausedSeasonRows.Children.Clear();
+            var playing = _playingSeason;
+            if (playing == null) { _ = EnsurePlayingSeasonAsync(); return false; }
+            _seasonCache[playing.SeasonId] = playing;
+            var seasons = playing.Seasons.Count > 1 ? playing.Seasons.Select(item => item.SeasonId).ToList() : new List<long> { playing.SeasonId };
+            if (!seasons.Contains(playing.SeasonId)) seasons.Insert(0, playing.SeasonId);
+            _seasonRow = 0; _seasonCol = 0;
+            foreach (long id in seasons)
+            {
+                var info = playing.Seasons.FirstOrDefault(item => item.SeasonId == id);
+                string name = info?.Title ?? (playing.SeasonTitle.Length > 0 ? playing.SeasonTitle : playing.Title);
+                bool current = id == playing.SeasonId;
+                PausedSeasonRows.Children.Add(new TextBlock { Text = name + (current ? " · 正在看" : ""), FontSize = 18,
+                    FontWeight = Windows.UI.Text.FontWeights.SemiBold, Foreground = PausedCollectionTitle.Foreground, Margin = new Thickness(8, 6, 0, 0) });
+                var grid = new GridView
+                {
+                    Height = 218, Padding = new Thickness(8, 0, 8, 0), SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true,
+                    ItemsPanel = PausedCollectionGrid.ItemsPanel, ItemTemplate = PausedCollectionGrid.ItemTemplate,
+                    ItemContainerStyle = PausedCollectionGrid.ItemContainerStyle
+                };
+                ScrollViewer.SetHorizontalScrollMode(grid, ScrollMode.Enabled); ScrollViewer.SetHorizontalScrollBarVisibility(grid, ScrollBarVisibility.Hidden);
+                ScrollViewer.SetVerticalScrollMode(grid, ScrollMode.Disabled); ScrollViewer.SetVerticalScrollBarVisibility(grid, ScrollBarVisibility.Disabled);
+                Windows.UI.Xaml.Automation.AutomationProperties.SetName(grid, name + " 选集");
+                grid.ItemClick += SeasonRow_ItemClick;
+                Controls.TvFocusEffects.AttachCardFocus(grid);
+                PausedSeasonRows.Children.Add(grid);
+                _seasonGrids.Add(grid); _seasonRowIds.Add(id);
+                AccountSeasonDetail detail;
+                if (_seasonCache.TryGetValue(id, out detail)) FillSeasonRow(grid, detail);
+                if (current)
+                {
+                    _seasonRow = _seasonGrids.Count - 1;
+                    _seasonCol = Math.Max(0, playing.Episodes.ToList().FindIndex(item => item.EpisodeId == _playingEpisodeItem?.EpisodeId));
+                }
+            }
+            _ = LoadSeasonRowsAsync(version);
+            return true;
+        }
+
+        private static void FillSeasonRow(GridView grid, AccountSeasonDetail season)
+        {
+            grid.Items.Clear();
+            foreach (var entry in SeasonEntries(season)) grid.Items.Add(entry);
+        }
+
+        // Other seasons load one after another so the panel never bursts requests.
+        private async Task LoadSeasonRowsAsync(int version)
+        {
+            var watch = _watchCts;
+            for (int row = 0; row < _seasonRowIds.Count; ++row)
+            {
+                if (version != _seasonRowsVersion || watch != _watchCts || _disposed) return;
+                long id = _seasonRowIds[row];
+                if (_seasonCache.ContainsKey(id)) continue;
+                try
+                {
+                    var season = await _api.GetPublicSeasonDetailAsync(id, 0, watch?.Token ?? default(System.Threading.CancellationToken));
+                    _seasonCache[id] = season;
+                    if (version == _seasonRowsVersion && row < _seasonGrids.Count) FillSeasonRow(_seasonGrids[row], season);
+                }
+                catch (OperationCanceledException) { return; }
+                catch (Exception) { /* That season's row stays empty; the others still load. */ }
+            }
+        }
+
+        // Moves along a row, or to the nearest loaded row above/below
+        // (step -1 / +1). Returns false when there is no such cell.
+        private bool FocusSeasonCell(int row, int column, int step)
+        {
+            while (row >= 0 && row < _seasonGrids.Count && _seasonGrids[row].Items.Count == 0 && step != 0) row += step;
+            if (row < 0 || row >= _seasonGrids.Count || _seasonGrids[row].Items.Count == 0) return false;
+            var grid = _seasonGrids[row];
+            FocusPausedGridItem(grid, Math.Max(0, Math.Min(grid.Items.Count - 1, column)));
+            return true;
+        }
+
+        private async void SeasonRow_ItemClick(object sender, ItemClickEventArgs args)
+        {
+            if (IgnorePlayerClick() || !(sender is GridView grid)) return;
+            int row = _seasonGrids.IndexOf(grid);
+            if (row >= 0) await OpenSeasonCellAsync(row, grid.Items.IndexOf(args.ClickedItem));
+        }
+
+        private async Task OpenSeasonCellAsync(int row, int column)
+        {
+            if (!_pausedRecommendationsVisible || row < 0 || row >= _seasonGrids.Count) return;
+            var grid = _seasonGrids[row];
+            if (column < 0 || column >= grid.Items.Count) return;
+            var episode = (grid.Items[column] as CollectionEpisode)?.Episode as AccountLibraryItem;
+            if (episode == null) return;
+            if (episode.EpisodeId == _playingEpisodeItem?.EpisodeId)
+            {
+                ClosePausedRecommendations();
+                if (!_wantsPlayback) PlayPause_Click(PlayPauseButton, new RoutedEventArgs());
+                return;
+            }
+            if (!episode.IsPlayable) { SetStatus(episode.UnavailableReason); return; }
+            AccountSeasonDetail season;
+            if (_seasonCache.TryGetValue(_seasonRowIds[row], out season)) _episodeChoices = season.Episodes;
+            ClosePausedRecommendations(false, true);
+            await PlaySelectedEpisodeAsync(episode);
+        }
 
         private async Task EnsurePlayingSeasonAsync()
         {
             var episode = _playingEpisodeItem;
             if (episode == null || episode.EpisodeId <= 0) return;
             if (_playingSeason != null && _playingSeason.Episodes.Any(item => item.EpisodeId == episode.EpisodeId)) return;
+            var cached = _seasonCache.Values.FirstOrDefault(item => item.Episodes.Any(entry => entry.EpisodeId == episode.EpisodeId));
+            if (cached != null && cached.Seasons.Count > 0)
+            {
+                _playingSeason = _pausedSeason = cached; _episodeChoices = cached.Episodes;
+                if (_pausedRecommendationsVisible) RefreshPausedSeasonPanel(false);
+                return;
+            }
             if (_seasonLoadEpisode == episode.EpisodeId) return;
             _seasonLoadEpisode = episode.EpisodeId;
             var watch = _watchCts;
@@ -55,14 +175,6 @@ namespace BiliXbox
         {
             var list = new List<CollectionEpisode>();
             if (season == null) return list;
-            if (season.Seasons.Count > 1)
-                foreach (var item in season.Seasons)
-                    list.Add(new CollectionEpisode
-                    {
-                        SeasonCardId = item.SeasonId, Bvid = "", Title = item.Title, CoverUrl = item.CoverUrl,
-                        Owner = item.SeasonId == season.SeasonId ? "正在查看此季" : "切换到此季",
-                        DurationText = item.DurationText
-                    });
             foreach (var episode in season.Episodes)
                 list.Add(new CollectionEpisode
                 {
@@ -78,7 +190,7 @@ namespace BiliXbox
             var entries = _pausedEpisodes;
             if (entries == null || entries.Count == 0) return -1;
             long playing = _playingEpisodeItem?.EpisodeId ?? 0;
-            int index = entries.FindIndex(item => item.Episode != null && item.Episode.EpisodeId == playing);
+            int index = entries.FindIndex(item => (item.Episode as AccountLibraryItem)?.EpisodeId == playing);
             if (index >= 0) return index;
             index = entries.FindIndex(item => item.Episode != null);
             return index >= 0 ? index : entries.FindIndex(item => item.SeasonCardId == _pausedSeason?.SeasonId);
@@ -91,7 +203,7 @@ namespace BiliXbox
             string name = season.SeasonTitle.Length > 0 ? season.SeasonTitle : season.Title;
             int position = season.Episodes.ToList().FindIndex(item => item.EpisodeId == _playingEpisodeItem?.EpisodeId);
             return name + (position >= 0 ? " · 正在看第 " + (position + 1) + " / " + season.Episodes.Count + " 集"
-                : " · 共 " + season.Episodes.Count + " 集") + (season.Seasons.Count > 1 ? " · 前面的卡片可切换其他季" : "");
+                : " · 共 " + season.Episodes.Count + " 集") + (season.Seasons.Count > 1 ? " · 共 " + season.Seasons.Count + " 季，↑↓ 切换季，←→ 选集" : "");
         }
 
         private async Task ShowPausedSeasonAsync(long seasonId)

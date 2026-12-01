@@ -58,7 +58,7 @@ namespace BiliXbox.Models
         // 0 for a collection episode; the 1-based 分 P number when the entry is a part of the current video.
         public int Page { get; set; }
         // Bangumi / film entries: an episode to play, or another season to show.
-        public AccountLibraryItem Episode { get; set; }
+        public VideoItem Episode { get; set; }
         public long SeasonCardId { get; set; }
     }
 
