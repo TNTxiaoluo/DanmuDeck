@@ -1960,9 +1960,14 @@ namespace BiliXbox.Services
             try
             {
                 ThrowIfDisposed();
+                // A new sign-in starts from an empty jar: the website cookies
+                // the app collected while browsing (buvid4, b_nut, bili_ticket…)
+                // must not be mixed into the desktop-client login, or the phone
+                // may never be asked to confirm. Re-authorization of the same
+                // account keeps its existing anonymous cookies as before.
                 var pending = new PendingQrLogin
                 {
-                    Cookies = _cookies.CloneForLogin(), Epoch = _loginSessionEpoch,
+                    Cookies = _reauthorizeMid != 0 ? _cookies.CloneForLogin() : new ProtectedCookieStore(), Epoch = _loginSessionEpoch,
                     Mid = CurrentUser?.Mid ?? 0, Session = _cookies.GetCookieValue("SESSDATA"), Created = DateTimeOffset.UtcNow
                 };
                 // Desktop-client QR login (as the open-source wiliwili client does):
