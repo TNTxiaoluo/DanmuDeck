@@ -55,17 +55,39 @@ namespace BiliXbox
             await PlayDolbyVisionSampleAsync(url, mode);
         }
 
+        private static string DescribeVideoTrack(MediaPlaybackItem item)
+        {
+            try
+            {
+                if (item == null || item.VideoTracks.Count == 0) return "没有视频轨";
+                var props = item.VideoTracks[0].GetEncodingProperties();
+                var text = new System.Text.StringBuilder();
+                text.Append("Subtype=").Append(props.Subtype).Append(" ProfileId=").Append(props.ProfileId)
+                    .Append(' ').Append(props.Width).Append('×').Append(props.Height);
+                int count = 0;
+                foreach (var pair in props.Properties)
+                {
+                    if (++count > 40) break;
+                    string value = pair.Value is byte[] bytes ? "bytes[" + bytes.Length + "]" : Convert.ToString(pair.Value, CultureInfo.InvariantCulture);
+                    PlaybackDiagnosticsLog.Record("dv-sample property " + pair.Key + "=" + value);
+                }
+                text.Append(" 属性 ").Append(props.Properties.Count).Append(" 项（详见日志）");
+                return text.ToString();
+            }
+            catch (Exception ex) { return "读取失败 " + ex.HResult.ToString("X8"); }
+        }
+
         private async Task PlayDolbyVisionSampleAsync(string url, int mode)
         {
             var light = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF2, 0xF2, 0xF7));
             var status = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = light };
-            var element = new MediaPlayerElement { AreTransportControlsEnabled = false, Stretch = Windows.UI.Xaml.Media.Stretch.Uniform, Height = 640 };
+            var element = new MediaPlayerElement { AreTransportControlsEnabled = false, Stretch = Windows.UI.Xaml.Media.Stretch.Uniform, Height = 540 };
             var content = new StackPanel { Spacing = 12 };
-            content.Children.Add(element); content.Children.Add(status);
+            content.Children.Add(status); content.Children.Add(element);
             var lines = new List<string>();
             void Report(string line)
             {
-                lines.Add(line); if (lines.Count > 9) lines.RemoveAt(0);
+                lines.Add(line); if (lines.Count > 7) lines.RemoveAt(0);
                 status.Text = string.Join("\n", lines);
                 PlaybackDiagnosticsLog.Record("dv-sample mode=" + mode + " " + line);
             }
@@ -116,12 +138,20 @@ namespace BiliXbox
 
                     player = new MediaPlayer { AutoPlay = true };
                     var dispatcher = Dispatcher;
+                    var item = new MediaPlaybackItem(MediaSource.CreateFromStream(stream, "video/mp4"));
+                    int stalls = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
                     player.MediaOpened += (s, e) => { var _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-                        Report("媒体已打开 · 原生尺寸 " + s.PlaybackSession.NaturalVideoWidth + "×" + s.PlaybackSession.NaturalVideoHeight)); };
+                    {
+                        Report("媒体已打开 · 原生尺寸 " + s.PlaybackSession.NaturalVideoWidth + "×" + s.PlaybackSession.NaturalVideoHeight);
+                        Report("系统识别的视频格式：" + DescribeVideoTrack(item));
+                    }); };
+                    player.PlaybackSession.BufferingStarted += (s, e) => { var _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+                    { ++stalls; Report("卡顿 #" + stalls + " · 第 " + clock.Elapsed.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + " 秒 · 位置 "
+                        + s.Position.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)); }); };
                     player.MediaFailed += (s, e) => { var _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
                         Report("媒体失败 · " + e.Error + " · hresult=" + (e.ExtendedErrorCode?.HResult.ToString("X8") ?? "none"))); };
                     element.SetMediaPlayer(player);
-                    player.Source = MediaSource.CreateFromStream(stream, "video/mp4");
+                    player.Source = item;
                     ticker.Tick += (s, e) =>
                     {
                         if (player == null) return;
