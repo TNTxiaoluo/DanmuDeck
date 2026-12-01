@@ -55,11 +55,24 @@ namespace BiliXbox
         private async Task ShowSearchFilterAsync()
         {
             if (_disposed || _dialogOpen || !_feedNavigation.IsSearch) return;
-            var original = _videoSearchFilter;
-            var pending = original;
+            var pending = _videoSearchFilter;
             var panel = new StackPanel { Spacing = 8 };
             var rows = new List<Button>();
             var updates = new List<Action>();
+
+            // Each choice refreshes the results at once; the panel stays open
+            // (it covers only the right side) and B closes it.
+            void Apply(VideoSearchFilter next)
+            {
+                pending = next;
+                foreach (var update in updates) update();
+                if (pending.Key == _videoSearchFilter.Key) return;
+                _videoSearchFilter = pending;
+                UpdateSearchFilterButton(true);
+                if (_feedNavigation.Mode != FeedSearchMode.Videos) return;
+                _feedNavigation.Refresh();
+                _ = LoadFeedAsync();
+            }
 
             void Section(string title)
             {
@@ -69,7 +82,7 @@ namespace BiliXbox
             void Option(string label, Func<VideoSearchFilter, bool> selected, Func<VideoSearchFilter, VideoSearchFilter> apply)
             {
                 Button row = null;
-                row = CreateTvPanelRow(label, () => { pending = apply(pending); foreach (var update in updates) update(); });
+                row = CreateTvPanelRow(label, () => Apply(apply(pending)));
                 row.HorizontalAlignment = HorizontalAlignment.Stretch;
                 updates.Add(() => row.Content = (selected(pending) ? "✓  " : "     ") + label);
                 panel.Children.Add(row); rows.Add(row);
@@ -83,19 +96,12 @@ namespace BiliXbox
             foreach (var duration in SearchDurations) { var key = duration.Key; Option(duration.Value, f => f.Duration == key, f => f.With(duration: key)); }
             panel.Children.Add(new TextBlock { Text = "音画质量：B 站搜索接口没有提供这个筛选项，暂不支持。", FontSize = 14, Opacity = 0.7,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Foreground = new SolidColorBrush(Color.FromArgb(255, 0xF2, 0xF2, 0xF7)) });
-            var reset = CreateTvPanelRow("恢复默认", () => { pending = VideoSearchFilter.Default; foreach (var update in updates) update(); });
-            var done = CreateTvPanelRow("完成", () => FinishTvPanel(true));
-            foreach (var row in new[] { reset, done }) { row.HorizontalAlignment = HorizontalAlignment.Stretch; panel.Children.Add(row); rows.Add(row); }
+            var reset = CreateTvPanelRow("恢复默认", () => Apply(VideoSearchFilter.Default));
+            reset.HorizontalAlignment = HorizontalAlignment.Stretch; panel.Children.Add(reset); rows.Add(reset);
             foreach (var update in updates) update();
 
-            await ShowTvPanelAsync("筛选与排序", panel, rows, rows.FirstOrDefault(row => row.Content as string != null && ((string)row.Content).StartsWith("✓")) ?? done);
-            // Choosing an option is the change: closing with B applies it as
-            // well as 应用 (the panel offers 恢复默认 to undo).
-            if (_disposed || pending.Key == original.Key) return;
-            _videoSearchFilter = pending;
-            if (_feedNavigation.Mode != FeedSearchMode.Videos) return;
-            _feedNavigation.Refresh();
-            await LoadFeedAsync();
+            await ShowTvPanelAsync("筛选与排序 · 选中即刷新 · B 关闭", panel, rows,
+                rows.FirstOrDefault(row => row.Content as string != null && ((string)row.Content).StartsWith("✓")) ?? reset);
         }
 
         private async Task ShowArticleAsync(ArticleItem item)
