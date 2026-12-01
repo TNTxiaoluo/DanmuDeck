@@ -161,6 +161,10 @@ namespace BiliXbox.Models
         // 1 = sample entry renamed to dvh1/dvhe, dvvC kept; 2 = also dvvC→dvcC.
         // CodecFallback leads back to the HDR10 base layer.
         public int DolbyVisionProfile8Output { get; set; }
+        // Profile 8.4 under Dolby Vision output: the HLG transfer tag is also
+        // rewritten (as for the SDR path) so the decoder accepts the base
+        // layer; the RPU still reaches the Dolby Vision renderer.
+        public bool DolbyVisionHlgTransferPatch { get; set; }
         // Played from the offline cache (OfflineCache entry id); no network source.
         public string OfflineEntryId { get; set; } = "";
         public bool UsesSdrToneMapping { get; set; }

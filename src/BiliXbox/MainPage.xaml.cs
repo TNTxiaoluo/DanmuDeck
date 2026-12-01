@@ -1595,7 +1595,7 @@ namespace BiliXbox
                     ? "\n正在使用 4K 视频源 · 按 Xbox 当前分辨率输出" : "")
                 + (_playback.DolbyVisionBaseLayer ? (_playback.DolbyVisionHlgFfmpeg ? "\n视频源：杜比视界 Profile 8.4 · HLG 基础层经 FFmpeg 硬解以 HDR 播放" : _playback.IsHdr10 ? "\n视频源：杜比视界 Profile 8.1 · 以 HDR10 基础层播放" : "\n视频源：杜比视界 Profile 8.4 · HLG 基础层按 SDR 兼容画面播放")
                     : _playback.IsHdr10 ? "\n视频源：HDR10" +(_playback.UsesSdrToneMapping ? " → SDR（系统色调映射）" : "") : "")
-                + (_playback.IsDolbyVision ? (_playback.DolbyVisionProfile8Output > 0 ? "\n视频源：杜比视界 Profile 8.1 · 实验性杜比视界输出（方式 " + _playback.DolbyVisionProfile8Output + "）" : "\n视频源：杜比视界 Profile 5（实验性）") : "")
+                + (_playback.IsDolbyVision ? (_playback.DolbyVisionProfile8Output > 0 ? "\n视频源：杜比视界 Profile " + (_playback.DolbyVisionHlgTransferPatch ? "8.4（HLG 基础层）" : "8.1") + " · 实验性杜比视界输出" : "\n视频源：杜比视界 Profile 5（实验性）") : "")
                 + (dolbyWithoutHdr10 && !_playback.IsDolbyVision ? "\n此视频提供杜比视界（实验性），可在下方画质列表选择。" : "")
                 + (_playbackDisplay?.IsXbox == true && _playbackDisplay.Hdr10Active ? " · HDMI HDR10 输出已启用" : "")
                 + (_playbackDisplay?.IsXbox == true && _playbackDisplay.DolbyVisionActive ? " · HDMI 杜比视界输出已启用" : "")

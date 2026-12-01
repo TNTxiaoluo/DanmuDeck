@@ -836,18 +836,32 @@ namespace BiliXbox.Services
                 {
                     // Profile 8.1: try true Dolby Vision output first (two
                     // signalling variants), then the HDR10 base layer as before.
-                    var baseLayer = candidate;
-                    for (int variant = 2; variant >= 1; --variant)
-                    {
-                        var trial = CreateDashPlayback(data, track, selectedAudio, duration, requestedQuality, provided, rawVideos,
-                            capabilities.HardwareHevc.Contains(track), capabilities.FourKDisplay.Contains(track), capabilities.Hdr10Display.Contains(track),
-                            capabilities.BlockedQualities, capabilities.UnknownQualities, capabilities.Diagnostic);
-                        trial.IsDolbyVision = true; trial.IsHdr10 = false; trial.DolbyVisionBaseLayer = false;
-                        trial.DolbyVisionProfile8Output = variant;
-                        trial.CodecFallback = candidate;
-                        candidate = trial;
-                    }
-                    PublishPlaybackDiagnostic("dolby-vision-p8-output-plan variants=2 baseLayerFallback=" + (baseLayer != null));
+                    // The Dolby P8.1 sample (2026-12-01) showed that a dvhe/dvh1
+                    // sample entry alone makes the Xbox MP4 source forward the
+                    // RPU (NAL 62) to its Dolby Vision renderer extension.
+                    var trial = CreateDashPlayback(data, track, selectedAudio, duration, requestedQuality, provided, rawVideos,
+                        capabilities.HardwareHevc.Contains(track), capabilities.FourKDisplay.Contains(track), capabilities.Hdr10Display.Contains(track),
+                        capabilities.BlockedQualities, capabilities.UnknownQualities, capabilities.Diagnostic);
+                    trial.IsDolbyVision = true; trial.IsHdr10 = false; trial.DolbyVisionBaseLayer = false;
+                    trial.DolbyVisionProfile8Output = 1;
+                    trial.CodecFallback = candidate;
+                    candidate = trial;
+                    PublishPlaybackDiagnostic("dolby-vision-p8-output-plan compat=1 fallback=hdr10-base-layer");
+                }
+                else if (DolbyVisionProfile8OutputEnabled && requestedQuality == 126 && DashManifestBuilder.DolbyVisionOutputAvailable
+                    && (candidate.DolbyVisionHlgFfmpeg || candidate.DolbyVisionHlgAsSdr))
+                {
+                    // Profile 8.4: Dolby Vision output with the HLG tag
+                    // rewritten so the Xbox decoder accepts the base layer.
+                    var trial = CreateDashPlayback(data, track, selectedAudio, duration, requestedQuality, provided, rawVideos,
+                        capabilities.HardwareHevc.Contains(track), capabilities.FourKDisplay.Contains(track), capabilities.Hdr10Display.Contains(track),
+                        capabilities.BlockedQualities, capabilities.UnknownQualities, capabilities.Diagnostic);
+                    trial.IsDolbyVision = true; trial.IsHdr10 = false; trial.DolbyVisionBaseLayer = false;
+                    trial.DolbyVisionHlgAsSdr = trial.DolbyVisionHlgFfmpeg = false;
+                    trial.DolbyVisionProfile8Output = 1; trial.DolbyVisionHlgTransferPatch = true;
+                    trial.CodecFallback = candidate;
+                    candidate = trial;
+                    PublishPlaybackDiagnostic("dolby-vision-p8-output-plan compat=4 fallback=" + (trial.CodecFallback.DolbyVisionHlgFfmpeg ? "ffmpeg-hlg" : "sdr"));
                 }
                 next = candidate;
             }

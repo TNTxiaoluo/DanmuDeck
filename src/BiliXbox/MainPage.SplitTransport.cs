@@ -69,8 +69,16 @@ namespace BiliXbox
                     stream.PatchBytes((ulong)entry, hev1 ? DolbyVisionBaseLayer.DvheType : DolbyVisionBaseLayer.Dvh1Type);
                     var boxes = DolbyVisionBaseLayer.FindConfigBoxTypes(prefix);
                     if (playback.DolbyVisionProfile8Output == 2) foreach (var offset in boxes) stream.PatchBytes((ulong)offset, DolbyVisionBaseLayer.DvcCType);
+                    KeyValuePair<long, byte[]>? hlgTag = null;
+                    if (playback.DolbyVisionHlgTransferPatch)
+                    {
+                        hlgTag = DashManifestBuilder.FindHlgTransferPatch(prefix);
+                        if (!hlgTag.HasValue) throw new DolbyVisionProfile8PatchException();
+                        stream.PatchBytes((ulong)hlgTag.Value.Key, hlgTag.Value.Value);
+                    }
                     RecordPlaybackTrack("dolby-vision-p8-output", playback, " variant=" + playback.DolbyVisionProfile8Output
-                        + " sampleEntry=" + (hev1 ? "hev1->dvhe" : "hvc1->dvh1") + " configBoxes=" + boxes.Count);
+                        + " sampleEntry=" + (hev1 ? "hev1->dvhe" : "hvc1->dvh1") + " configBoxes=" + boxes.Count
+                        + " hlgTransferPatched=" + hlgTag.HasValue);
                 }
                 if (track == "video" && playback.DolbyVisionBaseLayer)
                 {
