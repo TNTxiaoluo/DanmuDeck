@@ -37,15 +37,15 @@ namespace BiliXbox.Controls
                 FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Colors.White) };
             var merged = new List<CommentContentPart> { new CommentContentPart { Text = prefix } };
             merged.AddRange(parts);
-            return Build(merged, 16, 430, 0xFFFFFF, true);
+            return Build(merged, 16, 430, 0xFFFFFF, true, 8);
         }
         internal static FrameworkElement Overlay(IReadOnlyList<CommentContentPart> parts, double font, double maximum, int rgb)
-            => Build(parts, font, maximum, rgb, false);
+            => Build(parts, font, maximum, rgb, false, 8);
         // Wrapped text with inline emote images (private messages, replies).
         internal static FrameworkElement Wrapped(IReadOnlyList<CommentContentPart> parts, double font, double maximum, int rgb)
-            => Build(parts, font, maximum, rgb, true);
+            => Build(parts, font, maximum, rgb, true, 60);
 
-        private static RichTextBlock Build(IReadOnlyList<CommentContentPart> parts, double font, double maximum, int rgb, bool wrap)
+        private static RichTextBlock Build(IReadOnlyList<CommentContentPart> parts, double font, double maximum, int rgb, bool wrap, int maxImages)
         {
             var block = new RichTextBlock { FontSize = font, FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)),
@@ -56,7 +56,7 @@ namespace BiliXbox.Controls
             {
                 if (part == null) continue;
                 string url;
-                if (!part.IsImage || ++images > 8 || !LiveEmoteMetadata.TryUrl(part.ImageUrl, out url))
+                if (!part.IsImage || ++images > maxImages || !LiveEmoteMetadata.TryUrl(part.ImageUrl, out url))
                 { paragraph.Inlines.Add(new Run { Text = part.IsImage ? part.AltText : part.Text }); continue; }
                 double height = Math.Min(48, Math.Max(20, font * 1.25));
                 double ratio = part.Width > 0 && part.Height > 0 ? part.Width / part.Height : 1;

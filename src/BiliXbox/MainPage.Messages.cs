@@ -441,6 +441,14 @@ namespace BiliXbox
             var messagesScroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, IsTabStop = false,
                 HorizontalScrollMode = ScrollMode.Disabled };
             Grid.SetRow(messagesScroll, 1); root.Children.Add(messagesScroll);
+            // Keep the newest message in view when the area shrinks (emote
+            // picker opened) or grows, if the list was at the bottom.
+            messagesScroll.SizeChanged += (s, e) =>
+            {
+                double previousBottom = messagesScroll.VerticalOffset + e.PreviousSize.Height;
+                if (previousBottom >= messagesScroll.ExtentHeight - 24)
+                    messagesScroll.ChangeView(null, messagesScroll.ExtentHeight, null, true);
+            };
 
             // Emote picker: one pack at a time, LB / RB switch packs.
             var emoteButtons = new List<Button>();

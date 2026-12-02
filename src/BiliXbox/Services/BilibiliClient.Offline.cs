@@ -18,6 +18,9 @@ namespace BiliXbox.Services
         // dv84 (HLG base layer, FFmpeg decoding).
         public string Kind { get; set; } = "sdr";
         public string VideoCodec { get; set; } = "";
+        // HEVC / AVC / AV1, and whether this console can decode it.
+        public string CodecName => BilibiliClient.OfflineCodecName(VideoCodec);
+        public bool Decodable { get; set; } = true;
         public int Width { get; set; }
         public int Height { get; set; }
         public double FrameRate { get; set; }
@@ -41,7 +44,7 @@ namespace BiliXbox.Services
             var root = await GetPlaybackJsonAsync(new Dictionary<string, string>
             {
                 ["bvid"] = video.Bvid, ["cid"] = Invariant(video.Cid),
-                ["qn"] = "127", ["fnval"] = "2000", ["fnver"] = "0", ["fourk"] = "1"
+                ["qn"] = "127", ["fnval"] = "4048", ["fnver"] = "0", ["fourk"] = "1"
             }, ct);
             var data = RequireData(root);
             var dash = data["dash"];
@@ -65,30 +68,43 @@ namespace BiliXbox.Services
             var options = new List<OfflineQualityOption>();
             foreach (var group in rawVideos.Where(track => Number(track, "id") > 0 && PlaybackVideoRejectionReason(track).Length == 0
                     && DashManifestBuilder.Urls(track).Count > 0)
-                .GroupBy(track => (int)Number(track, "id")))
+                .GroupBy(track => new { Id = (int)Number(track, "id"), Codec = OfflineCodecName(Str(track, "codecs")) }))
             {
-                // Smallest stream for the tier: HEVC, then AVC, then AV1.
-                var track = group.OrderBy(item => CodecRank(Str(item, "codecs"))).ThenBy(item => Number(item, "bandwidth")).First();
+                // Every codec of every tier is offered (AV1 and HEVC save space).
+                var track = group.OrderBy(item => Number(item, "bandwidth")).First();
+                bool decodable = true;
+                if (group.Key.Codec == "AV1")
+                {
+                    int w = (int)Number(track, "width"), h = (int)Number(track, "height"), bits = VideoBitsPerChannel(track);
+                    double fps = DashFrameRate(track); long rate = Number(track, "bandwidth");
+                    decodable = await Task.Run(() => PlaybackCodecSupport.CanDecodeHardware("av01", w, h, fps > 0 ? fps : 30, rate, bits), ct);
+                }
                 string kind = DashManifestBuilder.IsDolbyVision(track) ? "dv5"
                     : DashManifestBuilder.IsDolbyVisionBaseLayer(track) ? (DashManifestBuilder.IsDolbyVisionHlgBaseLayer(track) ? "dv84" : "dv81")
                     : DashManifestBuilder.IsHdr10(track) ? "hdr10" : "sdr";
                 string label;
-                labels.TryGetValue(group.Key, out label);
+                labels.TryGetValue(group.Key.Id, out label);
                 options.Add(new OfflineQualityOption
                 {
-                    QualityId = group.Key, Label = string.IsNullOrWhiteSpace(label) ? "画质 " + group.Key : label, Kind = kind,
+                    QualityId = group.Key.Id, Label = string.IsNullOrWhiteSpace(label) ? "画质 " + group.Key.Id : label, Kind = kind, Decodable = decodable,
                     VideoCodec = Str(track, "codecs"), Width = (int)Number(track, "width"), Height = (int)Number(track, "height"),
                     FrameRate = DashFrameRate(track), BitsPerChannel = VideoBitsPerChannel(track),
                     VideoBandwidth = Number(track, "bandwidth"), AudioBandwidth = Number(audio, "bandwidth"),
                     DurationSeconds = duration, VideoUrls = DashManifestBuilder.Urls(track), AudioUrls = DashManifestBuilder.Urls(audio)
                 });
             }
-            return options.OrderByDescending(option => option.QualityId).ToArray();
+            return options.OrderByDescending(option => option.QualityId).ThenBy(option => option.VideoBandwidth).ToArray();
         }
 
-        private static int CodecRank(string codec)
-            => codec.StartsWith("hev1.", StringComparison.OrdinalIgnoreCase) || codec.StartsWith("hvc1.", StringComparison.OrdinalIgnoreCase)
-                || codec.StartsWith("dvh", StringComparison.OrdinalIgnoreCase) ? 0
-                : codec.StartsWith("avc1.", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+        public static string OfflineCodecName(string codec)
+        {
+            codec = codec ?? "";
+            if (codec.StartsWith("hev1", StringComparison.OrdinalIgnoreCase) || codec.StartsWith("hvc1", StringComparison.OrdinalIgnoreCase)
+                || codec.StartsWith("dvh", StringComparison.OrdinalIgnoreCase)) return "HEVC";
+            if (codec.StartsWith("avc", StringComparison.OrdinalIgnoreCase)) return "AVC";
+            if (codec.StartsWith("av01", StringComparison.OrdinalIgnoreCase)) return "AV1";
+            int dot = codec.IndexOf('.');
+            return (dot > 0 ? codec.Substring(0, dot) : codec).ToUpperInvariant();
+        }
     }
 }
