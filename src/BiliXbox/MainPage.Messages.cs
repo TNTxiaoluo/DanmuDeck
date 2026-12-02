@@ -29,6 +29,7 @@ namespace BiliXbox
         private static readonly SolidColorBrush MessageSecondary = new SolidColorBrush(Color.FromArgb(170, 0xF2, 0xF2, 0xF7));
         private IReadOnlyDictionary<string, LiveEmote> _messageEmotes;
         private IReadOnlyList<PrivateSession> _lastPrivateSessions;
+        private DateTimeOffset _lastPrivateSessionsAt;
 
         private async Task RefreshMessageUnreadAsync(bool force = false)
         {
@@ -153,50 +154,73 @@ namespace BiliXbox
                 int lastTile = 0;
                 var owner = new CancellationTokenSource();
 
+                void RenderSessions(IReadOnlyList<PrivateSession> sessions, IReadOnlyDictionary<string, LiveEmote> emotes)
+                {
+                    int focusIndex = sessionRows.IndexOf(FocusManager.GetFocusedElement() as Button);
+                    foreach (var old in sessionRows) rows.Remove(old);
+                    sessionRows.Clear(); sessionList.Children.Clear();
+                    var followed = sessions.Where(item => item.Followed).ToList();
+                    var others = sessions.Where(item => !item.Followed).ToList();
+                    notice.Visibility = followed.Count == 0 && others.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                    notice.Text = "还没有私信。可以在 UP 主主页点「私信」发起对话。";
+                    // 未关注人消息 sits among the conversations by the time of
+                    // its newest message, as in the official client.
+                    Button othersRow = null;
+                    DateTimeOffset othersTime = DateTimeOffset.MinValue;
+                    if (others.Count > 0)
+                    {
+                        int othersUnread = others.Sum(item => item.Unread);
+                        var latest = others.OrderByDescending(item => item.Time ?? DateTimeOffset.MinValue).First();
+                        othersTime = latest.Time ?? DateTimeOffset.MinValue;
+                        othersRow = MessageRow("", "未关注人消息" + (othersUnread > 0 ? "  ·  " + othersUnread + " 条未读" : ""),
+                            RichMessageText(latest.Name + "：" + latest.LastText, emotes, 16, 1300, latest.LastEmotes), MessageTime(latest.Time),
+                            () => { unfollowed = true; FinishTvPanel(true); });
+                    }
+                    void AddOthers()
+                    {
+                        if (othersRow == null) return;
+                        sessionRows.Add(othersRow); rows.Add(othersRow); sessionList.Children.Add(othersRow);
+                        othersRow = null;
+                    }
+                    foreach (var session in followed)
+                    {
+                        var entry = session;
+                        if ((entry.Time ?? DateTimeOffset.MinValue) < othersTime) AddOthers();
+                        var row = MessageRow(entry.AvatarUrl, entry.Name + (entry.Unread > 0 ? "  ·  " + entry.Unread + " 条未读" : ""),
+                            RichMessageText(entry.LastText, emotes, 16, 1300, entry.LastEmotes), MessageTime(entry.Time),
+                            () => { chosenSession = entry; FinishTvPanel(true); });
+                        sessionRows.Add(row); rows.Add(row); sessionList.Children.Add(row);
+                    }
+                    AddOthers();
+                    if (focusIndex >= 0 && sessionRows.Count > 0) FocusGamepadControl(sessionRows[Math.Min(focusIndex, sessionRows.Count - 1)]);
+                }
+
+                // Shows the remembered list at once, then the newest page (one
+                // request) merged into it; the whole list is re-read only when
+                // it is older than five minutes.
                 async Task LoadSessionsAsync()
                 {
                     try
                     {
-                        var sessions = await _api.GetPrivateSessionsAsync(owner.Token);
-                        _lastPrivateSessions = sessions;
                         var emotes = await MessageEmotesAsync();
                         if (owner.IsCancellationRequested) return;
-                        var followed = sessions.Where(item => item.Followed).ToList();
-                        var others = sessions.Where(item => !item.Followed).ToList();
-                        notice.Visibility = followed.Count == 0 && others.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                        notice.Text = "还没有私信。可以在 UP 主主页点「私信」发起对话。";
-                        // 未关注人消息 sits among the conversations by the time of
-                        // its newest message, as in the official client.
-                        Button othersRow = null;
-                        DateTimeOffset othersTime = DateTimeOffset.MinValue;
-                        if (others.Count > 0)
-                        {
-                            int othersUnread = others.Sum(item => item.Unread);
-                            var latest = others.OrderByDescending(item => item.Time ?? DateTimeOffset.MinValue).First();
-                            othersTime = latest.Time ?? DateTimeOffset.MinValue;
-                            othersRow = MessageRow("", "未关注人消息" + (othersUnread > 0 ? "  ·  " + othersUnread + " 条未读" : ""),
-                                RichMessageText(latest.Name + "：" + latest.LastText, emotes, 16, 1300, latest.LastEmotes), MessageTime(latest.Time),
-                                () => { unfollowed = true; FinishTvPanel(true); });
-                        }
-                        void AddOthers()
-                        {
-                            if (othersRow == null) return;
-                            sessionRows.Add(othersRow); rows.Add(othersRow); sessionList.Children.Add(othersRow);
-                            othersRow = null;
-                        }
-                        foreach (var session in followed)
-                        {
-                            var entry = session;
-                            if ((entry.Time ?? DateTimeOffset.MinValue) < othersTime) AddOthers();
-                            var row = MessageRow(entry.AvatarUrl, entry.Name + (entry.Unread > 0 ? "  ·  " + entry.Unread + " 条未读" : ""),
-                                RichMessageText(entry.LastText, emotes, 16, 1300, entry.LastEmotes), MessageTime(entry.Time),
-                                () => { chosenSession = entry; FinishTvPanel(true); });
-                            sessionRows.Add(row); rows.Add(row); sessionList.Children.Add(row);
-                        }
-                        AddOthers();
+                        var cached = _lastPrivateSessions;
+                        bool stale = cached == null || DateTimeOffset.UtcNow - _lastPrivateSessionsAt > TimeSpan.FromMinutes(5);
+                        if (cached != null) RenderSessions(cached, emotes);
+                        var newest = await _api.GetPrivateSessionsAsync(owner.Token, true);
+                        if (owner.IsCancellationRequested) return;
+                        var merged = newest.Concat((cached ?? Array.Empty<PrivateSession>()).Where(old => !newest.Any(item => item.TalkerMid == old.TalkerMid)))
+                            .OrderByDescending(item => item.Time ?? DateTimeOffset.MinValue).ToList();
+                        _lastPrivateSessions = merged;
+                        RenderSessions(merged, emotes);
+                        if (!stale) return;
+                        var all = await _api.GetPrivateSessionsAsync(owner.Token);
+                        if (owner.IsCancellationRequested) return;
+                        _lastPrivateSessions = all; _lastPrivateSessionsAt = DateTimeOffset.UtcNow;
+                        RenderSessions(all, emotes);
                     }
                     catch (OperationCanceledException) { }
-                    catch (Exception ex) { if (!owner.IsCancellationRequested) notice.Text = "私信读取失败：" + Friendly(ex); }
+                    catch (Exception ex) { if (!owner.IsCancellationRequested && sessionRows.Count == 0) notice.Text = "私信读取失败：" + Friendly(ex); }
                 }
 
                 _tvPanelGridNavigation = (direction, focused) =>
@@ -410,7 +434,7 @@ namespace BiliXbox
 
         // WeChat-like conversation: messages oldest → newest with the newest at
         // the bottom; ↑↓ select a message (↑ on the first one loads older
-        // messages), X on a message offers 撤回 / 删除对话; an always-visible
+        // messages), A / X on a recent own message offers 撤回; an always-visible
         // input bar with 表情 (LB/RB switch packs) and 发送; new messages arrive
         // automatically.
         private async Task ShowConversationAsync(long mid, string name, string avatar = null)
@@ -485,7 +509,6 @@ namespace BiliXbox
             Button[] barRow = null;
             var actionCell = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Visibility = Visibility.Collapsed };
             var actionButtons = new List<Button>();
-            bool removeConfirmed = false;
 
             var inputCell = new Grid { ColumnSpacing = 10 };
             inputCell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -628,7 +651,7 @@ namespace BiliXbox
                     }
                     bool atInput = Array.IndexOf(barRow, FocusManager.GetFocusedElement() as Button) >= 0 || first;
                     Render(atInput);
-                    status.Text = messages.Count == 0 ? "还没有消息，打个招呼吧。" : "↑↓ 选择消息 · X 撤回 / 删除";
+                    status.Text = messages.Count == 0 ? "还没有消息，打个招呼吧。" : "↑↓ 选择消息 · A / X 撤回自己 2 分钟内的消息";
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { if (!owner.IsCancellationRequested && !silent) status.Text = "对话读取失败：" + Friendly(ex); }
@@ -697,10 +720,16 @@ namespace BiliXbox
 
             void ShowActions(PrivateMessage message)
             {
-                actionTarget = message;
-                actionCell.Children.Clear(); actionButtons.Clear();
                 bool mine = message.SenderMid == me;
                 bool recent = message.Time.HasValue && DateTimeOffset.UtcNow - message.Time.Value < TimeSpan.FromMinutes(2);
+                // Only a recall is offered; nothing here deletes the conversation.
+                if (!mine || !recent || message.MessageKey.Length == 0)
+                {
+                    status.Text = mine ? "只能撤回 2 分钟内自己发的消息。" : "对方的消息不能撤回。";
+                    return;
+                }
+                actionTarget = message;
+                actionCell.Children.Clear(); actionButtons.Clear();
                 void Action(string label, Action run)
                 {
                     var button = CreateTvPanelRow("", run);
@@ -708,13 +737,10 @@ namespace BiliXbox
                     button.Content = new TextBlock { Text = label, FontSize = 20 };
                     actionButtons.Add(button); actionCell.Children.Add(button);
                 }
-                if (mine && recent && message.MessageKey.Length > 0)
-                    Action("撤回这条消息", () => { var _ = RecallAsync(message); });
-                Action("删除整个对话", () => { var _ = RemoveSessionAsync(); });
+                Action("撤回这条消息", () => { var _ = RecallAsync(message); });
                 Action("取消", () => HideActions(true));
                 actionCell.Visibility = Visibility.Visible; inputCell.Visibility = Visibility.Collapsed;
-                status.Text = mine && !recent ? "只能撤回 2 分钟内自己发的消息。B 站网页版不能单独删除一条消息。"
-                    : !mine ? "对方的消息不能撤回。B 站网页版不能单独删除一条消息。" : "";
+                status.Text = "";
                 RebuildRows();
                 FocusGamepadControl(actionButtons[0]);
             }
@@ -732,20 +758,6 @@ namespace BiliXbox
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { if (!owner.IsCancellationRequested) status.Text = "撤回失败：" + Friendly(ex); }
-            }
-
-            async Task RemoveSessionAsync()
-            {
-                if (!removeConfirmed) { removeConfirmed = true; status.Text = "再按一次「删除整个对话」确认。删除后对话会从你的私信列表中移除。"; return; }
-                status.Text = "正在删除对话…";
-                try
-                {
-                    await _api.RemovePrivateSessionAsync(mid, owner.Token);
-                    SetStatus("已删除与 " + name + " 的对话。");
-                    FinishTvPanel(false);
-                }
-                catch (OperationCanceledException) { }
-                catch (Exception ex) { if (!owner.IsCancellationRequested) status.Text = "删除失败：" + Friendly(ex); }
             }
 
             _tvPanelKeyHandler = (key, repeat) =>

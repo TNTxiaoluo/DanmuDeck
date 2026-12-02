@@ -2071,25 +2071,47 @@ namespace BiliXbox
             catch (Exception ex) { SetStatus("打开官网失败：" + Friendly(ex)); }
         }
 
+        // Top-bar 更新日志: store update notes (newest first), then the version
+        // and the controller help that used to be here.
         private async void Help_Click(object sender, RoutedEventArgs e)
         {
-            if (_dialogOpen || IgnorePlayerClick()) return;
-            _dialogOpen = true;
-            try
+            if (_disposed || _dialogOpen || IgnorePlayerClick()) return;
+            var light = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF2, 0xF2, 0xF7));
+            var body = new StackPanel { Spacing = 10, MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Center };
+            void Heading(string text, double top) => body.Children.Add(new TextBlock { Text = text, FontSize = 26, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
+                Foreground = light, Margin = new Thickness(0, top, 0, 2) });
+            void Paragraph(string text, double size = 19) => body.Children.Add(new TextBlock { Text = text, FontSize = size, LineHeight = size * 1.6,
+                Foreground = light, TextWrapping = TextWrapping.Wrap });
+            body.Children.Add(new TextBlock { Text = "当前版本 " + AppVersionInfo.DisplayVersion + " · 安装包 " + AppVersionInfo.PackageVersion,
+                FontSize = 16, Opacity = .7, Foreground = light });
+            for (int index = 0; index < ReleaseNotes.Versions.Length; ++index)
             {
-                var dialog = new ContentDialog
-                {
-                    Title = "弹幕舱 · 使用帮助", CloseButtonText = "知道了",
-                    RequiresPointer = RequiresPointer.Never, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled,
-                    Content = new TextBlock { Text = "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n首页刷新换一批推荐，服务端识别账号后显示为你推荐。\n评论支持头像、点赞、表情、回复及逐条滚动。\n播放时闲置 5 秒隐藏控件，方向键或左摇杆重新显示。\n搜索和评论使用系统原生键盘，取消后可重新打开。\n先扫码登录，再发布评论或弹幕。\n底栏「互动」可点赞、投币、选择收藏夹和确认三连。\n三连最多使用2枚硬币，收藏到默认收藏夹；提交未确认时先刷新。\nUP头像/名字或互动侧栏的主页入口可浏览投稿和动态。\n\n第三方客户端，与哔哩哔哩和微软无隶属关系。画质和内容访问由平台及账号权限决定。", FontSize = 17, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 }
-                };
-                ((TextBlock)dialog.Content).Text += "\n\n版本：" + AppVersionInfo.DisplayVersion
-                    + " · 安装包：" + AppVersionInfo.PackageVersion + "\n\n手柄输入诊断\n" + GamepadDiagnostics;
-                _activeGeneralDialog = dialog;
-                dialog.Closed += (s, args) => _lastBack = DateTimeOffset.UtcNow;
-                await dialog.ShowAsync();
+                Heading(ReleaseNotes.Versions[index], index == 0 ? 6 : 26);
+                foreach (var item in ReleaseNotes.Items[index]) Paragraph("•  " + item);
             }
-            finally { _activeGeneralDialog = null; _dialogOpen = false; RestoreNavigationFocus(); }
+            Heading("手柄操作", 26);
+            Paragraph("左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n首页刷新换一批推荐，服务端识别账号后显示为你推荐。\n评论支持头像、点赞、表情、回复及逐条滚动。\n播放时闲置 5 秒隐藏控件，方向键或左摇杆重新显示。\n搜索和评论使用系统原生键盘，取消后可重新打开。\n先扫码登录，再发布评论或弹幕。\n底栏「互动」可点赞、投币、选择收藏夹和确认三连。\n三连最多使用2枚硬币，收藏到默认收藏夹；提交未确认时先刷新。\nUP头像/名字或互动侧栏的主页入口可浏览投稿和动态。\n\n第三方客户端，与哔哩哔哩和微软无隶属关系。画质和内容访问由平台及账号权限决定。", 17);
+            Paragraph("手柄输入诊断\n" + GamepadDiagnostics, 15);
+
+            double width = TvPanelBox.Width;
+            var alignment = TvPanelBox.HorizontalAlignment;
+            TvPanelBox.Width = double.NaN; TvPanelBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _tvPanelScrollsContent = true;
+            // Up / down (and the right stick) scroll; there is nothing to select.
+            _tvPanelGridNavigation = (direction, focused) =>
+            {
+                if (direction == PlayerDirection.Up || direction == PlayerDirection.Down)
+                    TvPanelScroll.ChangeView(null, Math.Max(0, TvPanelScroll.VerticalOffset + (direction == PlayerDirection.Down ? 320 : -320)), null, false);
+                if (FocusManager.GetFocusedElement() != TvPanelCloseButton) FocusGamepadControl(TvPanelCloseButton);
+                return true;
+            };
+            try { await ShowTvPanelAsync("更新日志 · ↑↓ / 右摇杆滚动 · B 返回", body, new List<Button>()); }
+            catch (Exception ex) { SetStatus("更新日志未能打开：" + Friendly(ex)); }
+            finally
+            {
+                _tvPanelGridNavigation = null; _tvPanelScrollsContent = false;
+                TvPanelBox.Width = width; TvPanelBox.HorizontalAlignment = alignment;
+            }
         }
 
         private void SetBusy(bool busy) { _busyCount = Math.Max(0, _busyCount + (busy ? 1 : -1)); Busy.IsActive = _busyCount > 0; }

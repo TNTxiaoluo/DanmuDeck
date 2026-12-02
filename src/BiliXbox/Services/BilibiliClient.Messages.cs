@@ -162,7 +162,7 @@ namespace BiliXbox.Services
             return new MessageFeedPage { Items = items, HasMore = list.Count >= 30 && page < 5 };
         }
 
-        public async Task<IReadOnlyList<PrivateSession>> GetPrivateSessionsAsync(CancellationToken ct = default(CancellationToken))
+        public async Task<IReadOnlyList<PrivateSession>> GetPrivateSessionsAsync(CancellationToken ct = default(CancellationToken), bool newestOnly = false)
         {
             var account = CaptureInteractionAccount(false, ct);
             // session_type=4 lists every conversation; is_follow separates
@@ -175,12 +175,12 @@ namespace BiliXbox.Services
             // session_type=4 (all) ignores end_ts and repeats its first page, so
             // after it the followed/system list (1) and the unfollowed list (2)
             // are each paged by end_ts = the oldest session_ts seen.
-            foreach (int type in new[] { 4, 1, 2 })
+            foreach (int type in newestOnly ? new[] { 4 } : new[] { 4, 1, 2 })
             {
                 long endTs = 0;
                 for (int page = 0; page < (type == 4 ? 1 : 10); ++page)
                 {
-                    if (requests++ > 0) await Task.Delay(250, ct);
+                    if (requests++ > 0) await Task.Delay(150, ct);
                     var root = await GetJsonAsync(MessageVc + "/session_svr/v1/session_svr/get_sessions?session_type=" + type
                         + "&group_fold=1&unfollow_fold=" + (type == 4 ? "0" : "1") + "&sort_rule=2"
                         + (endTs > 0 ? "&end_ts=" + Invariant(endTs) : "") + "&build=0&mobi_app=web", ct, MessageReferer);
@@ -303,21 +303,6 @@ namespace BiliXbox.Services
             CheckId(receiverMid, nameof(receiverMid));
             if (string.IsNullOrWhiteSpace(messageKey)) throw new ArgumentException("这条消息不能撤回。", nameof(messageKey));
             await SendPrivateMessageCoreAsync(receiverMid, "5", messageKey, ct);
-        }
-
-        // 删除对话: removes the conversation from this account's list.
-        public async Task RemovePrivateSessionAsync(long talkerMid, CancellationToken ct = default(CancellationToken))
-        {
-            CheckId(talkerMid, nameof(talkerMid));
-            var account = CaptureInteractionAccount(true, ct);
-            var root = await PostJsonAsync(MessageVc + "/session_svr/v1/session_svr/remove_session", new Dictionary<string, string>
-            {
-                ["talker_id"] = Invariant(talkerMid), ["session_type"] = "1", ["build"] = "0", ["mobi_app"] = "web",
-                ["csrf"] = account.Csrf, ["csrf_token"] = account.Csrf
-            }, ct, MessageReferer);
-            EnsureInteractionAccount(account, ct);
-            int code = ResponseCode(root);
-            if (code != 0) throw ApiError(code, Str(root, "message"));
         }
 
         public async Task SendPrivateMessageAsync(long receiverMid, string text, CancellationToken ct = default(CancellationToken))
