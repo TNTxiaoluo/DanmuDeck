@@ -81,6 +81,7 @@ namespace BiliXbox.Controls
         public event EventHandler CloseRequested;
         public event EventHandler<CreatorVideoRequestedEventArgs> VideoRequested;
         public event EventHandler LoginRequested;
+        public event EventHandler<long> MessageRequested;
         public event EventHandler ImageViewerOpened;
         public event EventHandler ImageViewerClosed;
         public event EventHandler DiscussionLayoutChanged;
@@ -130,7 +131,8 @@ namespace BiliXbox.Controls
             _dynamicsTab = Button("动态", () => SwitchTab(HubPane.Dynamics));
             _refresh = Button("刷新", () => Run(RefreshAsync));
             _continuous = Button("连续播放：关", ToggleContinuousPlayback);
-            tabs.Children.Add(_continuous); tabs.Children.Add(_videosTab); tabs.Children.Add(_dynamicsTab); tabs.Children.Add(_refresh);
+            _message = Button("私信", () => { if (_mid > 0) MessageRequested?.Invoke(this, _mid); });
+            tabs.Children.Add(_continuous); tabs.Children.Add(_videosTab); tabs.Children.Add(_dynamicsTab); tabs.Children.Add(_refresh); tabs.Children.Add(_message);
             Add(_root, tabs, 1, 0);
 
             _browse = new Grid { RowSpacing = 8 };
@@ -259,7 +261,7 @@ namespace BiliXbox.Controls
             _api = api; _mid = mid; _sessionCts = new CancellationTokenSource();
             _root.Padding = activityOnly ? new Thickness(8) : new Thickness(52, 20, 52, 16);
             _continuous.Content = "连续播放：" + (ContinuousPlayback ? "开" : "关");
-            _continuous.Visibility = _videosTab.Visibility = activityOnly ? Visibility.Collapsed : Visibility.Visible;
+            _continuous.Visibility = _videosTab.Visibility = _message.Visibility = activityOnly ? Visibility.Collapsed : Visibility.Visible;
             _allFollowingActivity = activityOnly && mid == api.CurrentUser?.Mid && name == "所有动态";
             _pane = activityOnly ? HubPane.Dynamics : HubPane.Videos; _videosLoaded = _dynamicsLoaded = false;
             _videos.Clear(); _dynamics.Clear(); _videoList.Items.Clear(); _dynamicList.Items.Clear();

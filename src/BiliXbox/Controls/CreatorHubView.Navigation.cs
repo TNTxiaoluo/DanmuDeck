@@ -143,6 +143,7 @@ namespace BiliXbox.Controls
             }
             if (ReferenceEquals(current, _back)) { if (!Back()) CloseRequested?.Invoke(this, EventArgs.Empty); }
             else if (ReferenceEquals(current, _continuous)) ToggleContinuousPlayback();
+            else if (ReferenceEquals(current, _message)) { if (_mid > 0) MessageRequested?.Invoke(this, _mid); }
             else if (ReferenceEquals(current, _videosTab)) SwitchTab(HubPane.Videos);
             else if (ReferenceEquals(current, _dynamicsTab)) SwitchTab(HubPane.Dynamics);
             else if (ReferenceEquals(current, _refresh)) Run(RefreshAsync);
@@ -161,7 +162,7 @@ namespace BiliXbox.Controls
 
         private List<Control> HeaderActions()
         {
-            var controls = new List<Control> { _back, _continuous, _videosTab, _dynamicsTab, _refresh };
+            var controls = new List<Control> { _back, _continuous, _videosTab, _dynamicsTab, _refresh, _message };
             if (IsDetail) { controls.Add(_refreshComments); controls.Add(_write); controls.Add(_send); controls.Add(_login); }
             return controls.Where(IsAvailable).ToList();
         }

@@ -401,6 +401,7 @@ namespace BiliXbox
                 if (tagIndex >= 0) _ = SearchPausedTagAsync((PausedTagsPanel.Children[tagIndex] as Button)?.Content as string);
                 else if (FocusedPausedAction() == 1) _ = ShowPausedCoinAsync();
                 else if (FocusedPausedAction() == 2) _ = ShowPausedFavoriteAsync();
+                else if (FocusedPausedAction() == 3) _ = SharePausedVideoAsync();
                 else if (focused == PausedTabIntro) ShowPausedTab(PausedIntroTab, true);
                 else if (focused == PausedTabCollection) ShowPausedTab(PausedCollectionTab, true);
                 else if (focused == PausedTabRelated) ShowPausedTab(PausedRelatedTab, true);

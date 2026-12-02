@@ -973,6 +973,7 @@ namespace BiliXbox
             AccountPlaybackHistoryChanged();
             if (_libraryAccountMid > 0 && _libraryAccountMid != CurrentAccountMid) ClearAccountLibraryNavigation(true);
             UpdateAccountButton(AccountButton, _homeAccountAvatar);
+            if (!_watching) { var _ = RefreshMessageUnreadAsync(); }
             UpdateAccountButton(WatchAccountButton, _watchAccountAvatar);
             QualityAccountButton.Visibility = _api.IsLoggedIn ? Visibility.Collapsed : Visibility.Visible;
             if (_api.IsLoggedIn) CommentLoginButton.Visibility = Visibility.Collapsed;

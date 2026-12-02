@@ -8,7 +8,7 @@ namespace BiliXbox.Controls
     public sealed partial class CreatorHubView
     {
         private bool _allFollowingActivity;
-        private Button _continuous;
+        private Button _continuous, _message;
         public bool ContinuousPlayback { get; private set; }
         private void ToggleContinuousPlayback()
         {

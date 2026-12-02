@@ -91,6 +91,7 @@ namespace BiliXbox
         private Task PressPausedLikeAsync() => Task.CompletedTask;
         private Task ShowPausedCoinAsync() => Task.CompletedTask;
         private Task ShowPausedFavoriteAsync() => Task.CompletedTask;
+        private Task SharePausedVideoAsync() => Task.CompletedTask;
         private bool PausedTagsAvailable => false;
         private int FocusedPausedTag() => -1;
         private void FocusPausedTag(int index) { }

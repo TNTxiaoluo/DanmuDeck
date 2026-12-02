@@ -25,6 +25,7 @@
         <Button x:Name="HomeHistoryButton" Content="历史" Click="HomeHistory_Click" Padding="16,10" AutomationProperties.Name="播放历史" />
         <Button x:Name="HomeFavoritesButton" Content="收藏" Click="HomeFavorites_Click" Padding="16,10" AutomationProperties.Name="我的收藏夹" />
         <Button x:Name="HomeActivityButton" Content="动态" Click="HomeActivity_Click" Padding="14,10" AutomationProperties.Name="UP 动态" />
+        <Button x:Name="HomeMessagesButton" Content="消息" Click="HomeMessages_Click" Padding="14,10" AutomationProperties.Name="消息" AutomationProperties.HelpText="回复我的、收到的赞、新增关注和私信" />
         <Button x:Name="AccountButton" Content="扫码登录" Click="Account_Click" Padding="16,10" Background="#FB7299" Foreground="#0D0D10" FontWeight="SemiBold" />
         <Button x:Name="HelpButton" Content="&#xE897;" FontFamily="Segoe MDL2 Assets" Click="Help_Click" Padding="14,10" AutomationProperties.Name="帮助和手柄操作" />
       </StackPanel>
@@ -243,6 +244,9 @@
                 </Button>
                 <Button x:Name="PausedFavoriteButton" Click="PausedFavorite_Click" Padding="26,12" MinWidth="128" CornerRadius="18" AutomationProperties.Name="收藏">
                   <StackPanel Spacing="6"><Grid Width="60" Height="60" HorizontalAlignment="Center"><Ellipse x:Name="PausedFavoriteRing" Width="58" Height="58" StrokeThickness="3" Stroke="#FFFB7299" Visibility="Collapsed" /><FontIcon x:Name="PausedFavoriteIcon" Glyph="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="32" HorizontalAlignment="Center" /></Grid><TextBlock x:Name="PausedFavoriteCount" FontSize="16" HorizontalAlignment="Center" /></StackPanel>
+                </Button>
+                <Button x:Name="PausedShareButton" Click="PausedShare_Click" Padding="26,12" MinWidth="128" CornerRadius="18" AutomationProperties.Name="分享给私信联系人">
+                  <StackPanel Spacing="6"><Grid Width="60" Height="60" HorizontalAlignment="Center"><FontIcon Glyph="&#xE72D;" FontFamily="Segoe MDL2 Assets" FontSize="32" HorizontalAlignment="Center" /></Grid><TextBlock Text="分享" FontSize="16" HorizontalAlignment="Center" /></StackPanel>
                 </Button>
               </StackPanel>
             </StackPanel>

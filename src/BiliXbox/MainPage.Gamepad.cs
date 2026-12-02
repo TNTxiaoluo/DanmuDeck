@@ -379,7 +379,7 @@ namespace BiliXbox
         }
 
         private Control[] HomeHeaderControls => new Control[] { LiveSectionButton, HomeButton, PopularSectionButton,
-            AnimationSectionButton, FilmSectionButton, HeaderSearchButton, HomeHistoryButton, HomeFavoritesButton, HomeActivityButton, AccountButton, HelpButton };
+            AnimationSectionButton, FilmSectionButton, HeaderSearchButton, HomeHistoryButton, HomeFavoritesButton, HomeActivityButton, HomeMessagesButton, AccountButton, HelpButton };
         private Control[] HomeSearchControls => new Control[] { FilmGenreButton };
         private Control[] HomeContentHeaderControls => SearchModes.Visibility == Visibility.Visible ? HomeModeControls
             : AvailableGamepadHomeControls(HomeSearchControls).Count > 0 ? HomeSearchControls : HomeHeaderControls;
@@ -696,6 +696,7 @@ namespace BiliXbox
                 else if (control == AccountButton) Account_Click(control, args);
                 else if (control == HomeHistoryButton) HomeHistory_Click(control, args);
                 else if (control == HomeActivityButton) HomeActivity_Click(control, args);
+                else if (control == HomeMessagesButton) HomeMessages_Click(control, args);
                 else if (control == HomeFavoritesButton) HomeFavorites_Click(control, args);
                 else if (control == HelpButton) Help_Click(control, args);
                 else if (control == SearchVideosButton) SearchVideos_Click(control, args);

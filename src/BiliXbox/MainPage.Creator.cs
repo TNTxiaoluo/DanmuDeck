@@ -37,6 +37,11 @@ namespace BiliXbox
                 _videoReturnsToCreator = true;
                 await OpenVideoAsync(args.Video.Bvid, args.Video.Title);
             };
+            CreatorHub.MessageRequested += async (sender, mid) =>
+            {
+                try { await ShowConversationAsync(mid, null); }
+                catch (Exception ex) { if (!_disposed) SetStatus("私信未能打开：" + Friendly(ex)); }
+            };
             CreatorHub.LoginRequested += async (sender, args) =>
             {
                 if (_dialogOpen || _disposed) return;

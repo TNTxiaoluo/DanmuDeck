@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using BiliXbox.Models;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace BiliXbox.Services
+{
+    // Message centre (replies, likes, new followers) and private messages,
+    // using the website's own endpoints (message.bilibili.com).
+    public sealed partial class BilibiliClient
+    {
+        private const string MessageVc = "https://api.vc.bilibili.com";
+        private const string MessageReferer = "https://message.bilibili.com/";
+        private string _messageDeviceId;
+
+        public async Task<MessageUnread> GetMessageUnreadAsync(CancellationToken ct = default(CancellationToken))
+        {
+            var account = CaptureInteractionAccount(false, ct);
+            var result = new MessageUnread();
+            var root = await GetJsonAsync(Api + "/x/msgfeed/unread?build=0&mobi_app=web", ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            var data = RequireData(root);
+            result.Replies = (int)Number(data, "reply"); result.Likes = (int)Number(data, "like"); result.At = (int)Number(data, "at");
+            try
+            {
+                var single = await GetJsonAsync(MessageVc + "/session_svr/v1/session_svr/single_unread?unread_type=0&show_unfollow_list=1&show_dustbin=1&build=0&mobi_app=web", ct, MessageReferer);
+                EnsureInteractionAccount(account, ct);
+                if (ResponseCode(single) == 0)
+                    result.PrivateMessages = (int)(Number(single["data"], "follow_unread") + Number(single["data"], "unfollow_unread"));
+            }
+            catch (BilibiliApiException) { /* The other counts still show. */ }
+            return result;
+        }
+
+        public async Task<MessageFeedPage> GetReplyMessagesAsync(long cursorId = 0, long cursorTime = 0, CancellationToken ct = default(CancellationToken))
+        {
+            var account = CaptureInteractionAccount(false, ct);
+            string url = Api + "/x/msgfeed/reply?platform=web&build=0&mobi_app=web"
+                + (cursorId > 0 ? "&id=" + Invariant(cursorId) + "&reply_time=" + Invariant(cursorTime) : "");
+            var root = await GetJsonAsync(url, ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            var data = RequireData(root);
+            var items = new List<MessageFeedItem>();
+            foreach (var row in data["items"] as JArray ?? new JArray())
+            {
+                var user = row["user"]; var item = row["item"];
+                string text = PlainText(Str(item, "source_content")).Trim();
+                if (text.Length == 0) continue;
+                string target = PlainText(Str(item, "target_reply_content")).Trim();
+                string title = PlainText(Str(item, "title")).Trim();
+                items.Add(new MessageFeedItem
+                {
+                    Id = Number(row, "id"), UserMid = Number(user, "mid"), UserName = PlainText(Str(user, "nickname")),
+                    Text = text, Context = target.Length > 0 ? "回复了你的评论「" + Shorten(target, 40) + "」" : title.Length > 0 ? "评论了「" + Shorten(title, 40) + "」" : "回复了你",
+                    Bvid = BvidFromUri(Str(item, "uri")) ?? BvidFromUri(Str(item, "native_uri")) ?? "",
+                    Time = Number(row, "reply_time") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "reply_time")) : (DateTimeOffset?)null
+                });
+            }
+            var cursor = data["cursor"];
+            return new MessageFeedPage { Items = items, HasMore = cursor != null && !Flag(cursor, "is_end"),
+                CursorId = Number(cursor, "id"), CursorTime = Number(cursor, "time") };
+        }
+
+        public async Task<MessageFeedPage> GetLikeMessagesAsync(long cursorId = 0, long cursorTime = 0, CancellationToken ct = default(CancellationToken))
+        {
+            var account = CaptureInteractionAccount(false, ct);
+            string url = Api + "/x/msgfeed/like?platform=web&build=0&mobi_app=web"
+                + (cursorId > 0 ? "&id=" + Invariant(cursorId) + "&like_time=" + Invariant(cursorTime) : "");
+            var root = await GetJsonAsync(url, ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            var data = RequireData(root);
+            var total = data["total"];
+            var items = new List<MessageFeedItem>();
+            foreach (var row in total?["items"] as JArray ?? new JArray())
+            {
+                var users = row["users"] as JArray ?? new JArray();
+                var first = users.FirstOrDefault();
+                var item = row["item"];
+                long count = Number(row, "counts");
+                string names = string.Join("、", users.Take(2).Select(user => PlainText(Str(user, "nickname"))).Where(name => name.Length > 0));
+                string business = Str(item, "business");
+                string title = PlainText(Str(item, "title")).Trim();
+                items.Add(new MessageFeedItem
+                {
+                    Id = Number(row, "id"), UserMid = Number(first, "mid"), UserName = names,
+                    Text = (count > users.Count ? names + " 等 " + Invariant(count) + " 人" : names) + " 赞了你的" + (business.Length > 0 ? business : "内容"),
+                    Context = title.Length > 0 ? "「" + Shorten(title, 50) + "」" : "",
+                    Bvid = BvidFromUri(Str(item, "uri")) ?? BvidFromUri(Str(item, "native_uri")) ?? "",
+                    Time = Number(row, "like_time") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "like_time")) : (DateTimeOffset?)null
+                });
+            }
+            var cursor = total?["cursor"];
+            return new MessageFeedPage { Items = items, HasMore = cursor != null && !Flag(cursor, "is_end"),
+                CursorId = Number(cursor, "id"), CursorTime = Number(cursor, "time") };
+        }
+
+        // Newest followers of the signed-in account.
+        public async Task<MessageFeedPage> GetNewFollowersAsync(int page = 1, CancellationToken ct = default(CancellationToken))
+        {
+            CheckPage(page);
+            var account = CaptureInteractionAccount(false, ct);
+            var root = await GetJsonAsync(Api + "/x/relation/followers?vmid=" + Invariant(account.Mid) + "&pn=" + Invariant(page) + "&ps=30&order=desc", ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            var data = RequireData(root);
+            var list = data["list"] as JArray ?? new JArray();
+            var items = list.Select(row => new MessageFeedItem
+            {
+                Id = Number(row, "mid"), UserMid = Number(row, "mid"), UserName = PlainText(Str(row, "uname")),
+                Text = PlainText(Str(row, "uname")) + " 关注了你", Context = PlainText(Str(row, "sign")).Trim(),
+                Time = Number(row, "mtime") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "mtime")) : (DateTimeOffset?)null
+            }).Where(item => item.UserMid > 0).ToList();
+            return new MessageFeedPage { Items = items, HasMore = list.Count >= 30 && page < 5 };
+        }
+
+        public async Task<IReadOnlyList<PrivateSession>> GetPrivateSessionsAsync(CancellationToken ct = default(CancellationToken))
+        {
+            var account = CaptureInteractionAccount(false, ct);
+            var root = await GetJsonAsync(MessageVc + "/session_svr/v1/session_svr/get_sessions?session_type=1&group_fold=1&unfollow_fold=0&sort_rule=2&build=0&mobi_app=web", ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            var data = RequireData(root);
+            var sessions = (data["session_list"] as JArray ?? new JArray())
+                .Where(row => Number(row, "session_type") == 1 && Number(row, "talker_id") > 0)
+                .Select(row => new PrivateSession
+                {
+                    TalkerMid = Number(row, "talker_id"), Unread = (int)Number(row, "unread_count"),
+                    LastText = MessageText(row["last_msg"]),
+                    Time = Number(row["last_msg"], "timestamp") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row["last_msg"], "timestamp")) : (DateTimeOffset?)null
+                }).Take(50).ToList();
+            var names = await GetUserNamesAsync(sessions.Select(session => session.TalkerMid), ct);
+            foreach (var session in sessions) { string name; session.Name = names.TryGetValue(session.TalkerMid, out name) ? name : "UID " + Invariant(session.TalkerMid); }
+            return sessions;
+        }
+
+        public async Task<Dictionary<long, string>> GetUserNamesAsync(IEnumerable<long> mids, CancellationToken ct = default(CancellationToken))
+        {
+            var result = new Dictionary<long, string>();
+            var ids = mids.Where(mid => mid > 0).Distinct().Take(50).ToList();
+            if (ids.Count == 0) return result;
+            try
+            {
+                var root = await GetJsonAsync(MessageVc + "/account/v1/user/cards?uids=" + string.Join(",", ids.Select(Invariant)), ct, MessageReferer);
+                if (ResponseCode(root) != 0) return result;
+                foreach (var card in root["data"] as JArray ?? new JArray())
+                {
+                    long mid = Number(card, "mid"); string name = PlainText(Str(card, "name"));
+                    if (mid > 0 && name.Length > 0) result[mid] = name;
+                }
+            }
+            catch (BilibiliApiException) { /* Sessions still list by UID. */ }
+            return result;
+        }
+
+        public async Task<IReadOnlyList<PrivateMessage>> GetPrivateMessagesAsync(long talkerMid, CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(talkerMid, nameof(talkerMid));
+            var account = CaptureInteractionAccount(false, ct);
+            var root = await GetJsonAsync(MessageVc + "/svr_sync/v1/svr_sync/fetch_session_msgs?talker_id=" + Invariant(talkerMid)
+                + "&session_type=1&size=30&build=0&mobi_app=web", ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            var data = RequireData(root);
+            var messages = (data["messages"] as JArray ?? new JArray()).Select(row => new PrivateMessage
+            {
+                SenderMid = Number(row, "sender_uid"), Text = MessageText(row), SequenceNo = Number(row, "msg_seqno"),
+                Time = Number(row, "timestamp") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "timestamp")) : (DateTimeOffset?)null
+            }).Where(message => message.Text.Length > 0).OrderBy(message => message.Time ?? DateTimeOffset.MinValue).ToList();
+            long last = messages.Count > 0 ? messages.Max(message => message.SequenceNo) : 0;
+            if (last > 0)
+            {
+                try
+                {
+                    await PostJsonAsync(MessageVc + "/session_svr/v1/session_svr/update_ack", new Dictionary<string, string>
+                    {
+                        ["talker_id"] = Invariant(talkerMid), ["session_type"] = "1", ["ack_seqno"] = Invariant(last),
+                        ["build"] = "0", ["mobi_app"] = "web", ["csrf"] = account.Csrf, ["csrf_token"] = account.Csrf
+                    }, ct, MessageReferer);
+                }
+                catch (BilibiliApiException) { /* Marking read is optional. */ }
+            }
+            return messages;
+        }
+
+        public async Task SendPrivateMessageAsync(long receiverMid, string text, CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(receiverMid, nameof(receiverMid));
+            text = (text ?? "").Trim();
+            if (text.Length == 0) throw new ArgumentException("消息不能为空。", nameof(text));
+            if (text.Length > 500) throw new ArgumentException("一条私信最多 500 个字。", nameof(text));
+            var account = CaptureInteractionAccount(true, ct);
+            if (_messageDeviceId == null) _messageDeviceId = Guid.NewGuid().ToString().ToUpperInvariant();
+            // The website signs the sender, receiver and device id in the query.
+            string query = await SignedQueryAsync(new Dictionary<string, string>
+            {
+                ["w_sender_uid"] = Invariant(account.Mid), ["w_receiver_id"] = Invariant(receiverMid), ["w_dev_id"] = _messageDeviceId
+            }, ct);
+            var root = await PostJsonAsync(MessageVc + "/web_im/v1/web_im/send_msg?" + query, new Dictionary<string, string>
+            {
+                ["msg[sender_uid]"] = Invariant(account.Mid), ["msg[receiver_id]"] = Invariant(receiverMid), ["msg[receiver_type]"] = "1",
+                ["msg[msg_type]"] = "1", ["msg[msg_status]"] = "0", ["msg[dev_id]"] = _messageDeviceId,
+                ["msg[timestamp]"] = Invariant(DateTimeOffset.UtcNow.ToUnixTimeSeconds()), ["msg[new_face_version]"] = "0",
+                ["msg[content]"] = JsonConvert.SerializeObject(new Dictionary<string, string> { ["content"] = text }),
+                ["from_firework"] = "0", ["build"] = "0", ["mobi_app"] = "web", ["csrf"] = account.Csrf, ["csrf_token"] = account.Csrf
+            }, ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            int code = ResponseCode(root);
+            if (code != 0) throw ApiError(code, Str(root, "message"));
+        }
+
+        // msg_type 1 is text ({"content":…}); others get a short label.
+        private static string MessageText(JToken message)
+        {
+            if (message == null || message.Type == JTokenType.Null) return "";
+            int type = (int)Number(message, "msg_type");
+            string raw = Str(message, "content");
+            JObject content = null;
+            try { if (raw.StartsWith("{", StringComparison.Ordinal)) content = JObject.Parse(raw); } catch (JsonException) { }
+            switch (type)
+            {
+                case 1: return PlainText(content != null ? Str(content, "content") : raw).Trim();
+                case 2: return "[图片]";
+                case 5: return "[消息已撤回]";
+                case 6: return "[表情]";
+                case 7: return "[分享] " + PlainText(Str(content, "title")).Trim();
+                case 10: case 11: case 12: case 13: return "[通知] " + PlainText(Str(content, "title")).Trim();
+                default: return content != null && Str(content, "content").Length > 0 ? PlainText(Str(content, "content")).Trim() : "[暂不支持显示的消息]";
+            }
+        }
+
+        private static string BvidFromUri(string uri)
+        {
+            var match = Regex.Match(uri ?? "", "BV[0-9A-Za-z]{10}");
+            return match.Success ? match.Value : null;
+        }
+
+        private static string Shorten(string text, int max) => text.Length <= max ? text : text.Substring(0, max) + "…";
+    }
+}

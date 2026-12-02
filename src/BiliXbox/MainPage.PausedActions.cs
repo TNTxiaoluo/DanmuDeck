@@ -26,7 +26,7 @@ namespace BiliXbox
         private bool _pausedActionBusy;
         private int _pausedActionIndex;
 
-        private Button[] PausedActionButtons => new[] { PausedLikeButton, PausedCoinButton, PausedFavoriteButton };
+        private Button[] PausedActionButtons => new[] { PausedLikeButton, PausedCoinButton, PausedFavoriteButton, PausedShareButton };
 
         private void PreparePausedActions()
         {
