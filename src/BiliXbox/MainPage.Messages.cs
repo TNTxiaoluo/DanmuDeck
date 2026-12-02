@@ -165,22 +165,35 @@ namespace BiliXbox
                         var others = sessions.Where(item => !item.Followed).ToList();
                         notice.Visibility = followed.Count == 0 && others.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                         notice.Text = "还没有私信。可以在 UP 主主页点「私信」发起对话。";
+                        // 未关注人消息 sits among the conversations by the time of
+                        // its newest message, as in the official client.
+                        Button othersRow = null;
+                        DateTimeOffset othersTime = DateTimeOffset.MinValue;
+                        if (others.Count > 0)
+                        {
+                            int othersUnread = others.Sum(item => item.Unread);
+                            var latest = others.OrderByDescending(item => item.Time ?? DateTimeOffset.MinValue).First();
+                            othersTime = latest.Time ?? DateTimeOffset.MinValue;
+                            othersRow = MessageRow("", "未关注人消息" + (othersUnread > 0 ? "  ·  " + othersUnread + " 条未读" : ""),
+                                RichMessageText(latest.Name + "：" + latest.LastText, emotes, 16, 1300, latest.LastEmotes), MessageTime(latest.Time),
+                                () => { unfollowed = true; FinishTvPanel(true); });
+                        }
+                        void AddOthers()
+                        {
+                            if (othersRow == null) return;
+                            sessionRows.Add(othersRow); rows.Add(othersRow); sessionList.Children.Add(othersRow);
+                            othersRow = null;
+                        }
                         foreach (var session in followed)
                         {
                             var entry = session;
+                            if ((entry.Time ?? DateTimeOffset.MinValue) < othersTime) AddOthers();
                             var row = MessageRow(entry.AvatarUrl, entry.Name + (entry.Unread > 0 ? "  ·  " + entry.Unread + " 条未读" : ""),
                                 RichMessageText(entry.LastText, emotes, 16, 1300, entry.LastEmotes), MessageTime(entry.Time),
                                 () => { chosenSession = entry; FinishTvPanel(true); });
                             sessionRows.Add(row); rows.Add(row); sessionList.Children.Add(row);
                         }
-                        if (others.Count > 0)
-                        {
-                            int othersUnread = others.Sum(item => item.Unread);
-                            var latest = others.OrderByDescending(item => item.Time ?? DateTimeOffset.MinValue).First();
-                            var row = MessageRow("", "未关注人消息" + (othersUnread > 0 ? "  ·  " + othersUnread + " 条未读" : ""),
-                                null, latest.Name + "：" + latest.LastText, () => { unfollowed = true; FinishTvPanel(true); });
-                            sessionRows.Add(row); rows.Add(row); sessionList.Children.Add(row);
-                        }
+                        AddOthers();
                     }
                     catch (OperationCanceledException) { }
                     catch (Exception ex) { if (!owner.IsCancellationRequested) notice.Text = "私信读取失败：" + Friendly(ex); }

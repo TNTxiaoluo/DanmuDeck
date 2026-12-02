@@ -170,36 +170,46 @@ namespace BiliXbox.Services
             // The list comes in pages of about 20 (newest first); end_ts is the
             // session_ts of the last row of the previous page.
             var rows = new List<JToken>();
-            long endTs = 0;
-            for (int page = 0; page < 10; ++page)
+            var unfollowed = new HashSet<long>();
+            int requests = 0;
+            // session_type=4 (all) ignores end_ts and repeats its first page, so
+            // after it the followed/system list (1) and the unfollowed list (2)
+            // are each paged by end_ts = the oldest session_ts seen.
+            foreach (int type in new[] { 4, 1, 2 })
             {
-                if (page > 0) await Task.Delay(250, ct);
-                var root = await GetJsonAsync(MessageVc + "/session_svr/v1/session_svr/get_sessions?session_type=4&group_fold=1&unfollow_fold=0&sort_rule=2"
-                    + (endTs > 0 ? "&end_ts=" + Invariant(endTs) : "") + "&build=0&mobi_app=web", ct, MessageReferer);
-                EnsureInteractionAccount(account, ct);
-                var data = RequireData(root);
-                var list = data["session_list"] as JArray ?? new JArray();
-                int added = 0;
-                foreach (var row in list)
+                long endTs = 0;
+                for (int page = 0; page < (type == 4 ? 1 : 10); ++page)
                 {
-                    long talker = Number(row, "talker_id"), type = Number(row, "session_type");
-                    if (rows.Any(item => Number(item, "talker_id") == talker && Number(item, "session_type") == type)) continue;
-                    rows.Add(row); ++added;
+                    if (requests++ > 0) await Task.Delay(250, ct);
+                    var root = await GetJsonAsync(MessageVc + "/session_svr/v1/session_svr/get_sessions?session_type=" + type
+                        + "&group_fold=1&unfollow_fold=" + (type == 4 ? "0" : "1") + "&sort_rule=2"
+                        + (endTs > 0 ? "&end_ts=" + Invariant(endTs) : "") + "&build=0&mobi_app=web", ct, MessageReferer);
+                    EnsureInteractionAccount(account, ct);
+                    var data = RequireData(root);
+                    var list = data["session_list"] as JArray ?? new JArray();
+                    int added = 0;
+                    foreach (var row in list)
+                    {
+                        long talker = Number(row, "talker_id"), kind = Number(row, "session_type");
+                        if (type == 2 && kind == 1) unfollowed.Add(talker);
+                        if (rows.Any(item => Number(item, "talker_id") == talker && Number(item, "session_type") == kind)) continue;
+                        rows.Add(row); ++added;
+                    }
+                    long next = list.Where(row => Number(row, "session_ts") > 0).Select(row => Number(row, "session_ts")).DefaultIfEmpty(0).Min();
+                    PublishPlaybackDiagnostic("message-sessions type=" + type + " page=" + page + " rows=" + list.Count + " added=" + added
+                        + " hasMore=" + (data["has_more"]?.ToString() ?? "null") + " nextTs=" + next);
+                    if (list.Count == 0 || (data["has_more"] != null && !MessageFlag(data, "has_more")) || next <= 0 || next == endTs) break;
+                    if (page > 0 && added == 0) break;
+                    endTs = next;
                 }
-                long next = list.Count > 0 ? Number(list[list.Count - 1], "session_ts") : 0;
-                bool more = MessageFlag(data, "has_more");
-                PublishPlaybackDiagnostic("message-sessions page=" + page + " rows=" + list.Count + " added=" + added
-                    + " hasMore=" + (data["has_more"]?.ToString() ?? "null") + " nextTs=" + next);
-                // has_more is a JSON boolean here; stop only when a page adds nothing.
-                if ((!more && data["has_more"] != null) || added == 0 || next <= 0 || next == endTs) break;
-                endTs = next;
             }
-            var sessions = rows
+            var sessions = rows.OrderByDescending(row => Number(row, "session_ts"))
                 .Where(row => Number(row, "session_type") == 1 && Number(row, "talker_id") > 0)
                 .Select(row => new PrivateSession
                 {
                     TalkerMid = Number(row, "talker_id"), Unread = (int)Number(row, "unread_count"),
-                    Followed = row["is_follow"] == null || row["is_follow"].Type == JTokenType.Null || Number(row, "is_follow") != 0,
+                    Followed = !unfollowed.Contains(Number(row, "talker_id"))
+                        && (row["is_follow"] == null || row["is_follow"].Type == JTokenType.Null || Number(row, "is_follow") != 0),
                     // Official / system senders (服务通知, 创作助手…) carry their own name and icon.
                     Name = PlainText(Str(row["account_info"], "name")), AvatarUrl = ImageUrl(Str(row["account_info"], "pic_url")),
                     LastText = MessageText(row["last_msg"]), LastEmotes = MessageEmotes(row["last_msg"], null),
