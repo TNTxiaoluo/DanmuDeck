@@ -50,12 +50,27 @@ namespace BiliXbox.Models
         public DateTimeOffset? Time { get; set; }
     }
 
+    public sealed class PrivateMessagePage
+    {
+        public IReadOnlyList<PrivateMessage> Messages { get; set; } = Array.Empty<PrivateMessage>();
+        public bool HasMore { get; set; }
+    }
+
+    public sealed class EmotePackage
+    {
+        public long Id { get; set; }
+        public string Name { get; set; } = "";
+        public IReadOnlyList<LiveEmote> Emotes { get; set; } = Array.Empty<LiveEmote>();
+    }
+
     public sealed class PrivateMessage
     {
         public long SenderMid { get; set; }
         public string Text { get; set; } = "";
         public DateTimeOffset? Time { get; set; }
         public long SequenceNo { get; set; }
+        // Identifies the message for 撤回 (recall).
+        public string MessageKey { get; set; } = "";
         // Emote images the message itself carries (e_infos), including the
         // sender's own decoration emotes.
         public IReadOnlyList<LiveEmote> Emotes { get; set; } = Array.Empty<LiveEmote>();

@@ -89,9 +89,14 @@ namespace BiliXbox
             if (AcceptTvPanelClick()) FinishTvPanel(false);
         }
 
+        // Extra panel keys (X, LB, RB) for panels that use them.
+        private Func<VirtualKey, bool, bool> _tvPanelKeyHandler;
+
         private bool HandleTvPanelKey(VirtualKey key, bool repeat)
         {
             if (!OwnsTvPanelNavigation) return false;
+            if (_tvPanelKeyHandler != null && (key == VirtualKey.GamepadX || key == VirtualKey.GamepadLeftShoulder || key == VirtualKey.GamepadRightShoulder)
+                && _tvPanelKeyHandler(key, repeat)) return true;
             if (key == VirtualKey.GamepadB || key == VirtualKey.NavigationCancel || key == VirtualKey.Escape)
             {
                 if (!repeat && DateTimeOffset.UtcNow - _lastBack >= TimeSpan.FromMilliseconds(250)) FinishTvPanel(false);

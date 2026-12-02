@@ -196,10 +196,15 @@ namespace BiliXbox.Services
             => (await GetUserCardsAsync(mids, ct)).ToDictionary(pair => pair.Key, pair => pair.Value.Item1);
 
         // Name and avatar per UID (account cards, up to 50 per request).
+        private readonly Dictionary<long, Tuple<string, string>> _userCards = new Dictionary<long, Tuple<string, string>>();
+
         public async Task<Dictionary<long, Tuple<string, string>>> GetUserCardsAsync(IEnumerable<long> mids, CancellationToken ct = default(CancellationToken))
         {
             var result = new Dictionary<long, Tuple<string, string>>();
-            var ids = mids.Where(mid => mid > 0).Distinct().Take(80).ToList();
+            var all = mids.Where(mid => mid > 0).Distinct().ToList();
+            // Cards are cached: repeated look-ups trigger B站's -509 limit.
+            foreach (var mid in all) { Tuple<string, string> known; if (_userCards.TryGetValue(mid, out known)) result[mid] = known; }
+            var ids = all.Where(mid => !result.ContainsKey(mid)).Take(80).ToList();
             if (ids.Count == 0) return result;
             try
             {
@@ -208,7 +213,7 @@ namespace BiliXbox.Services
                 foreach (var card in root["data"] as JArray ?? new JArray())
                 {
                     long mid = Number(card, "mid"); string name = PlainText(Str(card, "name"));
-                    if (mid > 0 && name.Length > 0) result[mid] = Tuple.Create(name, ImageUrl(Str(card, "face")));
+                    if (mid > 0 && name.Length > 0) result[mid] = _userCards[mid] = Tuple.Create(name, ImageUrl(Str(card, "face")));
                 }
             }
             catch (BilibiliApiException) { /* Sessions still list by UID. */ }
@@ -216,21 +221,28 @@ namespace BiliXbox.Services
         }
 
         public async Task<IReadOnlyList<PrivateMessage>> GetPrivateMessagesAsync(long talkerMid, CancellationToken ct = default(CancellationToken))
+            => (await GetPrivateMessagePageAsync(talkerMid, 0, ct)).Messages;
+
+        // endSeqno 0 reads the newest page (and marks it read); otherwise the
+        // page of messages older than endSeqno.
+        public async Task<PrivateMessagePage> GetPrivateMessagePageAsync(long talkerMid, long endSeqno, CancellationToken ct = default(CancellationToken))
         {
             CheckId(talkerMid, nameof(talkerMid));
             var account = CaptureInteractionAccount(false, ct);
             var root = await GetJsonAsync(MessageVc + "/svr_sync/v1/svr_sync/fetch_session_msgs?talker_id=" + Invariant(talkerMid)
-                + "&session_type=1&size=30&build=0&mobi_app=web", ct, MessageReferer);
+                + "&session_type=1&size=50" + (endSeqno > 0 ? "&end_seqno=" + Invariant(endSeqno) : "") + "&build=0&mobi_app=web", ct, MessageReferer);
             EnsureInteractionAccount(account, ct);
             var data = RequireData(root);
             var pageEmotes = data["e_infos"] as JArray;
             var messages = (data["messages"] as JArray ?? new JArray()).Select(row => new PrivateMessage
             {
                 SenderMid = Number(row, "sender_uid"), Text = MessageText(row), SequenceNo = Number(row, "msg_seqno"),
-                Emotes = MessageEmotes(row, pageEmotes),
+                MessageKey = Str(row, "msg_key"), Emotes = MessageEmotes(row, pageEmotes),
                 Time = Number(row, "timestamp") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "timestamp")) : (DateTimeOffset?)null
-            }).Where(message => message.Text.Length > 0).OrderBy(message => message.Time ?? DateTimeOffset.MinValue).ToList();
-            long last = messages.Count > 0 ? messages.Max(message => message.SequenceNo) : 0;
+            }).Where(message => message.Text.Length > 0 && (endSeqno <= 0 || message.SequenceNo < endSeqno))
+                .OrderBy(message => message.SequenceNo).ToList();
+            bool hasMore = Number(data, "has_more") != 0 || Str(data, "has_more") == "True";
+            long last = endSeqno > 0 ? 0 : messages.Count > 0 ? messages.Max(message => message.SequenceNo) : 0;
             if (last > 0)
             {
                 try
@@ -243,7 +255,31 @@ namespace BiliXbox.Services
                 }
                 catch (BilibiliApiException) { /* Marking read is optional. */ }
             }
-            return messages;
+            return new PrivateMessagePage { Messages = messages, HasMore = hasMore };
+        }
+
+        // 撤回: the website recalls a message by sending msg_type 5 whose
+        // content is the original msg_key (own messages, within 2 minutes).
+        public async Task RecallPrivateMessageAsync(long receiverMid, string messageKey, CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(receiverMid, nameof(receiverMid));
+            if (string.IsNullOrWhiteSpace(messageKey)) throw new ArgumentException("这条消息不能撤回。", nameof(messageKey));
+            await SendPrivateMessageCoreAsync(receiverMid, "5", messageKey, ct);
+        }
+
+        // 删除对话: removes the conversation from this account's list.
+        public async Task RemovePrivateSessionAsync(long talkerMid, CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(talkerMid, nameof(talkerMid));
+            var account = CaptureInteractionAccount(true, ct);
+            var root = await PostJsonAsync(MessageVc + "/session_svr/v1/session_svr/remove_session", new Dictionary<string, string>
+            {
+                ["talker_id"] = Invariant(talkerMid), ["session_type"] = "1", ["build"] = "0", ["mobi_app"] = "web",
+                ["csrf"] = account.Csrf, ["csrf_token"] = account.Csrf
+            }, ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            int code = ResponseCode(root);
+            if (code != 0) throw ApiError(code, Str(root, "message"));
         }
 
         public async Task SendPrivateMessageAsync(long receiverMid, string text, CancellationToken ct = default(CancellationToken))
@@ -252,6 +288,11 @@ namespace BiliXbox.Services
             text = (text ?? "").Trim();
             if (text.Length == 0) throw new ArgumentException("消息不能为空。", nameof(text));
             if (text.Length > 500) throw new ArgumentException("一条私信最多 500 个字。", nameof(text));
+            await SendPrivateMessageCoreAsync(receiverMid, "1", JsonConvert.SerializeObject(new Dictionary<string, string> { ["content"] = text }), ct);
+        }
+
+        private async Task SendPrivateMessageCoreAsync(long receiverMid, string type, string content, CancellationToken ct)
+        {
             var account = CaptureInteractionAccount(true, ct);
             if (_messageDeviceId == null) _messageDeviceId = Guid.NewGuid().ToString().ToUpperInvariant();
             // The website signs the sender, receiver and device id in the query.
@@ -262,9 +303,9 @@ namespace BiliXbox.Services
             var root = await PostJsonAsync(MessageVc + "/web_im/v1/web_im/send_msg?" + query, new Dictionary<string, string>
             {
                 ["msg[sender_uid]"] = Invariant(account.Mid), ["msg[receiver_id]"] = Invariant(receiverMid), ["msg[receiver_type]"] = "1",
-                ["msg[msg_type]"] = "1", ["msg[msg_status]"] = "0", ["msg[dev_id]"] = _messageDeviceId,
+                ["msg[msg_type]"] = type, ["msg[msg_status]"] = "0", ["msg[dev_id]"] = _messageDeviceId,
                 ["msg[timestamp]"] = Invariant(DateTimeOffset.UtcNow.ToUnixTimeSeconds()), ["msg[new_face_version]"] = "0",
-                ["msg[content]"] = JsonConvert.SerializeObject(new Dictionary<string, string> { ["content"] = text }),
+                ["msg[content]"] = content,
                 ["from_firework"] = "0", ["build"] = "0", ["mobi_app"] = "web", ["csrf"] = account.Csrf, ["csrf_token"] = account.Csrf
             }, ct, MessageReferer);
             EnsureInteractionAccount(account, ct);
@@ -273,6 +314,16 @@ namespace BiliXbox.Services
         }
 
         private Dictionary<string, LiveEmote> _emoteMap;
+        private List<EmotePackage> _emotePackages;
+
+        // The account's emote packages in panel order (default faces, bought
+        // and collected decoration packs), for the private-message picker.
+        public async Task<IReadOnlyList<EmotePackage>> GetEmotePackagesAsync(CancellationToken ct = default(CancellationToken))
+        {
+            if (_emotePackages != null) return _emotePackages;
+            await GetEmoteMapAsync(ct);
+            return (IReadOnlyList<EmotePackage>)_emotePackages ?? Array.Empty<EmotePackage>();
+        }
 
         // The account's emote panel ([doge] → image), used to draw emotes in
         // private messages and message-centre text, which carry no image map.
@@ -280,6 +331,7 @@ namespace BiliXbox.Services
         {
             if (_emoteMap != null) return _emoteMap;
             var map = new Dictionary<string, LiveEmote>(StringComparer.Ordinal);
+            var packages = new List<EmotePackage>();
             foreach (var business in new[] { "reply", "dynamic" })
             {
                 try
@@ -287,16 +339,25 @@ namespace BiliXbox.Services
                     var root = await GetJsonAsync(Api + "/x/emote/user/panel/web?business=" + business, ct, MessageReferer);
                     if (ResponseCode(root) != 0) continue;
                     foreach (var package in root["data"]?["packages"] as JArray ?? new JArray())
-                    foreach (var emote in package["emote"] as JArray ?? new JArray())
                     {
-                        string text = Str(emote, "text"), url = ImageUrl(Str(emote, "url"));
-                        if (text.Length < 2 || text.Length > 40 || url.Length == 0 || map.ContainsKey(text)) continue;
-                        map[text] = new LiveEmote { Text = text, ImageUrl = url };
+                        long id = Number(package, "id");
+                        var entries = new List<LiveEmote>();
+                        foreach (var emote in package["emote"] as JArray ?? new JArray())
+                        {
+                            string text = Str(emote, "text"), url = ImageUrl(Str(emote, "url"));
+                            if (text.Length < 2 || text.Length > 40 || url.Length == 0) continue;
+                            var entry = new LiveEmote { Text = text, ImageUrl = url };
+                            // Only [text] emotes can be sent as text in a private message.
+                            if (text.StartsWith("[", StringComparison.Ordinal)) entries.Add(entry);
+                            if (!map.ContainsKey(text)) map[text] = entry;
+                        }
+                        if (entries.Count > 0 && !packages.Any(item => item.Id == id))
+                            packages.Add(new EmotePackage { Id = id, Name = PlainText(Str(package, "text")), Emotes = entries });
                     }
                 }
                 catch (BilibiliApiException) { }
             }
-            if (map.Count > 0) _emoteMap = map;
+            if (map.Count > 0) { _emoteMap = map; _emotePackages = packages; }
             return map;
         }
 
