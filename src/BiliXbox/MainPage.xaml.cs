@@ -760,10 +760,15 @@ namespace BiliXbox
         private async void CommentReplies_Requested(object sender, CommentRepliesRequestedEventArgs args)
         {
             if (IgnorePlayerClick()) return;
-            if (_video == null || _watchCts == null || _watchCts.IsCancellationRequested) return;
+            await OpenReplyThreadAsync(args.Comment);
+        }
+
+        private async Task OpenReplyThreadAsync(CommentItem comment)
+        {
+            if (_video == null || _watchCts == null || _watchCts.IsCancellationRequested || comment == null) return;
             Cancel(ref _replyCts);
             var owner = _replyCts = CancellationTokenSource.CreateLinkedTokenSource(_watchCts.Token);
-            _replyRoot = args.Comment; _replyPage = 0; _replyHasMore = true; _loadingReplies = false;
+            _replyRoot = comment; _replyPage = 0; _replyHasMore = true; _loadingReplies = false;
             _commentActionCard = null; _commentActionReturn = null;
             _viewingReplies = true;
             Replies.Clear();
@@ -973,7 +978,7 @@ namespace BiliXbox
             AccountPlaybackHistoryChanged();
             if (_libraryAccountMid > 0 && _libraryAccountMid != CurrentAccountMid) ClearAccountLibraryNavigation(true);
             UpdateAccountButton(AccountButton, _homeAccountAvatar);
-            if (!_watching) { var _ = RefreshMessageUnreadAsync(); }
+            if (!_watching && SocialSettings.Enabled) { var _ = RefreshMessageUnreadAsync(); }
             UpdateAccountButton(WatchAccountButton, _watchAccountAvatar);
             QualityAccountButton.Visibility = _api.IsLoggedIn ? Visibility.Collapsed : Visibility.Visible;
             if (_api.IsLoggedIn) CommentLoginButton.Visibility = Visibility.Collapsed;

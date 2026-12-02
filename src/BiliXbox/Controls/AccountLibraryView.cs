@@ -57,6 +57,14 @@ namespace BiliXbox.Controls
         public event EventHandler ProfileRequested;
         // true: followers ("粉丝"); false: accounts this user follows.
         public event Action<bool> RelationsRequested;
+        public event EventHandler MessagesRequested;
+        private Button _messagesButton;
+        // 消息 is optional (设置 → 社交功能).
+        public void SetMessagesEntry(bool enabled, int unread)
+        {
+            _messagesButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            _messagesButton.Content = unread > 0 ? "消息 " + (unread > 99 ? "99+" : unread.ToString()) : "消息";
+        }
         private readonly Button _profile, _followingButton, _followersButton;
         private readonly StackPanel _accountActions;
         private CancellationTokenSource _statsCts;
@@ -94,7 +102,9 @@ namespace BiliXbox.Controls
             _profile = MakeButton("查看个人主页", () => ProfileRequested?.Invoke(this, EventArgs.Empty), "AccountProfileButton");
             _followingButton = MakeButton("关注", () => RelationsRequested?.Invoke(false), "AccountFollowingButton");
             _followersButton = MakeButton("粉丝", () => RelationsRequested?.Invoke(true), "AccountFollowersButton");
-            foreach (var button in new[] { _profile, _followingButton, _followersButton })
+            _messagesButton = MakeButton("消息", () => MessagesRequested?.Invoke(this, EventArgs.Empty), "AccountMessagesButton");
+            _messagesButton.Visibility = Visibility.Collapsed;
+            foreach (var button in new[] { _profile, _followingButton, _followersButton, _messagesButton })
             { button.FontSize = 15; button.Padding = new Thickness(16, 6, 16, 6); _accountActions.Children.Add(button); }
             identity.Children.Add(_accountActions);
             Add(header, identity, 0, 2);

@@ -22,6 +22,12 @@ namespace BiliXbox.Models
         public string Context { get; set; } = "";
         public string Bvid { get; set; } = "";
         public DateTimeOffset? Time { get; set; }
+        // A comment to open (video comments, type 1): the thread root and
+        // the comment itself; 0 when the item is not a comment.
+        public long CommentOid { get; set; }
+        public long CommentRoot { get; set; }
+        public long CommentId { get; set; }
+        public string AvatarUrl { get; set; } = "";
     }
 
     public sealed class MessageFeedPage
@@ -36,6 +42,8 @@ namespace BiliXbox.Models
     {
         public long TalkerMid { get; set; }
         public string Name { get; set; } = "";
+        public string AvatarUrl { get; set; } = "";
+        public bool Followed { get; set; } = true;
         public int Unread { get; set; }
         public string LastText { get; set; } = "";
         public DateTimeOffset? Time { get; set; }

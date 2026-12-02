@@ -41,6 +41,9 @@ namespace BiliXbox.Controls
         }
         internal static FrameworkElement Overlay(IReadOnlyList<CommentContentPart> parts, double font, double maximum, int rgb)
             => Build(parts, font, maximum, rgb, false);
+        // Wrapped text with inline emote images (private messages, replies).
+        internal static FrameworkElement Wrapped(IReadOnlyList<CommentContentPart> parts, double font, double maximum, int rgb)
+            => Build(parts, font, maximum, rgb, true);
 
         private static RichTextBlock Build(IReadOnlyList<CommentContentPart> parts, double font, double maximum, int rgb, bool wrap)
         {

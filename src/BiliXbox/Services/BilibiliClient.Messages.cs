@@ -59,12 +59,46 @@ namespace BiliXbox.Services
                     Id = Number(row, "id"), UserMid = Number(user, "mid"), UserName = PlainText(Str(user, "nickname")),
                     Text = text, Context = target.Length > 0 ? "回复了你的评论「" + Shorten(target, 40) + "」" : title.Length > 0 ? "评论了「" + Shorten(title, 40) + "」" : "回复了你",
                     Bvid = BvidFromUri(Str(item, "uri")) ?? BvidFromUri(Str(item, "native_uri")) ?? "",
+                    AvatarUrl = ImageUrl(Str(user, "avatar")),
+                    // Their reply is source_id; its thread root is root_id (0 when it is a top-level comment).
+                    CommentOid = Number(item, "business_id") == 1 ? Number(item, "subject_id") : 0,
+                    CommentRoot = Number(item, "root_id") > 0 ? Number(item, "root_id") : Number(item, "source_id"),
+                    CommentId = Number(item, "source_id"),
                     Time = Number(row, "reply_time") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "reply_time")) : (DateTimeOffset?)null
                 });
             }
             var cursor = data["cursor"];
             return new MessageFeedPage { Items = items, HasMore = cursor != null && !Flag(cursor, "is_end"),
                 CursorId = Number(cursor, "id"), CursorTime = Number(cursor, "time") };
+        }
+
+        // @ mentions (first page), shown together with replies.
+        public async Task<IReadOnlyList<MessageFeedItem>> GetAtMessagesAsync(CancellationToken ct = default(CancellationToken))
+        {
+            var account = CaptureInteractionAccount(false, ct);
+            var root = await GetJsonAsync(Api + "/x/msgfeed/at?platform=web&build=0&mobi_app=web", ct, MessageReferer);
+            EnsureInteractionAccount(account, ct);
+            var data = RequireData(root);
+            var items = new List<MessageFeedItem>();
+            foreach (var row in data["items"] as JArray ?? new JArray())
+            {
+                var user = row["user"]; var item = row["item"];
+                string text = PlainText(Str(item, "source_content")).Trim();
+                if (text.Length == 0) continue;
+                string title = PlainText(Str(item, "title")).Trim();
+                items.Add(new MessageFeedItem
+                {
+                    Id = Number(row, "id"), UserMid = Number(user, "mid"), UserName = PlainText(Str(user, "nickname")),
+                    AvatarUrl = ImageUrl(Str(user, "avatar")), Text = text,
+                    Context = "@ 了你" + (title.Length > 0 ? " ·「" + Shorten(title, 40) + "」" : ""),
+                    Bvid = BvidFromUri(Str(item, "uri")) ?? BvidFromUri(Str(item, "native_uri")) ?? "",
+                    CommentOid = Number(item, "business_id") == 1 ? Number(item, "subject_id") : 0,
+                    CommentRoot = Number(item, "root_id") > 0 ? Number(item, "root_id") : Number(item, "source_id"),
+                    CommentId = Number(item, "source_id"),
+                    Time = Number(row, "at_time") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "at_time")) : (DateTimeOffset?)null
+                });
+            }
+            return items;
         }
 
         public async Task<MessageFeedPage> GetLikeMessagesAsync(long cursorId = 0, long cursorTime = 0, CancellationToken ct = default(CancellationToken))
@@ -86,14 +120,24 @@ namespace BiliXbox.Services
                 string names = string.Join("、", users.Take(2).Select(user => PlainText(Str(user, "nickname"))).Where(name => name.Length > 0));
                 string business = Str(item, "business");
                 string title = PlainText(Str(item, "title")).Trim();
-                items.Add(new MessageFeedItem
+                var liked = new MessageFeedItem
                 {
                     Id = Number(row, "id"), UserMid = Number(first, "mid"), UserName = names,
                     Text = (count > users.Count ? names + " 等 " + Invariant(count) + " 人" : names) + " 赞了你的" + (business.Length > 0 ? business : "内容"),
                     Context = title.Length > 0 ? "「" + Shorten(title, 50) + "」" : "",
                     Bvid = BvidFromUri(Str(item, "uri")) ?? BvidFromUri(Str(item, "native_uri")) ?? "",
+                    AvatarUrl = ImageUrl(Str(first, "avatar")),
                     Time = Number(row, "like_time") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "like_time")) : (DateTimeOffset?)null
-                });
+                };
+                // A liked comment: bilibili://comment/detail/{type}/{oid}/{root}/?…anchor={rpid}
+                var detail = Regex.Match(Str(item, "native_uri"), @"comment/detail/(\d+)/(\d+)/(\d+)");
+                if (detail.Success && detail.Groups[1].Value == "1")
+                {
+                    liked.CommentOid = long.Parse(detail.Groups[2].Value, CultureInfo.InvariantCulture);
+                    liked.CommentRoot = long.Parse(detail.Groups[3].Value, CultureInfo.InvariantCulture);
+                    liked.CommentId = Number(item, "item_id");
+                }
+                items.Add(liked);
             }
             var cursor = total?["cursor"];
             return new MessageFeedPage { Items = items, HasMore = cursor != null && !Flag(cursor, "is_end"),
@@ -112,7 +156,7 @@ namespace BiliXbox.Services
             var items = list.Select(row => new MessageFeedItem
             {
                 Id = Number(row, "mid"), UserMid = Number(row, "mid"), UserName = PlainText(Str(row, "uname")),
-                Text = PlainText(Str(row, "uname")) + " 关注了你", Context = PlainText(Str(row, "sign")).Trim(),
+                Text = PlainText(Str(row, "uname")) + " 关注了你", Context = PlainText(Str(row, "sign")).Trim(), AvatarUrl = ImageUrl(Str(row, "face")),
                 Time = Number(row, "mtime") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "mtime")) : (DateTimeOffset?)null
             }).Where(item => item.UserMid > 0).ToList();
             return new MessageFeedPage { Items = items, HasMore = list.Count >= 30 && page < 5 };
@@ -121,7 +165,9 @@ namespace BiliXbox.Services
         public async Task<IReadOnlyList<PrivateSession>> GetPrivateSessionsAsync(CancellationToken ct = default(CancellationToken))
         {
             var account = CaptureInteractionAccount(false, ct);
-            var root = await GetJsonAsync(MessageVc + "/session_svr/v1/session_svr/get_sessions?session_type=1&group_fold=1&unfollow_fold=0&sort_rule=2&build=0&mobi_app=web", ct, MessageReferer);
+            // session_type=4 lists every conversation; is_follow separates
+            // people the account follows from 未关注人消息.
+            var root = await GetJsonAsync(MessageVc + "/session_svr/v1/session_svr/get_sessions?session_type=4&group_fold=1&unfollow_fold=0&sort_rule=2&build=0&mobi_app=web", ct, MessageReferer);
             EnsureInteractionAccount(account, ct);
             var data = RequireData(root);
             var sessions = (data["session_list"] as JArray ?? new JArray())
@@ -129,18 +175,28 @@ namespace BiliXbox.Services
                 .Select(row => new PrivateSession
                 {
                     TalkerMid = Number(row, "talker_id"), Unread = (int)Number(row, "unread_count"),
+                    Followed = row["is_follow"] == null || row["is_follow"].Type == JTokenType.Null || Number(row, "is_follow") != 0,
                     LastText = MessageText(row["last_msg"]),
                     Time = Number(row["last_msg"], "timestamp") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row["last_msg"], "timestamp")) : (DateTimeOffset?)null
-                }).Take(50).ToList();
-            var names = await GetUserNamesAsync(sessions.Select(session => session.TalkerMid), ct);
-            foreach (var session in sessions) { string name; session.Name = names.TryGetValue(session.TalkerMid, out name) ? name : "UID " + Invariant(session.TalkerMid); }
+                }).Take(80).ToList();
+            var cards = await GetUserCardsAsync(sessions.Select(session => session.TalkerMid), ct);
+            foreach (var session in sessions)
+            {
+                Tuple<string, string> card;
+                if (cards.TryGetValue(session.TalkerMid, out card)) { session.Name = card.Item1; session.AvatarUrl = card.Item2; }
+                else session.Name = "UID " + Invariant(session.TalkerMid);
+            }
             return sessions;
         }
 
         public async Task<Dictionary<long, string>> GetUserNamesAsync(IEnumerable<long> mids, CancellationToken ct = default(CancellationToken))
+            => (await GetUserCardsAsync(mids, ct)).ToDictionary(pair => pair.Key, pair => pair.Value.Item1);
+
+        // Name and avatar per UID (account cards, up to 50 per request).
+        public async Task<Dictionary<long, Tuple<string, string>>> GetUserCardsAsync(IEnumerable<long> mids, CancellationToken ct = default(CancellationToken))
         {
-            var result = new Dictionary<long, string>();
-            var ids = mids.Where(mid => mid > 0).Distinct().Take(50).ToList();
+            var result = new Dictionary<long, Tuple<string, string>>();
+            var ids = mids.Where(mid => mid > 0).Distinct().Take(80).ToList();
             if (ids.Count == 0) return result;
             try
             {
@@ -149,7 +205,7 @@ namespace BiliXbox.Services
                 foreach (var card in root["data"] as JArray ?? new JArray())
                 {
                     long mid = Number(card, "mid"); string name = PlainText(Str(card, "name"));
-                    if (mid > 0 && name.Length > 0) result[mid] = name;
+                    if (mid > 0 && name.Length > 0) result[mid] = Tuple.Create(name, ImageUrl(Str(card, "face")));
                 }
             }
             catch (BilibiliApiException) { /* Sessions still list by UID. */ }
@@ -209,6 +265,68 @@ namespace BiliXbox.Services
             EnsureInteractionAccount(account, ct);
             int code = ResponseCode(root);
             if (code != 0) throw ApiError(code, Str(root, "message"));
+        }
+
+        private Dictionary<string, LiveEmote> _emoteMap;
+
+        // The account's emote panel ([doge] → image), used to draw emotes in
+        // private messages and message-centre text, which carry no image map.
+        public async Task<IReadOnlyDictionary<string, LiveEmote>> GetEmoteMapAsync(CancellationToken ct = default(CancellationToken))
+        {
+            if (_emoteMap != null) return _emoteMap;
+            var map = new Dictionary<string, LiveEmote>(StringComparer.Ordinal);
+            foreach (var business in new[] { "reply", "dynamic" })
+            {
+                try
+                {
+                    var root = await GetJsonAsync(Api + "/x/emote/user/panel/web?business=" + business, ct, MessageReferer);
+                    if (ResponseCode(root) != 0) continue;
+                    foreach (var package in root["data"]?["packages"] as JArray ?? new JArray())
+                    foreach (var emote in package["emote"] as JArray ?? new JArray())
+                    {
+                        string text = Str(emote, "text"), url = ImageUrl(Str(emote, "url"));
+                        if (text.Length < 2 || text.Length > 40 || url.Length == 0 || map.ContainsKey(text)) continue;
+                        map[text] = new LiveEmote { Text = text, ImageUrl = url };
+                    }
+                }
+                catch (BilibiliApiException) { }
+            }
+            if (map.Count > 0) _emoteMap = map;
+            return map;
+        }
+
+        // Splits "[xxx]" tokens found in the map into image parts.
+        public static IReadOnlyList<CommentContentPart> SplitEmotes(string text, IReadOnlyDictionary<string, LiveEmote> map)
+        {
+            var parts = new List<CommentContentPart>();
+            if (string.IsNullOrEmpty(text) || map == null || map.Count == 0) return parts;
+            int plain = 0, images = 0;
+            foreach (Match match in Regex.Matches(text, @"\[[^\[\]\r\n]{1,38}\]"))
+            {
+                LiveEmote emote;
+                if (images >= 40 || !map.TryGetValue(match.Value, out emote)) continue;
+                if (match.Index > plain) parts.Add(new CommentContentPart { Text = text.Substring(plain, match.Index - plain) });
+                parts.Add(new CommentContentPart { ImageUrl = emote.ImageUrl, AltText = emote.Text });
+                plain = match.Index + match.Length; ++images;
+            }
+            if (images == 0) return new List<CommentContentPart>();
+            if (plain < text.Length) parts.Add(new CommentContentPart { Text = text.Substring(plain) });
+            return parts;
+        }
+
+        // The thread root of a video comment, for opening it from a message.
+        public async Task<CommentItem> GetCommentThreadRootAsync(long aid, long rootRpid, CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(aid, nameof(aid)); CheckId(rootRpid, nameof(rootRpid));
+            var account = CaptureCommentReadAccount();
+            var data = RequireData(await GetJsonAsync(Api + "/x/v2/reply/reply?type=1&oid=" + Invariant(aid)
+                + "&root=" + Invariant(rootRpid) + "&ps=1&pn=1", ct));
+            var root = data["root"];
+            if (root == null || root.Type == JTokenType.Null || Number(root, "rpid") != rootRpid)
+                throw new BilibiliApiException(-1, "这条评论可能已被删除，或暂时无法查看。");
+            var item = MapCommentItem(root, false);
+            AttachCommentContext(new List<CommentItem> { item }, aid, 1, account, Number(data["upper"], "mid"));
+            return item;
         }
 
         // msg_type 1 is text ({"content":…}); others get a short label.

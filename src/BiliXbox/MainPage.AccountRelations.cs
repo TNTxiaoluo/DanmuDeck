@@ -16,6 +16,12 @@ namespace BiliXbox
                 if (user != null) await OpenCreatorFromLibraryAsync(user.Mid, user.Name, user.AvatarUrl);
             };
             AccountLibrary.RelationsRequested += async followers => await ShowRelationsAsync(followers);
+            AccountLibrary.MessagesRequested += async (sender, args) =>
+            {
+                try { await ShowMessagesAsync(); }
+                catch (Exception ex) { if (!_disposed) SetStatus("消息未能打开：" + Friendly(ex)); }
+            };
+            UpdateMessagesButton();
         }
 
         private bool _creatorReturnsToLibrary;
