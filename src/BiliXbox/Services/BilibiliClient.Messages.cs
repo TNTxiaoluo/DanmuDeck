@@ -187,7 +187,11 @@ namespace BiliXbox.Services
                     rows.Add(row); ++added;
                 }
                 long next = list.Count > 0 ? Number(list[list.Count - 1], "session_ts") : 0;
-                if (Number(data, "has_more") == 0 || added == 0 || next <= 0 || next == endTs) break;
+                bool more = MessageFlag(data, "has_more");
+                PublishPlaybackDiagnostic("message-sessions page=" + page + " rows=" + list.Count + " added=" + added
+                    + " hasMore=" + (data["has_more"]?.ToString() ?? "null") + " nextTs=" + next);
+                // has_more is a JSON boolean here; stop only when a page adds nothing.
+                if ((!more && data["has_more"] != null) || added == 0 || next <= 0 || next == endTs) break;
                 endTs = next;
             }
             var sessions = rows
@@ -224,19 +228,23 @@ namespace BiliXbox.Services
             var all = mids.Where(mid => mid > 0).Distinct().ToList();
             // Cards are cached: repeated look-ups trigger B站's -509 limit.
             foreach (var mid in all) { Tuple<string, string> known; if (_userCards.TryGetValue(mid, out known)) result[mid] = known; }
-            var ids = all.Where(mid => !result.ContainsKey(mid)).Take(80).ToList();
-            if (ids.Count == 0) return result;
-            try
+            var missing = all.Where(mid => !result.ContainsKey(mid)).Take(300).ToList();
+            for (int start = 0; start < missing.Count; start += 50)
             {
-                var root = await GetJsonAsync(MessageVc + "/account/v1/user/cards?uids=" + string.Join(",", ids.Select(Invariant)), ct, MessageReferer);
-                if (ResponseCode(root) != 0) return result;
-                foreach (var card in root["data"] as JArray ?? new JArray())
+                var ids = missing.Skip(start).Take(50);
+                try
                 {
-                    long mid = Number(card, "mid"); string name = PlainText(Str(card, "name"));
-                    if (mid > 0 && name.Length > 0) result[mid] = _userCards[mid] = Tuple.Create(name, ImageUrl(Str(card, "face")));
+                    if (start > 0) await Task.Delay(200, ct);
+                    var root = await GetJsonAsync(MessageVc + "/account/v1/user/cards?uids=" + string.Join(",", ids.Select(Invariant)), ct, MessageReferer);
+                    if (ResponseCode(root) != 0) break;
+                    foreach (var card in root["data"] as JArray ?? new JArray())
+                    {
+                        long mid = Number(card, "mid"); string name = PlainText(Str(card, "name"));
+                        if (mid > 0 && name.Length > 0) result[mid] = _userCards[mid] = Tuple.Create(name, ImageUrl(Str(card, "face")));
+                    }
                 }
+                catch (BilibiliApiException) { break; /* Sessions still list by UID. */ }
             }
-            catch (BilibiliApiException) { /* Sessions still list by UID. */ }
             return result;
         }
 
@@ -257,11 +265,11 @@ namespace BiliXbox.Services
             var messages = (data["messages"] as JArray ?? new JArray()).Select(row => new PrivateMessage
             {
                 SenderMid = Number(row, "sender_uid"), Text = MessageText(row), SequenceNo = Number(row, "msg_seqno"),
-                MessageKey = Str(row, "msg_key"), Emotes = MessageEmotes(row, pageEmotes),
+                MessageKey = Str(row, "msg_key"), Emotes = MessageEmotes(row, pageEmotes), ImageUrl = MessageImage(row),
                 Time = Number(row, "timestamp") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "timestamp")) : (DateTimeOffset?)null
             }).Where(message => message.Text.Length > 0 && (endSeqno <= 0 || message.SequenceNo < endSeqno))
                 .OrderBy(message => message.SequenceNo).ToList();
-            bool hasMore = Number(data, "has_more") != 0 || Str(data, "has_more") == "True";
+            bool hasMore = MessageFlag(data, "has_more");
             long last = endSeqno > 0 ? 0 : messages.Count > 0 ? messages.Max(message => message.SequenceNo) : 0;
             if (last > 0)
             {
@@ -413,6 +421,28 @@ namespace BiliXbox.Services
             var item = MapCommentItem(root, false);
             AttachCommentContext(new List<CommentItem> { item }, aid, 1, account, Number(data["upper"], "mid"));
             return item;
+        }
+
+        private static bool MessageFlag(JToken data, string key)
+        {
+            var value = data?[key];
+            if (value == null || value.Type == JTokenType.Null) return false;
+            if (value.Type == JTokenType.Boolean) return (bool)value;
+            string text = value.ToString();
+            return text == "1" || text.Equals("true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // msg_type 2 (picture): {"url":…,"width":…,"height":…}.
+        private static string MessageImage(JToken message)
+        {
+            if (message == null || Number(message, "msg_type") != 2) return "";
+            try
+            {
+                string raw = Str(message, "content");
+                if (!raw.StartsWith("{", StringComparison.Ordinal)) return "";
+                return ImageUrl(Str(JObject.Parse(raw), "url"));
+            }
+            catch (JsonException) { return ""; }
         }
 
         // e_infos lists the emote images a message (or a page of messages) uses.

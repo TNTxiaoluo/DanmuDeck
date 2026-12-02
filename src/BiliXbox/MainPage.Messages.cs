@@ -552,7 +552,10 @@ namespace BiliXbox
                 var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
                 var bubble = new StackPanel { Spacing = 4 };
                 bubble.Children.Add(new TextBlock { Text = MessageTime(message.Time), FontSize = 13, Foreground = MessageSecondary });
-                bubble.Children.Add(RichMessageText(message.Text, emotes, 19, 860, message.Emotes));
+                if (message.ImageUrl.Length > 0)
+                    bubble.Children.Add(new Image { Source = new Windows.UI.Xaml.Media.Imaging.BitmapImage(new Uri(message.ImageUrl)) { DecodePixelHeight = 840 },
+                        MaxWidth = 640, MaxHeight = 420, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left });
+                else bubble.Children.Add(RichMessageText(message.Text, emotes, 19, 860, message.Emotes));
                 var border = new Border
                 {
                     Background = new SolidColorBrush(mine ? Color.FromArgb(90, 251, 114, 153) : Color.FromArgb(40, 255, 255, 255)),

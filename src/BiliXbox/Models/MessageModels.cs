@@ -71,6 +71,8 @@ namespace BiliXbox.Models
         public long SequenceNo { get; set; }
         // Identifies the message for 撤回 (recall).
         public string MessageKey { get; set; } = "";
+        // A picture message's image.
+        public string ImageUrl { get; set; } = "";
         // Emote images the message itself carries (e_infos), including the
         // sender's own decoration emotes.
         public IReadOnlyList<LiveEmote> Emotes { get; set; } = Array.Empty<LiveEmote>();
