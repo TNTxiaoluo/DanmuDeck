@@ -322,3 +322,14 @@ namespace BiliXbox
         internal void StopHistoryFixture() { StopPlaybackHistory(); _disposed = true; }
     }
 }
+namespace BiliXbox.Services
+{
+    using System.Threading;
+    using BiliXbox.Models;
+    // Resume points come from BilibiliClient.Experience.cs, which this
+    // fixture does not compile; history tests never ask for one.
+    public sealed partial class BilibiliClient
+    {
+        public Task<PlaybackResumePoint> GetResumePointAsync(VideoDetail video, CancellationToken ct) => Task.FromResult<PlaybackResumePoint>(null);
+    }
+}
