@@ -46,6 +46,7 @@ namespace BiliXbox.Models
         public bool Followed { get; set; } = true;
         public int Unread { get; set; }
         public string LastText { get; set; } = "";
+        public IReadOnlyList<LiveEmote> LastEmotes { get; set; } = Array.Empty<LiveEmote>();
         public DateTimeOffset? Time { get; set; }
     }
 
@@ -55,5 +56,8 @@ namespace BiliXbox.Models
         public string Text { get; set; } = "";
         public DateTimeOffset? Time { get; set; }
         public long SequenceNo { get; set; }
+        // Emote images the message itself carries (e_infos), including the
+        // sender's own decoration emotes.
+        public IReadOnlyList<LiveEmote> Emotes { get; set; } = Array.Empty<LiveEmote>();
     }
 }

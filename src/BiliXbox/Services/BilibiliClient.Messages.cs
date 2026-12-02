@@ -176,7 +176,7 @@ namespace BiliXbox.Services
                 {
                     TalkerMid = Number(row, "talker_id"), Unread = (int)Number(row, "unread_count"),
                     Followed = row["is_follow"] == null || row["is_follow"].Type == JTokenType.Null || Number(row, "is_follow") != 0,
-                    LastText = MessageText(row["last_msg"]),
+                    LastText = MessageText(row["last_msg"]), LastEmotes = MessageEmotes(row["last_msg"], null),
                     Time = Number(row["last_msg"], "timestamp") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row["last_msg"], "timestamp")) : (DateTimeOffset?)null
                 }).Take(80).ToList();
             var cards = await GetUserCardsAsync(sessions.Select(session => session.TalkerMid), ct);
@@ -220,9 +220,11 @@ namespace BiliXbox.Services
                 + "&session_type=1&size=30&build=0&mobi_app=web", ct, MessageReferer);
             EnsureInteractionAccount(account, ct);
             var data = RequireData(root);
+            var pageEmotes = data["e_infos"] as JArray;
             var messages = (data["messages"] as JArray ?? new JArray()).Select(row => new PrivateMessage
             {
                 SenderMid = Number(row, "sender_uid"), Text = MessageText(row), SequenceNo = Number(row, "msg_seqno"),
+                Emotes = MessageEmotes(row, pageEmotes),
                 Time = Number(row, "timestamp") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row, "timestamp")) : (DateTimeOffset?)null
             }).Where(message => message.Text.Length > 0).OrderBy(message => message.Time ?? DateTimeOffset.MinValue).ToList();
             long last = messages.Count > 0 ? messages.Max(message => message.SequenceNo) : 0;
@@ -327,6 +329,21 @@ namespace BiliXbox.Services
             var item = MapCommentItem(root, false);
             AttachCommentContext(new List<CommentItem> { item }, aid, 1, account, Number(data["upper"], "mid"));
             return item;
+        }
+
+        // e_infos lists the emote images a message (or a page of messages) uses.
+        private static IReadOnlyList<LiveEmote> MessageEmotes(JToken message, JArray page)
+        {
+            var result = new List<LiveEmote>();
+            foreach (var source in new[] { message?["e_infos"] as JArray, page })
+            foreach (var info in source ?? new JArray())
+            {
+                string text = Str(info, "text"), url = ImageUrl(Str(info, "url"));
+                if (text.Length < 2 || url.Length == 0 || result.Any(item => item.Text == text)) continue;
+                int size = (int)Number(info, "size");
+                result.Add(new LiveEmote { Text = text, ImageUrl = url, Width = size > 1 ? 2 : 1, Height = 1 });
+            }
+            return result;
         }
 
         // msg_type 1 is text ({"content":…}); others get a short label.

@@ -53,8 +53,18 @@ namespace BiliXbox
         }
 
         // Text with [emote] tokens drawn as images.
-        private FrameworkElement RichMessageText(string text, IReadOnlyDictionary<string, LiveEmote> emotes, double size, double width)
+        private FrameworkElement RichMessageText(string text, IReadOnlyDictionary<string, LiveEmote> emotes, double size, double width,
+            IReadOnlyList<LiveEmote> own = null)
         {
+            // The message's own emotes (the sender's decorations) win over the
+            // viewer's emote panel.
+            if (own != null && own.Count > 0)
+            {
+                var merged = new Dictionary<string, LiveEmote>(StringComparer.Ordinal);
+                if (emotes != null) foreach (var pair in emotes) merged[pair.Key] = pair.Value;
+                foreach (var emote in own) merged[emote.Text] = emote;
+                emotes = merged;
+            }
             var parts = BilibiliClient.SplitEmotes(text, emotes);
             if (parts.Count > 0) return LiveRichContent.Wrapped(parts, size, width, 0xF2F2F7);
             return new TextBlock { Text = text ?? "", FontSize = size, TextWrapping = TextWrapping.Wrap, MaxWidth = width, Foreground = MessageText };
@@ -154,7 +164,7 @@ namespace BiliXbox
                         {
                             var entry = session;
                             var row = MessageRow(entry.AvatarUrl, entry.Name + (entry.Unread > 0 ? "  ·  " + entry.Unread + " 条未读" : ""),
-                                RichMessageText(entry.LastText, emotes, 16, 1300), MessageTime(entry.Time),
+                                RichMessageText(entry.LastText, emotes, 16, 1300, entry.LastEmotes), MessageTime(entry.Time),
                                 () => { chosenSession = entry; FinishTvPanel(true); });
                             sessionRows.Add(row); rows.Add(row); sessionList.Children.Add(row);
                         }
@@ -238,7 +248,7 @@ namespace BiliXbox
                     {
                         var entry = session;
                         var row = MessageRow(entry.AvatarUrl, entry.Name + (entry.Unread > 0 ? "  ·  " + entry.Unread + " 条未读" : ""),
-                            RichMessageText(entry.LastText, emotes, 16, 1300), MessageTime(entry.Time), () => { chosen = entry; FinishTvPanel(true); });
+                            RichMessageText(entry.LastText, emotes, 16, 1300, entry.LastEmotes), MessageTime(entry.Time), () => { chosen = entry; FinishTvPanel(true); });
                         rows.Add(row); panel.Children.Add(row);
                     }
                     if (rows.Count > 0) FocusGamepadControl(rows[0]);
@@ -412,7 +422,7 @@ namespace BiliXbox
                         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left };
                         var bubble = new StackPanel { Spacing = 4 };
                         bubble.Children.Add(new TextBlock { Text = (mine ? "我" : name) + " · " + MessageTime(message.Time), FontSize = 14, Foreground = MessageSecondary });
-                        bubble.Children.Add(RichMessageText(message.Text, emotes, 19, 860));
+                        bubble.Children.Add(RichMessageText(message.Text, emotes, 19, 860, message.Emotes));
                         var border = new Border
                         {
                             Background = new SolidColorBrush(mine ? Color.FromArgb(90, 251, 114, 153) : Color.FromArgb(40, 255, 255, 255)),
