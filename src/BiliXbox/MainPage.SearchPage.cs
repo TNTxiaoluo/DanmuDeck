@@ -26,6 +26,11 @@ namespace BiliXbox
             var rows = new List<Button>();
             var trending = new List<Button>();
             var recent = new List<Button>();
+            var suggest = new List<Button>();
+            var suggestPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 20, 0, 0), Visibility = Visibility.Collapsed };
+            Grid columns = null;
+            var suggestCts = new CancellationTokenSource();
+            int suggestVersion = 0;
             int lastColumn = 0;
 
             const string placeholder = "搜索视频、动漫、影视或用户，支持 BV 号 / 视频链接";
@@ -56,17 +61,53 @@ namespace BiliXbox
                     MinHeight = 56, Padding = new Thickness(18, 12, 18, 10), IsSpellCheckEnabled = false };
                 barCell.Children.Add(editor);
                 bar.Visibility = Visibility.Collapsed;
+                // Suggestions follow the text while the keyboard is open.
+                TextChangedEventHandler changed = (s, e) => RequestSuggestions(editor.Text);
+                editor.TextChanged += changed;
                 bool submitted = false;
                 try { submitted = await ShowInlineTextInputAsync(editor, true); }
                 finally
                 {
+                    editor.TextChanged -= changed;
                     barCell.Children.Remove(editor);
                     bar.Visibility = Visibility.Visible;
                 }
                 string text = editor.Text?.Trim() ?? "";
                 if (text.Length > 0) { current = text; barLabel.Text = text; }
                 if (submitted && text.Length > 0 && IsTvPanelOpen) { chosen = text; FinishTvPanel(true); }
-                else if (IsTvPanelOpen) FocusGamepadControl(bar);
+                else if (IsTvPanelOpen) { RequestSuggestions(text); FocusGamepadControl(bar); }
+            }
+
+            void ShowSuggestions(IReadOnlyList<string> words)
+            {
+                foreach (var button in suggest) rows.Remove(button);
+                suggest.Clear();
+                suggestPanel.Children.Clear();
+                bool any = words != null && words.Count > 0;
+                suggestPanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+                if (columns != null) columns.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+                if (!any) return;
+                suggestPanel.Children.Add(Header("搜索建议"));
+                foreach (var word in words.Take(8))
+                {
+                    var button = Keyword(word, word);
+                    suggest.Add(button); rows.Add(button); suggestPanel.Children.Add(button);
+                }
+            }
+
+            async void RequestSuggestions(string text)
+            {
+                int version = ++suggestVersion;
+                string term = (text ?? "").Trim();
+                if (term.Length == 0) { ShowSuggestions(null); return; }
+                try
+                {
+                    await Task.Delay(250, suggestCts.Token);
+                    if (version != suggestVersion) return;
+                    var words = await _api.GetSearchSuggestionsAsync(term, suggestCts.Token);
+                    if (version == suggestVersion && !suggestCts.IsCancellationRequested && IsTvPanelOpen) ShowSuggestions(words);
+                }
+                catch (Exception) { /* Suggestions are optional; typing and searching continue. */ }
             }
 
             var trendingPanel = new StackPanel { Spacing = 8 };
@@ -104,7 +145,7 @@ namespace BiliXbox
             }
             BuildRecent();
 
-            var columns = new Grid { ColumnSpacing = 40, Margin = new Thickness(0, 24, 0, 0) };
+            columns = new Grid { ColumnSpacing = 40, Margin = new Thickness(0, 24, 0, 0) };
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(recentPanel, 1);
@@ -112,10 +153,21 @@ namespace BiliXbox
             columns.Children.Add(recentPanel);
             var content = new StackPanel();
             content.Children.Add(barCell);
+            content.Children.Add(suggestPanel);
             content.Children.Add(columns);
 
             _tvPanelGridNavigation = (direction, focused) =>
             {
+                if (suggest.Count > 0 && suggestPanel.Visibility == Visibility.Visible
+                    && (focused == bar || suggest.Contains(focused)))
+                {
+                    int at = suggest.IndexOf(focused);
+                    Button next = null;
+                    if (direction == PlayerDirection.Down) next = at < 0 ? suggest[0] : suggest[Math.Min(suggest.Count - 1, at + 1)];
+                    else if (direction == PlayerDirection.Up) next = at <= 0 ? (at < 0 ? TvPanelCloseButton : bar) : suggest[at - 1];
+                    if (next != null) FocusGamepadControl(next);
+                    return true;
+                }
                 var lists = new[] { trending, recent };
                 int column = trending.Contains(focused) ? 0 : recent.Contains(focused) ? 1 : -1;
                 Button target = null;
@@ -181,6 +233,7 @@ namespace BiliXbox
             {
                 _tvPanelGridNavigation = null;
                 Cancel(ref _searchPageCts);
+                Cancel(ref suggestCts);
                 TvPanelBox.Width = width;
                 TvPanelBox.HorizontalAlignment = alignment;
             }

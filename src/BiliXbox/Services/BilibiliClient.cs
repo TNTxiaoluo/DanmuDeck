@@ -55,6 +55,11 @@ namespace BiliXbox.Services
         // the Dolby Vision probe); offline tests leave it unset.
         internal static Action<JToken, Action<string>> PlaybackCatalogueProbe { get; set; }
         internal static bool DolbyVisionHlgFfmpegEnabled { get; set; } = true;
+        internal static bool DolbyVisionProfile8OutputEnabled { get; set; }
+        // Test builds: Profile 8.4 under Dolby Vision output keeps the HLG
+        // transfer tag (18, rejected: 0xC00D36B4) or rewrites it to 14 (BT.2020,
+        // wrong colours) / 16 (PQ, default: colours match the HDR10/SDR tracks).
+        internal static int DolbyVisionHlgTransferTarget { get; set; } = 16;
 
         private void PublishPlaybackDiagnostic(string text)
         {
@@ -457,7 +462,8 @@ namespace BiliXbox.Services
             var basic = MapVideo(data);
             var parts = (data["pages"] as JArray ?? new JArray()).Select(part => new VideoPart
             {
-                Cid = Number(part, "cid"), Page = (int)Number(part, "page"), Title = Str(part, "part")
+                Cid = Number(part, "cid"), Page = (int)Number(part, "page"), Title = Str(part, "part"),
+                DurationSeconds = Number(part, "duration")
             }).ToList();
             var detail = new VideoDetail
             {
@@ -567,7 +573,7 @@ namespace BiliXbox.Services
             // Dolby Vision tracks pass the prefilter only after the HDMI
             // connection has offered a Dolby Vision mode in this session (sticky:
             // the TV may stop listing it while another HDR mode is active).
-            if (!DashManifestBuilder.DolbyVisionOutputAvailable && rawVideos.Any(DashManifestBuilder.IsDolbyVision)
+            if (!DashManifestBuilder.DolbyVisionOutputAvailable && rawVideos.Any(track => DashManifestBuilder.IsDolbyVision(track) || DashManifestBuilder.IsDolbyVisionProfile8(track))
                 && PlaybackCodecSupport.CaptureDisplayModes().HasDolbyVisionMode)
                 DashManifestBuilder.DolbyVisionOutputAvailable = true;
             await CheckDolbyVisionProfile8Async(rawVideos, ct);
@@ -828,6 +834,38 @@ namespace BiliXbox.Services
                     trial.DolbyVisionHlgAsSdr = false;
                     trial.CodecFallback = candidate;
                     candidate = trial;
+                }
+                if (DolbyVisionProfile8OutputEnabled && requestedQuality == 126 && DashManifestBuilder.DolbyVisionOutputAvailable
+                    && candidate.DolbyVisionBaseLayer && !candidate.DolbyVisionHlgAsSdr && !candidate.DolbyVisionHlgFfmpeg)
+                {
+                    // Profile 8.1: try true Dolby Vision output first (two
+                    // signalling variants), then the HDR10 base layer as before.
+                    // The Dolby P8.1 sample (2026-12-01) showed that a dvhe/dvh1
+                    // sample entry alone makes the Xbox MP4 source forward the
+                    // RPU (NAL 62) to its Dolby Vision renderer extension.
+                    var trial = CreateDashPlayback(data, track, selectedAudio, duration, requestedQuality, provided, rawVideos,
+                        capabilities.HardwareHevc.Contains(track), capabilities.FourKDisplay.Contains(track), capabilities.Hdr10Display.Contains(track),
+                        capabilities.BlockedQualities, capabilities.UnknownQualities, capabilities.Diagnostic);
+                    trial.IsDolbyVision = true; trial.IsHdr10 = false; trial.DolbyVisionBaseLayer = false;
+                    trial.DolbyVisionProfile8Output = 1;
+                    trial.CodecFallback = candidate;
+                    candidate = trial;
+                    PublishPlaybackDiagnostic("dolby-vision-p8-output-plan compat=1 fallback=hdr10-base-layer");
+                }
+                else if (DolbyVisionProfile8OutputEnabled && requestedQuality == 126 && DashManifestBuilder.DolbyVisionOutputAvailable
+                    && (candidate.DolbyVisionHlgFfmpeg || candidate.DolbyVisionHlgAsSdr))
+                {
+                    // Profile 8.4: Dolby Vision output with the HLG tag
+                    // rewritten so the Xbox decoder accepts the base layer.
+                    var trial = CreateDashPlayback(data, track, selectedAudio, duration, requestedQuality, provided, rawVideos,
+                        capabilities.HardwareHevc.Contains(track), capabilities.FourKDisplay.Contains(track), capabilities.Hdr10Display.Contains(track),
+                        capabilities.BlockedQualities, capabilities.UnknownQualities, capabilities.Diagnostic);
+                    trial.IsDolbyVision = true; trial.IsHdr10 = false; trial.DolbyVisionBaseLayer = false;
+                    trial.DolbyVisionHlgAsSdr = trial.DolbyVisionHlgFfmpeg = false;
+                    trial.DolbyVisionProfile8Output = 1; trial.DolbyVisionHlgTransferPatch = true;
+                    trial.CodecFallback = candidate;
+                    candidate = trial;
+                    PublishPlaybackDiagnostic("dolby-vision-p8-output-plan compat=4 fallback=" + (trial.CodecFallback.DolbyVisionHlgFfmpeg ? "ffmpeg-hlg" : "sdr"));
                 }
                 next = candidate;
             }
@@ -1922,9 +1960,14 @@ namespace BiliXbox.Services
             try
             {
                 ThrowIfDisposed();
+                // A new sign-in starts from an empty jar: the website cookies
+                // the app collected while browsing (buvid4, b_nut, bili_ticket…)
+                // must not be mixed into the desktop-client login, or the phone
+                // may never be asked to confirm. Re-authorization of the same
+                // account keeps its existing anonymous cookies as before.
                 var pending = new PendingQrLogin
                 {
-                    Cookies = _cookies.CloneForLogin(), Epoch = _loginSessionEpoch,
+                    Cookies = _reauthorizeMid != 0 ? _cookies.CloneForLogin() : new ProtectedCookieStore(), Epoch = _loginSessionEpoch,
                     Mid = CurrentUser?.Mid ?? 0, Session = _cookies.GetCookieValue("SESSDATA"), Created = DateTimeOffset.UtcNow
                 };
                 // Desktop-client QR login (as the open-source wiliwili client does):

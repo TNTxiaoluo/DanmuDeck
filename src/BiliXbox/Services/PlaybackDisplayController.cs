@@ -77,15 +77,18 @@ namespace BiliXbox.Services
                 // rate, switching only HDR/SDR. If HDR10 cannot be matched, use per-source rules.
                 if (HdmiOutputSettings.FollowSystem && await PrepareFollowSystemAsync(playback, hdr, ct, resetVersion)) return true;
                 ct.ThrowIfCancellationRequested();
-                bool highResolution = width > 1920 || height > 1080;
-                if (!hdr && !highResolution)
+                bool requires4K = width >= 3000 || height >= 2160 || playback.QualityId == 120;
+                // SDR below 4K (including wide 2160x1080 / 2560x1080 1080P
+                // sources) plays in the current system mode; the console
+                // scales it. Requiring an HDMI mode at least as wide as the
+                // source fails on 1080p consoles and dropped such videos to 720P.
+                if (!hdr && !requires4K)
                 {
                     Diagnostic = "action=default-for-hd owned=" + _ownsMode;
                     await ResetCoreAsync();
                     ct.ThrowIfCancellationRequested();
                     return !_ownsMode && resetVersion == Volatile.Read(ref _resetVersion);
                 }
-                bool requires4K = width >= 3000 || height >= 2160 || playback.QualityId == 120;
                 if (scaledSdrAllowed && !playback.FourKDisplayVerified)
                     return await UseDefaultSdrAsync(ct, resetVersion);
                 if ((hdr && !playback.Hdr10DisplayVerified)
@@ -141,11 +144,22 @@ namespace BiliXbox.Services
                 }
                 HdmiDisplayMode currentMode = null;
                 try { currentMode = _display.GetCurrentDisplayMode(); } catch (Exception) { }
+                if (!_ownsMode && currentMode != null) _systemMode = currentMode;
+                var system = _systemMode ?? currentMode;
+                // Among equal resolutions, stay as close to the system's own
+                // HDMI signal as possible: its refresh rate, then the lowest
+                // bit depth that carries the range (8-bit SDR, 10-bit HDR10),
+                // then its color space. An arbitrary 4K60 12-bit or full-range
+                // descriptor can exceed the TV/cable link and make the picture
+                // flicker or drop out.
                 foreach (var selected in candidates.OrderBy(mode => !(mode.Mode.ResolutionWidthInRawPixels == outputWidth
                     && mode.Mode.ResolutionHeightInRawPixels == outputHeight && CanReuse(mode, currentMode, hdr)))
                     .ThenBy(mode => !hdr && !mode.Sdr)
                     .ThenBy(mode => (long)mode.Mode.ResolutionWidthInRawPixels * mode.Mode.ResolutionHeightInRawPixels)
-                    .ThenBy(mode => Math.Abs(mode.Mode.RefreshRate - 60)).Take(8))
+                    .ThenBy(mode => system != null && Math.Abs(mode.Mode.RefreshRate - system.RefreshRate) <= 0.01 ? 0 : 1)
+                    .ThenBy(mode => Math.Abs(mode.Mode.RefreshRate - 60))
+                    .ThenBy(mode => Math.Abs((int)mode.Mode.BitsPerPixel - (hdr ? 30 : 24)))
+                    .ThenBy(mode => system != null && mode.Mode.ColorSpace == system.ColorSpace ? 0 : 1).Take(8))
                 {
                     ct.ThrowIfCancellationRequested();
                     if (resetVersion != Volatile.Read(ref _resetVersion)) break;

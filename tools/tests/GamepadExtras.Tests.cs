@@ -56,7 +56,10 @@ namespace BiliXbox
 {
     public sealed partial class MainPage
     {
-        private bool _disposed, _dialogOpen, _inputPaneVisible, IsNativeGamepadEditorActive, RawGamepadOwnsNavigation;
+        private bool _disposed, _dialogOpen, _inputPaneVisible, IsNativeGamepadEditorActive, RawGamepadOwnsNavigation, _tvPanelScrollsContent, IsTvPanelOpen;
+        private sealed class PanelScrollStub { public double VerticalOffset; public void ChangeView(double? x, double? y, float? z, bool d) { } }
+        private readonly PanelScrollStub TvPanelScroll = new PanelScrollStub();
+        private PanelScrollStub _tvPanelScrollTarget;
         private bool _watching, _creatorVisible, _libraryVisible, _liveVisible, _gamepadHomeFeedReplacing, _viewingReplies;
         private bool _gamepadHomeInitialFocusDone;
         private bool _rawLb, _lbChordUsed, _virtualLb, _accountChordUsed;

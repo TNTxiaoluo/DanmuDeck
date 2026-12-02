@@ -12,7 +12,23 @@ namespace BiliXbox
         private enum VirtualKey { Left, Right, Up, Down, A }
         private enum PlayerDirection { Left, Right, Up, Down }
         private class VideoItem { public string Bvid; public IReadOnlyList<CollectionEpisode> CollectionEpisodes = Array.Empty<CollectionEpisode>(); }
-        private sealed class CollectionEpisode : VideoItem { }
+        private sealed class CollectionEpisode : VideoItem { public int Page; public long Cid; public long SeasonCardId; public VideoItem Episode; }
+        private class AccountLibraryItem : VideoItem { public long EpisodeId, SeasonId; public bool IsPlayable = true, IsSeason; public string UnavailableReason = ""; }
+        private sealed class SeasonDetail { public long SeasonId; public List<AccountLibraryItem> Episodes = new List<AccountLibraryItem>(); }
+        private AccountLibraryItem _playingEpisodeItem;
+        private SeasonDetail _pausedSeason;
+        private IReadOnlyList<AccountLibraryItem> _episodeChoices;
+        private static List<CollectionEpisode> SeasonEntries(SeasonDetail season) => new List<CollectionEpisode>();
+        private string SeasonHeading() => "season";
+        private Task ShowPausedSeasonAsync(long id) => Task.CompletedTask;
+        private Task PlaySelectedEpisodeAsync(AccountLibraryItem item) => Task.CompletedTask;
+        private void SetStatus(string text) { }
+        private readonly List<GridView> _seasonGrids = new List<GridView>();
+        private int _seasonCol;
+        private bool FocusSeasonCell(int row, int column, int step) => false;
+        private Task OpenSeasonCellAsync(int row, int column) => Task.CompletedTask;
+        private bool BuildSeasonRows() => false;
+        private readonly Panel PausedSeasonScroll = new Panel();
         private sealed class GridView { public List<VideoItem> Items = new List<VideoItem>(); public Visibility Visibility; }
         private sealed class Panel { public Visibility Visibility; public double Height; }
         private sealed class Label { public string Text; public Visibility Visibility; }
@@ -34,6 +50,7 @@ namespace BiliXbox
             public int Requests;
             public Func<CancellationToken,Task<IReadOnlyList<VideoItem>>> Handler = token => Task.FromResult<IReadOnlyList<VideoItem>>(new[] { new VideoItem { Bvid = "related" } });
             public Task<IReadOnlyList<VideoItem>> GetRelatedVideosAsync(string bvid,CancellationToken token) { Requests++; return Handler(token); }
+            public Task<IReadOnlyList<VideoItem>> GetSeasonRecommendationsAsync(long season,CancellationToken token) { Requests++; return Handler(token); }
         }
         private bool _disposed, _watching = true, _creatorVisible, _libraryVisible, _liveVisible, _wantsPlayback, _sourceLoading, _dialogOpen, _inputPaneVisible;
         private enum PlayerDrawer { None, Settings }
@@ -74,6 +91,7 @@ namespace BiliXbox
         private Task PressPausedLikeAsync() => Task.CompletedTask;
         private Task ShowPausedCoinAsync() => Task.CompletedTask;
         private Task ShowPausedFavoriteAsync() => Task.CompletedTask;
+        private Task SharePausedVideoAsync() => Task.CompletedTask;
         private bool PausedTagsAvailable => false;
         private int FocusedPausedTag() => -1;
         private void FocusPausedTag(int index) { }
@@ -82,6 +100,13 @@ namespace BiliXbox
         private readonly Input _playerInput = new Input();
         private readonly Button[] PlayerButtons = { new Button() };
         /* CAN_OPEN */
+        private long _currentCid, loadedPart;
+        private List<CollectionEpisode> _pausedEpisodes = new List<CollectionEpisode>();
+        private int CurrentCollectionIndex() => _pausedEpisodes.FindIndex(item => item.Bvid == _video.Bvid && (item.Page == 0 || item.Cid == _currentCid));
+        private List<CollectionEpisode> PausedEpisodeEntries() => _video.CollectionEpisodes.Any(item => item.Bvid == _video.Bvid) ? _video.CollectionEpisodes.ToList() : new List<CollectionEpisode>();
+        private bool PausedCollectionIsSeason() => true;
+        private string PausedCollectionHeading(int index) => "heading";
+        private Task LoadPartAsync(long cid) { loadedPart = cid; _currentCid = cid; return Task.CompletedTask; }
         private static void Cancel(ref CancellationTokenSource source) { var old = source; source = null; if (old != null) { old.Cancel(); old.Dispose(); } }
         private void ApplyPlayerUi() { }
         private void ShowControls() { }
@@ -103,8 +128,8 @@ namespace BiliXbox
         public static async Task<string> RunPausedTests()
         {
             var page = new MainPage { _wantsPlayback = true }; await page.OpenPausedRecommendationsAsync();
-            Check(!page._pausedRecommendationsVisible && page._api.Requests == 0, "Playing state cannot open pause recommendations");
-            page._wantsPlayback = false; await page.OpenPausedRecommendationsAsync();
+            Check(page._pausedRecommendationsVisible && page._wantsPlayback && page._pausedTab == PausedIntroTab, "Playing video without a collection still pulls down to 简介");
+            page = new MainPage(); await page.OpenPausedRecommendationsAsync();
             Check(page._pausedRecommendationsVisible && page.PausedRecommendationGrid.Items.Count == 1 && page._pausedTab == PausedIntroTab && FocusManager.Current == page.PausedTabIntro, "Pause loads related rows and opens on the 简介 page");
             page.SwitchPausedTab(1);
             Check(page._pausedTab == PausedRelatedTab && page.focusIndex == 0, "RB switches to 相关推荐 and focuses its first card");
@@ -163,6 +188,16 @@ namespace BiliXbox
             page.HandlePausedRecommendationKey(VirtualKey.A, false);
             Check(page._wantsPlayback && page.openedVideo == null && !page._pausedRecommendationsVisible,
                 "Selecting the current episode resumes without opening a new source");
+            page = new MainPage { _wantsPlayback = false, _currentCid = 1 };
+            var parts = new[] { new CollectionEpisode { Bvid = "current", Page = 1, Cid = 1 }, new CollectionEpisode { Bvid = "current", Page = 2, Cid = 2 } };
+            page._video.CollectionEpisodes = parts;
+            await page.OpenPausedRecommendationsAsync();
+            page.SwitchPausedTab(1);
+            Check(page._pausedTab == PausedCollectionTab && page._pausedCollectionIndex == 0, "分 P page focuses the playing part");
+            page.HandlePausedRecommendationKey(VirtualKey.Right, false);
+            page.HandlePausedRecommendationKey(VirtualKey.A, false);
+            Check(page.loadedPart == 2 && page._wantsPlayback && page.openedVideo == null && !page._pausedRecommendationsVisible,
+                "Selecting another 分 P loads that part in place");
             return "PASS: " + checks + " production pause-recommendation cache, cancellation, ownership, retry and return assertions.";
         }
     }

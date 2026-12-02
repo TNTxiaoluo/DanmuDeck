@@ -55,6 +55,18 @@ namespace BiliXbox.Models
     public sealed class CollectionEpisode : VideoItem
     {
         public long Cid { get; set; }
+        // 0 for a collection episode; the 1-based 分 P number when the entry is a part of the current video.
+        public int Page { get; set; }
+        // Bangumi / film entries: an episode to play, or another season to show.
+        public VideoItem Episode { get; set; }
+        public long SeasonCardId { get; set; }
+    }
+
+    // Where the signed-in account last stopped in a video (player/wbi/v2).
+    public sealed class PlaybackResumePoint
+    {
+        public long Cid { get; set; }
+        public TimeSpan Position { get; set; }
     }
 
     public sealed class VideoPart
@@ -62,6 +74,7 @@ namespace BiliXbox.Models
         public long Cid { get; set; }
         public string Title { get; set; } = "";
         public int Page { get; set; }
+        public long DurationSeconds { get; set; }
     }
 
     public enum PlaybackQualityFailure { None, ServerNotReturned, SourceUnsupported, DeviceUnsupported, CapabilityUnconfirmed, PlaybackFailed, DisplayFailed }
@@ -143,6 +156,15 @@ namespace BiliXbox.Models
         // Profile 8.4: decoded by FFmpegInteropX (FFmpeg D3D11 hardware decoding)
         // keeping HLG under HDR output; CodecFallback is the SDR variant.
         public bool DolbyVisionHlgFfmpeg { get; set; }
+        // Experimental (test builds): Profile 8.1 sent as Dolby Vision under
+        // HDMI Dolby Vision output instead of its HDR10 base layer.
+        // 1 = sample entry renamed to dvh1/dvhe, dvvC kept; 2 = also dvvC→dvcC.
+        // CodecFallback leads back to the HDR10 base layer.
+        public int DolbyVisionProfile8Output { get; set; }
+        // Profile 8.4 under Dolby Vision output: the HLG transfer tag is also
+        // rewritten (as for the SDR path) so the decoder accepts the base
+        // layer; the RPU still reaches the Dolby Vision renderer.
+        public bool DolbyVisionHlgTransferPatch { get; set; }
         // Played from the offline cache (OfflineCache entry id); no network source.
         public string OfflineEntryId { get; set; } = "";
         public bool UsesSdrToneMapping { get; set; }

@@ -44,6 +44,43 @@ namespace BiliXbox.Services
         }
 
         internal static readonly byte[] FreeType = { (byte)'f', (byte)'r', (byte)'e', (byte)'e' };
+        internal static readonly byte[] Dvh1Type = { (byte)'d', (byte)'v', (byte)'h', (byte)'1' };
+        internal static readonly byte[] DvheType = { (byte)'d', (byte)'v', (byte)'h', (byte)'e' };
+        internal static readonly byte[] DvcCType = { (byte)'d', (byte)'v', (byte)'c', (byte)'C' };
+
+        // Experimental Profile 8.1 Dolby Vision output: the absolute offset of
+        // the type bytes of the HEVC sample entry (hvc1 / hev1) that carries an
+        // hvcC box, inside moov; -1 when there is not exactly one.
+        internal static long FindHevcSampleEntryType(byte[] data)
+        {
+            if (data == null) return -1;
+            long moovStart = -1, moovEnd = -1, at = 0;
+            while (at + 8 <= data.Length)
+            {
+                long size = ReadUInt32(data, at);
+                string type = FourCc(data, at + 4);
+                if (size == 1 && at + 16 <= data.Length) size = (long)ReadUInt64(data, at + 8);
+                if (size < 8) break;
+                if (type == "moov") { moovStart = at + 8; moovEnd = Math.Min(data.Length, at + size); break; }
+                at += size;
+            }
+            if (moovStart < 0) return -1;
+            long found = -1;
+            for (long i = moovStart + 4; i + 4 <= moovEnd; ++i)
+            {
+                string type = FourCc(data, i);
+                if (type != "hvc1" && type != "hev1") continue;
+                long size = ReadUInt32(data, i - 4);
+                // A visual sample entry is 86 bytes plus its child boxes.
+                if (size < 86 || i - 4 + size > moovEnd) continue;
+                bool hasHvcC = false;
+                for (long j = i + 4; j + 4 <= i - 4 + size; ++j) if (FourCc(data, j) == "hvcC") { hasHvcC = true; break; }
+                if (!hasHvcC) continue;
+                if (found >= 0) return -1;
+                found = i;
+            }
+            return found;
+        }
 
         private static uint ReadUInt32(byte[] data, long at)
             => (uint)(data[at] << 24 | data[at + 1] << 16 | data[at + 2] << 8 | data[at + 3]);

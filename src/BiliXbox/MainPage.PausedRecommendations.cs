@@ -29,33 +29,58 @@ namespace BiliXbox
         private int _pausedRecommendationIndex = -1, _pausedCollectionIndex = -1, _pausedRecommendationFocus;
         private int _pausedTab = PausedIntroTab, _pausedPreferredTab = PausedIntroTab;
         private GridView _pausedFocusGrid;
+        private List<CollectionEpisode> _pausedEpisodes = new List<CollectionEpisode>();
 
         private bool CanOpenPausedRecommendations => !_disposed && _watching && !_creatorVisible && !_libraryVisible && !_liveVisible
             && !_sourceLoading && _media.Source != null && _video != null
-            && (!_wantsPlayback || CurrentCollectionIndex() >= 0)
             && !_dialogOpen && !_inputPaneVisible && _playerUi.Drawer == PlayerDrawer.None;
 
-        private int CurrentCollectionIndex()
-        {
-            var collection = _video?.CollectionEpisodes;
-            if (collection == null) return -1;
-            for (int index = 0; index < collection.Count; ++index)
-                if (collection[index].Bvid == _video.Bvid) return index;
-            return -1;
-        }
+        private int CurrentCollectionIndex() => _playingEpisodeItem != null ? CurrentSeasonEntryIndex()
+            : PlaybackEpisodeList.CurrentIndex(_pausedEpisodes, _video?.Bvid, _currentCid);
 
+        // The 合集 page lists the collection, the video's 分 P, or both (the
+        // current episode expanded into its parts).
         private int PreparePausedCollection()
         {
+            if (_playingEpisodeItem != null)
+            {
+                // Bangumi / film: one row per season instead of a single strip.
+                _pausedEpisodes = new List<CollectionEpisode>();
+                PausedCollectionGrid.Items.Clear();
+                _pausedHasCollection = BuildSeasonRows();
+                PausedTabCollection.Visibility = _pausedHasCollection ? Visibility.Visible : Visibility.Collapsed;
+                PausedTabCollection.Content = "选集";
+                PausedCollectionTitle.Text = _pausedHasCollection ? SeasonHeading() : "";
+                PreparePausedIntro();
+                return _pausedHasCollection ? 0 : -1;
+            }
+            _pausedEpisodes = PausedEpisodeEntries();
             int index = CurrentCollectionIndex();
             _pausedHasCollection = index >= 0;
             PausedCollectionGrid.Items.Clear();
             if (_pausedHasCollection)
-                foreach (var episode in _video.CollectionEpisodes) PausedCollectionGrid.Items.Add(episode);
+                foreach (var episode in _pausedEpisodes) PausedCollectionGrid.Items.Add(episode);
             PausedTabCollection.Visibility = _pausedHasCollection ? Visibility.Visible : Visibility.Collapsed;
-            PausedCollectionTitle.Text = _pausedHasCollection ? "当前第 " + (index + 1) + " / " + _video.CollectionEpisodes.Count + " 集" : "";
+            PausedTabCollection.Content = _playingEpisodeItem != null ? "选集" : PausedCollectionIsSeason() ? "合集" : "分 P";
+            PausedCollectionTitle.Text = _pausedHasCollection ? PausedCollectionHeading(index) : "";
             if (index >= 0) _pausedCollectionIndex = index;
             PreparePausedIntro();
             return index;
+        }
+
+        private List<CollectionEpisode> PausedEpisodeEntries() => _playingEpisodeItem != null ? SeasonEntries(_pausedSeason) : PlaybackEpisodeList.Build(_video);
+        private bool PausedCollectionIsSeason() => PlaybackEpisodeList.InCollection(_video);
+
+        private string PausedCollectionHeading(int index)
+        {
+            if (_playingEpisodeItem != null) return SeasonHeading();
+            var entry = _pausedEpisodes[index];
+            int parts = _video?.Parts?.Count ?? 0;
+            string part = entry.Page > 0 ? "P" + entry.Page + " / 共 " + parts + " P" : "";
+            if (!PausedCollectionIsSeason()) return "当前 " + part;
+            var collection = _video.CollectionEpisodes;
+            int episode = collection.ToList().FindIndex(item => item.Bvid == _video.Bvid);
+            return "合集第 " + (episode + 1) + " / " + collection.Count + " 集" + (part.Length > 0 ? " · " + part : "");
         }
 
         private async Task OpenPausedRecommendationsAsync(bool refresh = false)
@@ -88,7 +113,9 @@ namespace BiliXbox
             PausedRecommendationRefresh.IsEnabled = false;
             try
             {
-                var videos = await _api.GetRelatedVideosAsync(bvid, owner.Token);
+                var season = _playingEpisodeItem?.SeasonId ?? 0;
+                var videos = season > 0 ? await _api.GetSeasonRecommendationsAsync(season, owner.Token)
+                    : await _api.GetRelatedVideosAsync(bvid, owner.Token);
                 if (owner != _pausedRecommendationsCts || owner.IsCancellationRequested || !_pausedRecommendationsVisible
                     || watch != _watchCts || bvid != _video?.Bvid || account != CurrentAccountMid || !CanOpenPausedRecommendations) return;
                 foreach (var item in videos) PausedRecommendationGrid.Items.Add(item);
@@ -120,6 +147,9 @@ namespace BiliXbox
             _pausedPreferredTab = tab == PausedCollectionTab ? _pausedPreferredTab : tab;
             PausedIntroScroll.Visibility = tab == PausedIntroTab ? Visibility.Visible : Visibility.Collapsed;
             PausedCollectionPage.Visibility = PausedCollectionGrid.Visibility = tab == PausedCollectionTab ? Visibility.Visible : Visibility.Collapsed;
+            bool seasonRows = _seasonGrids.Count > 0 && _playingEpisodeItem != null;
+            PausedSeasonScroll.Visibility = seasonRows && tab == PausedCollectionTab ? Visibility.Visible : Visibility.Collapsed;
+            if (seasonRows) PausedCollectionGrid.Visibility = Visibility.Collapsed;
             PausedRecommendationGrid.Visibility = tab == PausedRelatedTab ? Visibility.Visible : Visibility.Collapsed;
             StylePausedTabs();
             if (PausedRecommendationGrid.Items.Count > 0 || !_pausedRecommendationsLoading) PausedRecommendationNotice.Text = PausedHint();
@@ -221,10 +251,33 @@ namespace BiliXbox
         private async Task OpenPausedCollectionEpisodeAsync(CollectionEpisode episode)
         {
             var collection = _video?.CollectionEpisodes;
-            if (!_pausedRecommendationsVisible || !CanOpenPausedRecommendations || collection == null
-                || episode == null || !collection.Contains(episode)) return;
+            if (!_pausedRecommendationsVisible || !CanOpenPausedRecommendations
+                || episode == null || !_pausedEpisodes.Contains(episode)) return;
+            if (episode.SeasonCardId > 0) { await ShowPausedSeasonAsync(episode.SeasonCardId); return; }
+            var pgc = episode.Episode as AccountLibraryItem;
+            if (pgc != null)
+            {
+                if (pgc.EpisodeId == _playingEpisodeItem?.EpisodeId)
+                {
+                    ClosePausedRecommendations();
+                    if (!_wantsPlayback) PlayPause_Click(PlayPauseButton, new RoutedEventArgs());
+                    return;
+                }
+                if (!pgc.IsPlayable) { SetStatus(pgc.UnavailableReason); return; }
+                ClosePausedRecommendations(false, true);
+                if (_pausedSeason != null) _episodeChoices = _pausedSeason.Episodes;
+                await PlaySelectedEpisodeAsync(pgc);
+                return;
+            }
             if (episode.Bvid == _video.Bvid)
             {
+                if (episode.Page > 0 && episode.Cid > 0 && episode.Cid != _currentCid)
+                {
+                    ClosePausedRecommendations(false);
+                    _wantsPlayback = true;
+                    await LoadPartAsync(episode.Cid);
+                    return;
+                }
                 ClosePausedRecommendations();
                 if (!_wantsPlayback) PlayPause_Click(PlayPauseButton, new RoutedEventArgs());
                 return;
@@ -240,6 +293,7 @@ namespace BiliXbox
             ClosePausedRecommendations(false, true);
             // A related video is outside an uploader/account playlist. Do not let its end trigger that older queue.
             ClearCreatorNavigation(); ClearAccountLibraryNavigation();
+            if (item is AccountLibraryItem series && series.IsSeason) { await PlaySeasonFirstEpisodeAsync(series); return; }
             await OpenVideoAsync(item.Bvid, item.Title);
         }
 
@@ -300,6 +354,17 @@ namespace BiliXbox
                     else FocusPausedAction(action + (direction == PlayerDirection.Left ? -1 : 1));
                     return true;
                 }
+                int seasonRow = _seasonGrids.IndexOf(_pausedFocusGrid);
+                if (seasonRow >= 0)
+                {
+                    if (direction == PlayerDirection.Up)
+                    {
+                        if (!FocusSeasonCell(seasonRow - 1, _seasonCol, -1)) FocusPausedTabButton(PausedCollectionTab);
+                    }
+                    else if (direction == PlayerDirection.Down) FocusSeasonCell(seasonRow + 1, _seasonCol, 1);
+                    else FocusSeasonCell(seasonRow, _seasonCol + (direction == PlayerDirection.Left ? -1 : 1), 0);
+                    return true;
+                }
                 if (_pausedFocusGrid == PausedCollectionGrid)
                 {
                     if (direction == PlayerDirection.Up) FocusPausedTabButton(PausedCollectionTab);
@@ -336,12 +401,14 @@ namespace BiliXbox
                 if (tagIndex >= 0) _ = SearchPausedTagAsync((PausedTagsPanel.Children[tagIndex] as Button)?.Content as string);
                 else if (FocusedPausedAction() == 1) _ = ShowPausedCoinAsync();
                 else if (FocusedPausedAction() == 2) _ = ShowPausedFavoriteAsync();
+                else if (FocusedPausedAction() == 3) _ = SharePausedVideoAsync();
                 else if (focused == PausedTabIntro) ShowPausedTab(PausedIntroTab, true);
                 else if (focused == PausedTabCollection) ShowPausedTab(PausedCollectionTab, true);
                 else if (focused == PausedTabRelated) ShowPausedTab(PausedRelatedTab, true);
                 else if (focused == PausedRecommendationClose) ClosePausedRecommendations();
                 else if (focused == PausedRecommendationRefresh)
                 { if (PausedRecommendationRefresh.IsEnabled) _ = OpenPausedRecommendationsAsync(true); }
+                else if (_seasonGrids.Contains(_pausedFocusGrid)) _ = OpenSeasonCellAsync(_seasonGrids.IndexOf(_pausedFocusGrid), _seasonCol);
                 else if (_pausedFocusGrid == PausedCollectionGrid && _pausedCollectionIndex >= 0 && _pausedCollectionIndex < PausedCollectionGrid.Items.Count)
                     _ = OpenPausedCollectionEpisodeAsync(PausedCollectionGrid.Items[_pausedCollectionIndex] as CollectionEpisode);
                 else if (_pausedFocusGrid == PausedRecommendationGrid && _pausedRecommendationIndex >= 0
@@ -353,7 +420,11 @@ namespace BiliXbox
         }
 
         private void FocusPausedRecommendation(int index) => FocusPausedGridItem(PausedRecommendationGrid, index);
-        private void FocusPausedCollection(int index) => FocusPausedGridItem(PausedCollectionGrid, index);
+        private void FocusPausedCollection(int index)
+        {
+            if (_seasonGrids.Count > 0 && _playingEpisodeItem != null) { FocusSeasonCell(_seasonRow, _seasonCol, 0); return; }
+            FocusPausedGridItem(PausedCollectionGrid, index);
+        }
 
         private async void FocusPausedGridItem(GridView grid, int index)
         {
@@ -361,7 +432,8 @@ namespace BiliXbox
             int generation = ++_pausedRecommendationFocus;
             _pausedFocusGrid = grid;
             if (grid == PausedCollectionGrid) _pausedCollectionIndex = index;
-            else _pausedRecommendationIndex = index;
+            else if (grid == PausedRecommendationGrid) _pausedRecommendationIndex = index;
+            else { _seasonRow = _seasonGrids.IndexOf(grid); _seasonCol = index; ScrollSeasonRowIntoView(_seasonRow); }
             object item = grid.Items[index];
             try {
             grid.ScrollIntoView(item, ScrollIntoViewAlignment.Default);

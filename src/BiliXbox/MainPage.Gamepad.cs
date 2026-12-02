@@ -287,7 +287,8 @@ namespace BiliXbox
                     _lastRawGamepadConfirmAt = _gamepadClock.Elapsed;
                     DispatchPlayerGamepadKey(VirtualKey.GamepadA, false);
                 }
-                PollAuxiliaryGamepad(reading, enabled && !_dialogOpen);
+                // Panels that scroll their content (reader, private messages) take the right stick.
+                PollAuxiliaryGamepad(reading, enabled && (!_dialogOpen || (_tvPanelScrollsContent && IsTvPanelOpen)));
                 PollPlaybackSpeed(reading, enabled);
                 if (enabled && !_pointerMode && !_dialogOpen && !_watching && !_creatorVisible && !_libraryVisible && !_liveVisible) EnsureGamepadHomeFocus();
                 if (enabled) DisablePointerCursor();
@@ -383,7 +384,7 @@ namespace BiliXbox
         private Control[] HomeSearchControls => new Control[] { FilmGenreButton };
         private Control[] HomeContentHeaderControls => SearchModes.Visibility == Visibility.Visible ? HomeModeControls
             : AvailableGamepadHomeControls(HomeSearchControls).Count > 0 ? HomeSearchControls : HomeHeaderControls;
-        private Control[] HomeModeControls => new Control[] { SearchVideosButton, SearchAnimeButton, SearchFilmButton, SearchCreatorButton };
+        private Control[] HomeModeControls => new Control[] { SearchVideosButton, SearchAnimeButton, SearchFilmButton, SearchArticlesButton, SearchCreatorButton, SearchFilterButton };
         private Control[] HomePagerControls => new Control[] { PreviousPage, NextPage, RefreshFeedButton };
 
         private void EnsureGamepadHomeFocus()
@@ -702,6 +703,8 @@ namespace BiliXbox
                 else if (control == SearchAnimeButton) SearchAnime_Click(control, args);
                 else if (control == SearchFilmButton) SearchFilm_Click(control, args);
                 else if (control == SearchCreatorButton) SearchCreator_Click(control, args);
+                else if (control == SearchArticlesButton) SearchArticles_Click(control, args);
+                else if (control == SearchFilterButton) SearchFilter_Click(control, args);
                 else if (control == PreviousPage) PreviousPage_Click(control, args);
                 else if (control == NextPage) NextPage_Click(control, args);
                 else if (control == RefreshFeedButton) Refresh_Click(control, args);
@@ -713,6 +716,7 @@ namespace BiliXbox
         private async void OpenGamepadHomeVideo(VideoItem item)
         {
             try { if (item is AccountLibraryItem season && season.IsSeason) await ShowEpisodeChoicesAsync(season);
+                else if (item is ArticleItem article) await ShowArticleAsync(article);
                 else await OpenVideoAsync(item.Bvid, item.Title); }
             catch (Exception ex) { if (!_disposed) SetStatus("打开视频失败：" + Friendly(ex)); }
         }

@@ -104,6 +104,7 @@ namespace BiliXbox.PlaybackDisplayTests
             await OrdinaryDesktopAndUnavailable();
             await ModeSelection();
             await Dashboard1080ToSdr4K();
+            await Sdr4KFollowsSystemSignal();
             await FourKAtDefaultResolution();
             await Dci4KOutput();
             await ToneMappedSdrOutput();
@@ -402,6 +403,27 @@ namespace BiliXbox.PlaybackDisplayTests
             Check(await controller.PrepareAsync(stream, CancellationToken.None) && device.Requests == 1
                 && !controller.FourKActive && controller.Diagnostic == "action=default-sdr-downscale",
                 "rejected HDMI switch keeps the same 4K source in the current SDR output mode");
+        }
+
+        private static async Task Sdr4KFollowsSystemSignal()
+        {
+            // A 12-bit full-range 4K60 descriptor listed first must not win
+            // over the plain 8-bit descriptor matching the system signal.
+            var deep = Mode(); deep.BitsPerPixel = 36; deep.ColorSpace = HdmiDisplayColorSpace.RgbFull;
+            var plain = Mode();
+            var dashboard = Mode(1920, 1080);
+            var device = Device(dashboard, deep, plain);
+            device.CurrentMode = dashboard;
+            var controller = new Services.PlaybackDisplayController();
+            Check(await controller.PrepareAsync(Stream(), CancellationToken.None) && device.RequestedMode == plain,
+                "4K SDR prefers the 8-bit descriptor in the system color space over a 12-bit full-range one");
+            var dashboard5994 = Mode(1920, 1080, 59.94);
+            var uhd60 = Mode(); var uhd5994 = Mode(fps: 59.94);
+            device = Device(dashboard5994, uhd60, uhd5994);
+            device.CurrentMode = dashboard5994;
+            controller = new Services.PlaybackDisplayController();
+            Check(await controller.PrepareAsync(Stream(), CancellationToken.None) && device.RequestedMode == uhd5994,
+                "4K SDR keeps the system refresh rate when it carries the video");
         }
 
         private static async Task Dashboard1080ToSdr4K()

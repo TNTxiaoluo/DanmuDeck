@@ -74,7 +74,7 @@ namespace BiliXbox.Services
         private const string FolderName = "Offline";
         private const string IndexName = "index.json";
         private const uint ChunkBytes = 4 * 1024 * 1024;
-        private const int ParallelChunks = 4;
+        private const int ParallelChunks = 6;
 
         private readonly object _gate = new object();
         private readonly List<OfflineCacheEntry> _entries = new List<OfflineCacheEntry>();
@@ -310,6 +310,7 @@ namespace BiliXbox.Services
             using (var output = await file.OpenAsync(FileAccessMode.ReadWrite))
             using (var client = CreateClient())
             {
+                await RankRoutesAsync(client, entry, video, token);
                 long done = (long)output.Size;
                 long total = video ? entry.VideoBytes : entry.AudioBytes;
                 if (total <= 0)
@@ -364,6 +365,98 @@ namespace BiliXbox.Services
             return client;
         }
 
+        private readonly HashSet<object> _rankedRoutes = new HashSet<object>();
+
+        // The server's first URL is often a slow or distant node, and the old
+        // round-robin spread chunks over every backup including P2P relays,
+        // so one stalled chunk held the whole in-order write. Probe the
+        // server URLs plus the upos mirrors,
+        // keep only those serving a file of the same length, fastest first.
+        private async Task RankRoutesAsync(HttpClient client, OfflineCacheEntry entry, bool video, CancellationToken token)
+        {
+            OfflineQualityOption source;
+            if (!_pendingSources.TryGetValue(entry.Id, out source) || source == null) return;
+            var original = video ? source.VideoUrls : source.AudioUrls;
+            if (original == null || original.Count == 0) return;
+            lock (_rankedRoutes) { if (!_rankedRoutes.Add(original)) return; }
+            var candidates = new List<string>(original);
+            // Offline downloads always try the mirrors: every one is length-checked below.
+            {
+                try
+                {
+                    var uris = original.Select(url => { Uri uri; return Uri.TryCreate(url, UriKind.Absolute, out uri) ? uri : null; })
+                        .Where(uri => uri != null).ToList();
+                    foreach (var uri in CdnMirrors.Expand(uris).Skip(uris.Count))
+                        if (!candidates.Contains(uri.AbsoluteUri)) candidates.Add(uri.AbsoluteUri);
+                }
+                catch (Exception) { }
+            }
+            var results = new List<RouteProbe>();
+            using (var probe = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                probe.CancelAfter(TimeSpan.FromSeconds(5));
+                var tasks = candidates.Take(14).Select((url, index) => ProbeRouteAsync(client, url, index, probe.Token)).ToList();
+                try { await Task.WhenAll(tasks); } catch (Exception) { }
+                foreach (var task in tasks) if (task.Status == TaskStatus.RanToCompletion && task.Result != null) results.Add(task.Result);
+            }
+            token.ThrowIfCancellationRequested();
+            // The file length the server's own URLs agree on is the reference.
+            long reference = results.Where(item => item.Index < original.Count).Select(item => item.Total).FirstOrDefault();
+            if (reference <= 0) return;
+            var ranked = results.Where(item => item.Total == reference)
+                .OrderBy(item => IsRelay(item.Url) ? 1 : 0).ThenBy(item => item.Milliseconds).Select(item => item.Url).ToList();
+            // Unprobed server URLs stay as a last resort; unverified mirrors never do.
+            foreach (var url in original) if (!ranked.Contains(url)) ranked.Add(url);
+            if (video) source.VideoUrls = ranked; else source.AudioUrls = ranked;
+            lock (_rankedRoutes) _rankedRoutes.Add(ranked);
+        }
+
+        private static bool IsRelay(string url)
+        {
+            Uri uri;
+            return Uri.TryCreate(url, UriKind.Absolute, out uri) && CdnMirrors.IsRelay(uri);
+        }
+
+        private sealed class RouteProbe { internal string Url; internal int Index; internal long Total; internal double Milliseconds; }
+
+        private static async Task<RouteProbe> ProbeRouteAsync(HttpClient client, string url, int index, CancellationToken token)
+        {
+            var clock = Stopwatch.StartNew();
+            try
+            {
+                using (var request = new HttpRequestMessage(HttpMethod.Get, new Uri(url)))
+                {
+                    // 256 KB measures throughput as well as connection time.
+                    request.Headers.TryAppendWithoutValidation("Range", "bytes=0-262143");
+                    using (var response = await client.SendRequestAsync(request, HttpCompletionOption.ResponseContentRead).AsTask(token))
+                    {
+                        string range;
+                        if (response.StatusCode != HttpStatusCode.PartialContent || !response.Content.Headers.TryGetValue("Content-Range", out range)) return null;
+                        int slash = range.LastIndexOf('/');
+                        long total;
+                        if (slash < 0 || !long.TryParse(range.Substring(slash + 1), out total) || total <= 0) return null;
+                        return new RouteProbe { Url = url, Index = index, Total = total, Milliseconds = clock.Elapsed.TotalMilliseconds };
+                    }
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
+        // A route that just failed moves to the back for later chunks.
+        private void DemoteRoute(OfflineCacheEntry entry, bool video, string url)
+        {
+            OfflineQualityOption source;
+            if (!_pendingSources.TryGetValue(entry.Id, out source) || source == null) return;
+            lock (_rankedRoutes)
+            {
+                var list = (video ? source.VideoUrls : source.AudioUrls)?.ToList();
+                if (list == null || list.Count < 2 || !list.Remove(url)) return;
+                list.Add(url);
+                if (video) source.VideoUrls = list; else source.AudioUrls = list;
+                _rankedRoutes.Add(list);
+            }
+        }
+
         private IReadOnlyList<string> Urls(OfflineCacheEntry entry, bool video)
         {
             OfflineQualityOption source;
@@ -409,19 +502,25 @@ namespace BiliXbox.Services
             for (int round = 0; round < 4; ++round)
             {
                 var urls = Urls(entry, video);
+                // Spread chunks over the best two routes; the rest are fallbacks.
+                int spread = Math.Min(2, urls.Count);
+                int first = spread > 0 ? (int)((start / ChunkBytes) % spread) : 0;
                 for (int index = 0; index < urls.Count; ++index)
                 {
-                    string url = urls[(index + (int)(start / ChunkBytes)) % urls.Count];
+                    string url = index == 0 ? urls[first] : urls[index == first ? 0 : index];
                     try
                     {
                         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
                         {
-                            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                            // A node that has not answered in 10 s is skipped
+                            // instead of holding the in-order write for 30 s.
+                            timeout.CancelAfter(TimeSpan.FromSeconds(10));
                             using (var request = new HttpRequestMessage(HttpMethod.Get, new Uri(url)))
                             {
                                 request.Headers.TryAppendWithoutValidation("Range", "bytes=" + start + "-" + end);
-                                using (var response = await client.SendRequestAsync(request, HttpCompletionOption.ResponseContentRead).AsTask(timeout.Token))
+                                using (var response = await client.SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead).AsTask(timeout.Token))
                                 {
+                                    timeout.CancelAfter(TimeSpan.FromSeconds(40));
                                     if (response.StatusCode == HttpStatusCode.PartialContent)
                                     {
                                         var buffer = await response.Content.ReadAsBufferAsync().AsTask(timeout.Token);
@@ -435,6 +534,7 @@ namespace BiliXbox.Services
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                     catch (Exception ex) { last = ex; }
+                    DemoteRoute(entry, video, url);
                 }
                 if (round == 1) await ResolveAsync(entry, token);
                 else await Task.Delay(1000 * (round + 1), token);

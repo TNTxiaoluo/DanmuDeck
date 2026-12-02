@@ -78,7 +78,7 @@ namespace BiliXbox.Controls
                     Focus(sections[Math.Max(0, Math.Min(4, sectionIndex + (direction == PlayerDirection.Left ? -1 : 1)))]);
                 return;
             }
-            var header = new Control[] { _back, _profile, _followingButton, _followersButton, _settings, _signOut }.Where(IsAvailable).ToArray();
+            var header = new Control[] { _back, _profile, _followingButton, _followersButton, _messagesButton, _settings, _signOut }.Where(IsAvailable).ToArray();
             int headerIndex = Array.IndexOf(header, current);
             if (headerIndex >= 0)
             {
@@ -136,6 +136,7 @@ namespace BiliXbox.Controls
             else if (ReferenceEquals(current, _profile)) ProfileRequested?.Invoke(this, EventArgs.Empty);
             else if (ReferenceEquals(current, _followingButton)) RelationsRequested?.Invoke(false);
             else if (ReferenceEquals(current, _followersButton)) RelationsRequested?.Invoke(true);
+            else if (ReferenceEquals(current, _messagesButton)) MessagesRequested?.Invoke(this, EventArgs.Empty);
             else if (ReferenceEquals(current, _settings)) SettingsRequested?.Invoke(this, EventArgs.Empty);
             else if (ReferenceEquals(current, _signOut) && _signOut.IsEnabled) SignOutRequested?.Invoke(this, EventArgs.Empty);
             else if (ReferenceEquals(current, _history) && _history.IsEnabled) OpenSection(LibraryPane.History);

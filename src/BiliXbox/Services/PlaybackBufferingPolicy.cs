@@ -47,9 +47,15 @@ namespace BiliXbox.Services
     internal sealed class PlaybackBufferingPolicy
     {
         internal const double RefillTargetSeconds = 3;
+        // Some sources never report buffered ranges while the engine is
+        // paused, although data keeps arriving. Do not hold such a source
+        // paused forever: hand it back to native buffering for good.
+        internal static readonly TimeSpan MaximumAppPause = TimeSpan.FromSeconds(6);
+        private readonly System.Diagnostics.Stopwatch _waitClock = new System.Diagnostics.Stopwatch();
         private object _source;
         private int _generation;
-        private bool _played, _waiting, _resumeRequested, _resumeAfterSeek;
+        private bool _played, _waiting, _resumeRequested, _resumeAfterSeek, _nativeOnly;
+        private double _waitBuffered;
         internal bool Waiting => _waiting || _resumeRequested;
         // Only this state owns a deliberate engine Pause. A requested resume
         // can still hang inside the native decoder and must remain recoverable.
@@ -81,8 +87,11 @@ namespace BiliXbox.Services
                 // source permanently stuck. Hand it back to native buffering.
                 if (bufferedSeconds < 0 || double.IsNaN(bufferedSeconds) || double.IsInfinity(bufferedSeconds)
                     || Ready(position, duration, bufferedSeconds)) return RequestResume();
+                if (bufferedSeconds > _waitBuffered + 0.05) { _waitBuffered = bufferedSeconds; _waitClock.Restart(); }
+                if (_waitClock.Elapsed >= MaximumAppPause) { _nativeOnly = true; return RequestResume(); }
                 return PlaybackBufferAction.None;
             }
+            if (_nativeOnly) return PlaybackBufferAction.None;
             if (!nativeBuffering) return PlaybackBufferAction.None;
             if (bufferedSeconds < 0 || double.IsNaN(bufferedSeconds) || double.IsInfinity(bufferedSeconds))
                 return PlaybackBufferAction.None;
@@ -91,6 +100,7 @@ namespace BiliXbox.Services
             // metadata and sample acquisition; do not app-pause that download.
             if (!_played) return PlaybackBufferAction.None;
             _waiting = true;
+            _waitBuffered = bufferedSeconds; _waitClock.Restart();
             return PlaybackBufferAction.Pause;
         }
 
@@ -113,7 +123,7 @@ namespace BiliXbox.Services
         }
 
         internal void Reset()
-        { _source = null; _generation = 0; _played = _waiting = _resumeRequested = _resumeAfterSeek = false; }
+        { _source = null; _generation = 0; _played = _waiting = _resumeRequested = _resumeAfterSeek = _nativeOnly = false; _waitClock.Reset(); _waitBuffered = 0; }
 
         internal void Rebuffer(object source, int generation, bool resumeAfterSeek = false)
         {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -78,9 +78,12 @@ namespace BiliXbox
         public MainPage()
         {
             InitializeComponent();
+            PlaybackDiagnosticsLog.Enabled = AppVersionInfo.IsTestBuild;
             if (AppVersionInfo.IsTestBuild) InitializePlaybackDiagnostics();
             if (AppVersionInfo.IsTestBuild) BilibiliClient.PlaybackCatalogueProbe = DolbyVisionProbe.Start;
+            BilibiliClient.DolbyVisionProfile8OutputEnabled = AppVersionInfo.IsTestBuild;
             DanmakuOverlay.StrokeRenderer = new CompositionDanmakuStrokeRenderer();
+            DanmakuOverlay.Motion = new DanmakuStoryboardMotion();
             if (Windows.Storage.ApplicationData.Current.LocalSettings.Values.TryGetValue("preferredVideoQuality", out var saved)
                 && saved is int savedQuality && savedQuality > 0)
                 // Dolby Vision is a per-video choice; an older build may have
@@ -177,12 +180,14 @@ namespace BiliXbox
             bool userMode = request.IsSearch && request.Mode == FeedSearchMode.Users;
             bool mediaMode = request.IsSearch &&
                 (request.Mode == FeedSearchMode.Anime || request.Mode == FeedSearchMode.Film);
+            bool articleMode = request.IsSearch && request.Mode == FeedSearchMode.Articles;
+            var videoFilter = _videoSearchFilter;
             UserGrid.Visibility = userMode ? Visibility.Visible : Visibility.Collapsed;
             VideoGrid.Visibility = userMode ? Visibility.Collapsed : Visibility.Visible;
-            EmptyState.Text = userMode ? "正在搜索用户…" : mediaMode ? "正在搜索剧集…" : "正在加载视频…";
+            EmptyState.Text = userMode ? "正在搜索用户…" : mediaMode ? "正在搜索剧集…" : articleMode ? "正在搜索图文…" : "正在加载视频…";
             NextPage.IsEnabled = PreviousPage.IsEnabled = false;
             long accountMid = CurrentAccountMid;
-            FeedTitle.Text = request.IsSearch ? (userMode ? "用户" : mediaMode ? SearchModeTitle(request.Mode) : "相关视频") : SectionTitle(request.Section);
+            FeedTitle.Text = request.IsSearch ? (userMode ? "用户" : mediaMode || articleMode ? SearchModeTitle(request.Mode) : "相关视频") : SectionTitle(request.Section);
             UpdateSectionButtons();
             UpdateSearchModeUi(request);
             FeedNotice.Text = "";
@@ -204,9 +209,15 @@ namespace BiliXbox
                     var result = await _api.SearchMediaAsync(request.Mode, request.Keyword, request.Page, token);
                     items = result.Items; hasMore = result.HasMore; total = result.Total; notice = result.Notice;
                 }
+                else if (articleMode)
+                {
+                    var result = await _api.SearchArticlesAsync(request.Keyword, request.Page, token);
+                    items = result.Videos; hasMore = result.HasMore; total = result.Total; notice = result.Notice;
+                }
                 else if (request.IsSearch)
                 {
-                    var result = await _api.SearchPageAsync(request.Keyword, request.Page, token);
+                    var result = videoFilter.IsDefault ? await _api.SearchPageAsync(request.Keyword, request.Page, token)
+                        : await _api.SearchFilteredVideosAsync(request.Keyword, videoFilter, request.Page, token);
                     items = result.Videos; hasMore = result.HasMore;
                     notice = result.Notice;
                     total = result.Total;
@@ -237,11 +248,14 @@ namespace BiliXbox
                 EmptyState.Text = !request.IsSearch ? "此页暂无视频，请稍后刷新或返回上一页。" : userMode
                     ? "没有找到相关用户，请尝试其他昵称。"
                     : mediaMode ? "没有找到相关剧集，请尝试其他关键词。"
+                    : articleMode ? "没有找到相关图文，请尝试其他关键词。"
+                    : !videoFilter.IsDefault ? "当前筛选条件下没有视频，可在「筛选」里放宽条件。"
                     : "没有找到相关视频。试试其他关键词，或输入 BV 号。";
                 int count = userMode ? users.Count : items.Count;
                 EmptyState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 SetStatus(userMode ? "已找到 " + count + " 位用户" + (total > 0 ? " · 共 " + total + " 位" : "")
                     : mediaMode ? "已找到 " + count + " 个剧集" + (total > 0 ? " · 共 " + total + " 个" : "")
+                    : articleMode ? "已找到 " + count + " 篇图文" + (total > 0 ? " · 共 " + total + " 篇" : "")
                     : "已加载 " + count + " 个视频");
                 RememberHomeFeedPage(request, accountMid, items, hasMore, notice);
             }
@@ -251,7 +265,7 @@ namespace BiliXbox
                 if (!token.IsCancellationRequested && _feedCts == owner && _feedNavigation.IsCurrent(request) && accountMid == CurrentAccountMid)
                 {
                     EmptyState.Text = "加载失败\n" + Friendly(ex) + "\n可按下方「刷新」重试。";
-                    SetStatus((userMode ? "用户搜索失败：" : mediaMode ? "剧集搜索失败：" : "视频加载失败：") + Friendly(ex));
+                    SetStatus((userMode ? "用户搜索失败：" : mediaMode ? "剧集搜索失败：" : articleMode ? "图文搜索失败：" : "视频加载失败：") + Friendly(ex));
                 }
             }
             finally
@@ -275,9 +289,10 @@ namespace BiliXbox
             var normal = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 37, 41, 56));
             var darkText = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 17, 19, 29));
             var lightText = new SolidColorBrush(Windows.UI.Colors.White);
-            Button[] modeButtons = { SearchVideosButton, SearchAnimeButton, SearchFilmButton, SearchCreatorButton };
+            Button[] modeButtons = { SearchVideosButton, SearchAnimeButton, SearchFilmButton, SearchCreatorButton, SearchArticlesButton };
             int active = request.Mode == FeedSearchMode.Videos ? 0 : request.Mode == FeedSearchMode.Anime ? 1
-                : request.Mode == FeedSearchMode.Film ? 2 : 3;
+                : request.Mode == FeedSearchMode.Film ? 2 : request.Mode == FeedSearchMode.Articles ? 4 : 3;
+            UpdateSearchFilterButton(request.Mode == FeedSearchMode.Videos);
             for (int i = 0; i < modeButtons.Length; ++i)
             {
                 bool on = i == active;
@@ -288,12 +303,14 @@ namespace BiliXbox
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchAnimeButton, "动漫" + (active == 1 ? "，已选择" : ""));
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchFilmButton, "影视" + (active == 2 ? "，已选择" : ""));
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchCreatorButton, "用户" + (active == 3 ? "，已选择" : ""));
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(SearchArticlesButton, "图文" + (active == 4 ? "，已选择" : ""));
         }
 
         private static string SearchModeTitle(FeedSearchMode mode)
         {
             if (mode == FeedSearchMode.Anime) return "动漫";
             if (mode == FeedSearchMode.Film) return "影视";
+            if (mode == FeedSearchMode.Articles) return "图文";
             return "相关视频";
         }
 
@@ -312,9 +329,13 @@ namespace BiliXbox
             ClearCreatorNavigation();
             ++_textInputRequest;
             _inputPane.TryHide();
+            string dolbyVisionTest;
+            if (TryParseDolbyVisionTest(query, out dolbyVisionTest)) { await ShowDolbyVisionTestAsync(dolbyVisionTest); return; }
+            if (TrySetDolbyVisionHlgTarget(query)) return;
             var match = Regex.Match(query, @"BV[0-9A-Za-z]{10}", RegexOptions.IgnoreCase);
             if (match.Success && mode == FeedSearchMode.Videos) { await OpenVideoAsync("BV" + match.Value.Substring(2)); return; }
             SearchHistoryStore.Record(query);
+            if (!string.Equals(query, _feedNavigation.Keyword, StringComparison.Ordinal)) _videoSearchFilter = VideoSearchFilter.Default;
             _feedNavigation.Search(query, mode);
             if (_watching || HomeView.Visibility != Visibility.Visible) GoHome();
             SearchQueryLabel.Text = query;
@@ -407,6 +428,8 @@ namespace BiliXbox
                 if (bookmark?.CollectionEpisodes?.Any(episode => episode.Bvid == video.Bvid) == true)
                     video.CollectionEpisodes = bookmark.CollectionEpisodes;
                 _video = video;
+                ResetPlayingSeason();
+                if (_playingEpisodeItem != null) _ = EnsurePlayingSeasonAsync();
                 _requestedTitle = video.Title;
                 VideoTitle.Text = video.Title;
                 VideoOwner.Text = (_playingEpisodeItem == null ? "UP · " : "剧集 · ") + video.Owner + "    " + video.PlayText;
@@ -424,7 +447,23 @@ namespace BiliXbox
                     _restorePosition = bookmark.Position;
                     _wantsPlayback = _resumeAfterOpen = bookmark.Playing && !_libraryVisible && !_creatorVisible;
                 }
-                await Task.WhenAll(LoadPartAsync(startCid, bookmark?.Quality, bookmark != null), LoadCommentsAsync(true, owner));
+                bool restore = bookmark != null;
+                // Opening a video from home, search or a collection continues
+                // where this account last stopped, like the website.
+                if (_playingEpisodeItem == null && (bookmark == null || (bookmark.Position <= TimeSpan.Zero && bookmark.Episode == null)))
+                {
+                    var resume = await LoadResumePointAsync(video, token);
+                    token.ThrowIfCancellationRequested();
+                    var part = resume == null ? null : video.Parts.FirstOrDefault(item => item.Cid == resume.Cid);
+                    if (part != null && (bookmark == null || bookmark.Cid <= 0 || bookmark.Cid == resume.Cid)
+                        && resume.Position.TotalSeconds >= 5
+                        && (part.DurationSeconds <= 0 || resume.Position.TotalSeconds < part.DurationSeconds - 10))
+                    {
+                        startCid = resume.Cid; _restorePosition = resume.Position; restore = true;
+                        SetStatus("已从上次看到的 " + MediaTimeFormatter.Format(resume.Position) + " 继续播放");
+                    }
+                }
+                await Task.WhenAll(LoadPartAsync(startCid, bookmark?.Quality, restore), LoadCommentsAsync(true, owner));
                 if (!token.IsCancellationRequested && !_creatorVisible && !_libraryVisible && !_dialogOpen && _playerUi.Drawer == PlayerDrawer.None)
                 {
                     if (_playerInput.Mode == PlayerInputMode.Controls) FocusPlayerInput();
@@ -722,10 +761,15 @@ namespace BiliXbox
         private async void CommentReplies_Requested(object sender, CommentRepliesRequestedEventArgs args)
         {
             if (IgnorePlayerClick()) return;
-            if (_video == null || _watchCts == null || _watchCts.IsCancellationRequested) return;
+            await OpenReplyThreadAsync(args.Comment);
+        }
+
+        private async Task OpenReplyThreadAsync(CommentItem comment)
+        {
+            if (_video == null || _watchCts == null || _watchCts.IsCancellationRequested || comment == null) return;
             Cancel(ref _replyCts);
             var owner = _replyCts = CancellationTokenSource.CreateLinkedTokenSource(_watchCts.Token);
-            _replyRoot = args.Comment; _replyPage = 0; _replyHasMore = true; _loadingReplies = false;
+            _replyRoot = comment; _replyPage = 0; _replyHasMore = true; _loadingReplies = false;
             _commentActionCard = null; _commentActionReturn = null;
             _viewingReplies = true;
             Replies.Clear();
@@ -935,6 +979,7 @@ namespace BiliXbox
             AccountPlaybackHistoryChanged();
             if (_libraryAccountMid > 0 && _libraryAccountMid != CurrentAccountMid) ClearAccountLibraryNavigation(true);
             UpdateAccountButton(AccountButton, _homeAccountAvatar);
+            if (!_watching && SocialSettings.Enabled) { var _ = RefreshMessageUnreadAsync(); }
             UpdateAccountButton(WatchAccountButton, _watchAccountAvatar);
             QualityAccountButton.Visibility = _api.IsLoggedIn ? Visibility.Collapsed : Visibility.Visible;
             if (_api.IsLoggedIn) CommentLoginButton.Visibility = Visibility.Collapsed;
@@ -961,6 +1006,9 @@ namespace BiliXbox
 
         private async Task RefreshFeedAsync()
         {
+            // The live room list keeps its rooms between visits; LB+X must
+            // reload them instead of only showing the cached page again.
+            if (_liveVisible && !_feedNavigation.IsSearch) { await LiveHub.RefreshRoomsAsync(); return; }
             CaptureVisibleHomeFeedPosition();
             EnsureHomeFeedAccount();
             InvalidateHomeFeedSection();
@@ -1124,8 +1172,6 @@ namespace BiliXbox
         private void UpdatePlaybackUi()
         {
             if (_disposed) return;
-            if (_pausedRecommendationsVisible && _wantsPlayback && !_pausedHasCollection)
-                ClosePausedRecommendations();
             var session = _media.PlaybackSession;
             bool playing = _media.Source != null && _wantsPlayback && session.PlaybackState == MediaPlaybackState.Playing;
             bool opening = _sourceLoading || (_media.Source != null && session.PlaybackState == MediaPlaybackState.Opening);
@@ -1234,8 +1280,9 @@ namespace BiliXbox
         {
             if (IgnorePlayerClick()) { DanmakuToggle.IsChecked = Danmaku.Visibility == Visibility.Visible; return; }
             bool enabled = DanmakuToggle.IsChecked == true;
-            Danmaku.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-            DanmakuToggle.Content = enabled ? "弹幕 开" : "弹幕 关";
+            ApplyDanmakuEnabled(enabled);
+            try { _danmakuSettingsStore.SaveEnabled(enabled); }
+            catch (Exception ex) { SetStatus("弹幕开关已生效，但保存失败：" + Friendly(ex)); }
         }
         private void ShowControls(bool focus = false)
         {
@@ -1559,7 +1606,7 @@ namespace BiliXbox
                     ? "\n正在使用 4K 视频源 · 按 Xbox 当前分辨率输出" : "")
                 + (_playback.DolbyVisionBaseLayer ? (_playback.DolbyVisionHlgFfmpeg ? "\n视频源：杜比视界 Profile 8.4 · HLG 基础层经 FFmpeg 硬解以 HDR 播放" : _playback.IsHdr10 ? "\n视频源：杜比视界 Profile 8.1 · 以 HDR10 基础层播放" : "\n视频源：杜比视界 Profile 8.4 · HLG 基础层按 SDR 兼容画面播放")
                     : _playback.IsHdr10 ? "\n视频源：HDR10" +(_playback.UsesSdrToneMapping ? " → SDR（系统色调映射）" : "") : "")
-                + (_playback.IsDolbyVision ? "\n视频源：杜比视界 Profile 5（实验性）" : "")
+                + (_playback.IsDolbyVision ? (_playback.DolbyVisionProfile8Output > 0 ? "\n视频源：杜比视界 Profile " + (_playback.DolbyVisionHlgTransferPatch ? "8.4（HLG 基础层，传输特性 " + BilibiliClient.DolbyVisionHlgTransferTarget + "）" : "8.1") + " · 实验性杜比视界输出" : "\n视频源：杜比视界 Profile 5（实验性）") : "")
                 + (dolbyWithoutHdr10 && !_playback.IsDolbyVision ? "\n此视频提供杜比视界（实验性），可在下方画质列表选择。" : "")
                 + (_playbackDisplay?.IsXbox == true && _playbackDisplay.Hdr10Active ? " · HDMI HDR10 输出已启用" : "")
                 + (_playbackDisplay?.IsXbox == true && _playbackDisplay.DolbyVisionActive ? " · HDMI 杜比视界输出已启用" : "")
@@ -1975,7 +2022,7 @@ namespace BiliXbox
             if (PlayerConfirmKey(key)) _playerInput.ConfirmKeyUp(DateTimeOffset.UtcNow);
         }
 
-        private async void Video_ItemClick(object sender, ItemClickEventArgs e) { if (!IgnorePlayerClick() && e.ClickedItem is VideoItem item) { if (item is AccountLibraryItem season && season.IsSeason) await ShowEpisodeChoicesAsync(season); else await OpenVideoAsync(item.Bvid, item.Title); } }
+        private async void Video_ItemClick(object sender, ItemClickEventArgs e) { if (!IgnorePlayerClick() && e.ClickedItem is VideoItem item) { if (item is AccountLibraryItem season && season.IsSeason) await ShowEpisodeChoicesAsync(season); else if (item is ArticleItem article) await ShowArticleAsync(article); else await OpenVideoAsync(item.Bvid, item.Title); } }
         private async void Home_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSectionAsync(HomeSection.Recommendations); }
         private async void BackToFeed_Click(object sender, RoutedEventArgs e)
         {
@@ -1997,6 +2044,13 @@ namespace BiliXbox
         private async void SearchAnime_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSearchModeAsync(FeedSearchMode.Anime); }
         private async void SearchFilm_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSearchModeAsync(FeedSearchMode.Film); }
         private async void SearchCreator_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSearchModeAsync(FeedSearchMode.Users); }
+        private async void SearchArticles_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await SelectSearchModeAsync(FeedSearchMode.Articles); }
+        private async void SearchFilter_Click(object sender, RoutedEventArgs e)
+        {
+            if (IgnorePlayerClick()) return;
+            try { await ShowSearchFilterAsync(); }
+            catch (Exception ex) { if (!_disposed) SetStatus("筛选面板未能打开：" + Friendly(ex)); }
+        }
         private async void SearchInput_KeyDown(object sender, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) { e.Handled = true; await SearchAsync(); } }
         private async void Refresh_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await RefreshFeedAsync(); }
         private async void PreviousPage_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick() && PreviousPage.IsEnabled && _feedNavigation.PreviousPage()) await LoadFeedAsync(); }
@@ -2018,25 +2072,47 @@ namespace BiliXbox
             catch (Exception ex) { SetStatus("打开官网失败：" + Friendly(ex)); }
         }
 
+        // Top-bar 更新日志: store update notes (newest first), then the version
+        // and the controller help that used to be here.
         private async void Help_Click(object sender, RoutedEventArgs e)
         {
-            if (_dialogOpen || IgnorePlayerClick()) return;
-            _dialogOpen = true;
-            try
+            if (_disposed || _dialogOpen || IgnorePlayerClick()) return;
+            var light = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF2, 0xF2, 0xF7));
+            var body = new StackPanel { Spacing = 10, MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Center };
+            void Heading(string text, double top) => body.Children.Add(new TextBlock { Text = text, FontSize = 26, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
+                Foreground = light, Margin = new Thickness(0, top, 0, 2) });
+            void Paragraph(string text, double size = 19) => body.Children.Add(new TextBlock { Text = text, FontSize = size, LineHeight = size * 1.6,
+                Foreground = light, TextWrapping = TextWrapping.Wrap });
+            body.Children.Add(new TextBlock { Text = "当前版本 " + AppVersionInfo.DisplayVersion + " · 安装包 " + AppVersionInfo.PackageVersion,
+                FontSize = 16, Opacity = .7, Foreground = light });
+            for (int index = 0; index < ReleaseNotes.Versions.Length; ++index)
             {
-                var dialog = new ContentDialog
-                {
-                    Title = "弹幕舱 · 使用帮助", CloseButtonText = "知道了",
-                    RequiresPointer = RequiresPointer.Never, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled,
-                    Content = new TextBlock { Text = "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n首页刷新换一批推荐，服务端识别账号后显示为你推荐。\n评论支持头像、点赞、表情、回复及逐条滚动。\n播放时闲置 5 秒隐藏控件，方向键或左摇杆重新显示。\n搜索和评论使用系统原生键盘，取消后可重新打开。\n先扫码登录，再发布评论或弹幕。\n底栏「互动」可点赞、投币、选择收藏夹和确认三连。\n三连最多使用2枚硬币，收藏到默认收藏夹；提交未确认时先刷新。\nUP头像/名字或互动侧栏的主页入口可浏览投稿和动态。\n\n第三方客户端，与哔哩哔哩和微软无隶属关系。画质和内容访问由平台及账号权限决定。", FontSize = 17, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 }
-                };
-                ((TextBlock)dialog.Content).Text += "\n\n版本：" + AppVersionInfo.DisplayVersion
-                    + " · 安装包：" + AppVersionInfo.PackageVersion + "\n\n手柄输入诊断\n" + GamepadDiagnostics;
-                _activeGeneralDialog = dialog;
-                dialog.Closed += (s, args) => _lastBack = DateTimeOffset.UtcNow;
-                await dialog.ShowAsync();
+                Heading(ReleaseNotes.Versions[index], index == 0 ? 6 : 26);
+                foreach (var item in ReleaseNotes.Items[index]) Paragraph("•  " + item);
             }
-            finally { _activeGeneralDialog = null; _dialogOpen = false; RestoreNavigationFocus(); }
+            Heading("手柄操作", 26);
+            Paragraph("左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n首页刷新换一批推荐，服务端识别账号后显示为你推荐。\n评论支持头像、点赞、表情、回复及逐条滚动。\n播放时闲置 5 秒隐藏控件，方向键或左摇杆重新显示。\n搜索和评论使用系统原生键盘，取消后可重新打开。\n先扫码登录，再发布评论或弹幕。\n底栏「互动」可点赞、投币、选择收藏夹和确认三连。\n三连最多使用2枚硬币，收藏到默认收藏夹；提交未确认时先刷新。\nUP头像/名字或互动侧栏的主页入口可浏览投稿和动态。\n\n第三方客户端，与哔哩哔哩和微软无隶属关系。画质和内容访问由平台及账号权限决定。", 17);
+            if (AppVersionInfo.IsTestBuild) Paragraph("手柄输入诊断\n" + GamepadDiagnostics, 15);
+
+            double width = TvPanelBox.Width;
+            var alignment = TvPanelBox.HorizontalAlignment;
+            TvPanelBox.Width = double.NaN; TvPanelBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _tvPanelScrollsContent = true;
+            // Up / down (and the right stick) scroll; there is nothing to select.
+            _tvPanelGridNavigation = (direction, focused) =>
+            {
+                if (direction == PlayerDirection.Up || direction == PlayerDirection.Down)
+                    TvPanelScroll.ChangeView(null, Math.Max(0, TvPanelScroll.VerticalOffset + (direction == PlayerDirection.Down ? 320 : -320)), null, false);
+                if (FocusManager.GetFocusedElement() != TvPanelCloseButton) FocusGamepadControl(TvPanelCloseButton);
+                return true;
+            };
+            try { await ShowTvPanelAsync("更新日志 · ↑↓ / 右摇杆滚动 · B 返回", body, new List<Button>()); }
+            catch (Exception ex) { SetStatus("更新日志未能打开：" + Friendly(ex)); }
+            finally
+            {
+                _tvPanelGridNavigation = null; _tvPanelScrollsContent = false;
+                TvPanelBox.Width = width; TvPanelBox.HorizontalAlignment = alignment;
+            }
         }
 
         private void SetBusy(bool busy) { _busyCount = Math.Max(0, _busyCount + (busy ? 1 : -1)); Busy.IsActive = _busyCount > 0; }

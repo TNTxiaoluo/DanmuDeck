@@ -28,7 +28,9 @@ namespace BiliXbox
             cache.Resolver = async (entry, token) =>
             {
                 var options = await _api.GetOfflineOptionsAsync(new VideoDetail { Bvid = entry.Bvid, Aid = entry.Aid, Cid = entry.Cid }, token);
-                return options.FirstOrDefault(option => option.QualityId == entry.QualityId && option.Kind == entry.Kind)
+                string codec = BilibiliClient.OfflineCodecName(entry.VideoCodec);
+                return options.FirstOrDefault(option => option.QualityId == entry.QualityId && option.Kind == entry.Kind && option.CodecName == codec)
+                    ?? options.FirstOrDefault(option => option.QualityId == entry.QualityId && option.Kind == entry.Kind && option.Decodable)
                     ?? options.FirstOrDefault(option => option.QualityId == entry.QualityId);
             };
             cache.DanmakuFetcher = (cid, token) => _api.GetDanmakuAsync(cid, token);
@@ -186,16 +188,18 @@ namespace BiliXbox
                     var existing = OfflineCache.Instance.Find(video.Bvid, cid);
                     status.Text = options.Count == 0 ? "此视频没有可缓存的画质。"
                         : existing != null ? "已缓存：" + existing.QualityLabel + "（" + StateText(existing) + "）。选择画质会替换现有缓存。"
-                        : "选择要缓存的画质（大小为估算值）：";
+                        : "选择要缓存的画质和编码（大小为估算值；AV1、HEVC 通常比 AVC 小）：";
                     Button first = null;
                     foreach (var option in options)
                     {
                         long size = option.EstimatedBytes;
                         bool fits = !free.HasValue || (ulong)size + 200UL * 1024 * 1024 < free.Value;
+                        bool usable = fits && option.Decodable;
                         var button = new Button
                         {
-                            Content = option.Label + KindTag(option.Kind) + "  ·  约 " + OfflineCache.FormatBytes(size) + (fits ? "" : "  ·  空间不足"),
-                            HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = fits,
+                            Content = option.Label + KindTag(option.Kind) + "  ·  " + option.CodecName + "  ·  约 " + OfflineCache.FormatBytes(size)
+                                + (!option.Decodable ? "  ·  这台主机无法解码" : fits ? "" : "  ·  空间不足"),
+                            HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = usable,
                             Style = (Style)Application.Current.Resources["TvRowButtonStyle"]
                         };
                         var chosen = option;
@@ -205,7 +209,7 @@ namespace BiliXbox
                             await StartOfflineDownloadAsync(video, cid, chosen);
                         };
                         rows.Children.Add(button);
-                        if (first == null && fits) first = button;
+                        if (first == null && usable) first = button;
                     }
                     await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => first?.Focus(FocusState.Keyboard));
                 }

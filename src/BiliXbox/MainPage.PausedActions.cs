@@ -26,12 +26,15 @@ namespace BiliXbox
         private bool _pausedActionBusy;
         private int _pausedActionIndex;
 
-        private Button[] PausedActionButtons => new[] { PausedLikeButton, PausedCoinButton, PausedFavoriteButton };
+        private Button[] PausedActionButtons => SocialSettings.Enabled
+            ? new[] { PausedLikeButton, PausedCoinButton, PausedFavoriteButton, PausedShareButton }
+            : new[] { PausedLikeButton, PausedCoinButton, PausedFavoriteButton };
 
         private void PreparePausedActions()
         {
             var video = _video;
             if (video == null) return;
+            PausedShareButton.Visibility = SocialSettings.Enabled ? Visibility.Visible : Visibility.Collapsed;
             PausedLikeCount.Text = video.LikeCount.HasValue ? IntroCount(video.LikeCount.Value) : "点赞";
             PausedCoinCount.Text = video.CoinCount.HasValue ? IntroCount(video.CoinCount.Value) : "投币";
             PausedFavoriteCount.Text = video.FavoriteCount.HasValue ? IntroCount(video.FavoriteCount.Value) : "收藏";

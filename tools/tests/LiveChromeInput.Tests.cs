@@ -9,14 +9,14 @@ namespace BiliXbox.Controls
     public static class FocusManager { public static Control Current; public static object GetFocusedElement()=>Current; }
     public sealed partial class LiveHubView
     {
-        private enum Pane { None,Chat,Quality,Gifts,GiftAmount,GiftConfirm,DanmakuSettings }
+        private enum Pane { None,Chat,Quality,Gifts,GiftAmount,GiftConfirm,DanmakuSettings,Volume }
         private bool _editing,_categoryOpen,OwnsFocus;
         private bool IsPlayingRoom=true;
         private Pane _pane;
         private object _quote;
         private int _paneGeneration;
         private readonly Control _chrome=new Control{Visibility=Visibility.Collapsed},_drawer=new Control();
-        private readonly Button _play=new Button(),_chatButton=new Button(),_qualityButton=new Button(),_giftButton=new Button(),_danmakuSettingsButton=new Button();
+        private readonly Button _play=new Button(),_chatButton=new Button(),_qualityButton=new Button(),_giftButton=new Button(),_danmakuSettingsButton=new Button(),_volumeButton=new Button();
         private readonly Control _roomInput=new Control(),_chatInput=new Control();
         private readonly List<Room> _roomItems=new List<Room>();
         private readonly Dictionary<Button,Action> _actions=new Dictionary<Button,Action>();

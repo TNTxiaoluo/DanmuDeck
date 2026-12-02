@@ -175,6 +175,16 @@ namespace BiliXbox.Services
             }
         }
 
+        public async Task<PlaybackResumePoint> GetResumePointAsync(VideoDetail video, CancellationToken ct)
+        {
+            if (!IsLoggedIn || video == null || video.Aid <= 0 || video.Cid <= 0) return null;
+            var data = RequireData(await GetSignedJsonAsync("/x/player/wbi/v2", new Dictionary<string,string>
+                { ["aid"] = Invariant(video.Aid), ["cid"] = Invariant(video.Cid) }, ct));
+            long milliseconds = Number(data, "last_play_time"), cid = Number(data, "last_play_cid");
+            if (milliseconds <= 0 || cid <= 0 || milliseconds > 604800000L) return null;
+            return new PlaybackResumePoint { Cid = cid, Position = TimeSpan.FromMilliseconds(milliseconds) };
+        }
+
         public async Task<IReadOnlyList<SubtitleTrack>> GetSubtitlesAsync(VideoDetail video, long cid, CancellationToken ct)
         {
             if (video == null || video.Aid <= 0 || cid <= 0) return Array.Empty<SubtitleTrack>();

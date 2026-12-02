@@ -263,7 +263,7 @@ namespace BiliXbox.FeedNavigationTests
             state.SelectSearchMode(Controls.FeedSearchMode.Users);
             state.NextPage();
             var current = state.BeginRequest();
-            foreach (int invalid in new[] { -1, 4, int.MaxValue })
+            foreach (int invalid in new[] { -1, 5, int.MaxValue })
             {
                 bool rejected = false;
                 try { state.SelectSearchMode((Controls.FeedSearchMode)invalid); }

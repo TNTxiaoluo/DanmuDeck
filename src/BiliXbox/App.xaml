@@ -174,6 +174,40 @@
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="Template" Value="{StaticResource TvRowButtonTemplate}" />
     </Style>
+    <!-- Message rows: keep the dark card and draw focus as a white outline,
+         so avatars and text stay readable while focused. -->
+    <Style x:Key="TvOutlineRowButtonStyle" TargetType="Button">
+      <Setter Property="Background" Value="#26FFFFFF" /><Setter Property="Foreground" Value="#F2F2F7" />
+      <Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="3" />
+      <Setter Property="CornerRadius" Value="14" /><Setter Property="Padding" Value="18,12" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="UseSystemFocusVisuals" Value="False" /><Setter Property="FontSize" Value="18" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid x:Name="RootGrid" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+              <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup x:Name="CommonStates">
+                  <VisualState x:Name="Normal" />
+                  <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="RootGrid.Background" Value="#33FFFFFF" /></VisualState.Setters></VisualState>
+                  <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="RootGrid.Background" Value="#40FFFFFF" /></VisualState.Setters></VisualState>
+                  <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="RootGrid.Opacity" Value="0.5" /></VisualState.Setters></VisualState>
+                </VisualStateGroup>
+                <VisualStateGroup x:Name="FocusStates">
+                  <VisualState x:Name="Focused"><VisualState.Setters><Setter Target="RootGrid.BorderBrush" Value="White" /><Setter Target="RootGrid.Background" Value="#33FFFFFF" /></VisualState.Setters></VisualState>
+                  <VisualState x:Name="Unfocused" />
+                  <VisualState x:Name="PointerFocused" />
+                </VisualStateGroup>
+              </VisualStateManager.VisualStateGroups>
+              <ContentPresenter Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="Center" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Foreground="{TemplateBinding Foreground}" />
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="TextBox"><Setter Property="FontSize" Value="18" /><Setter Property="MinHeight" Value="48" /><Setter Property="CornerRadius" Value="12" /></Style>
 
     <!-- One poster layout for recommendations, search and creator uploads.

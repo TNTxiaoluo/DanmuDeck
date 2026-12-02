@@ -21,11 +21,11 @@ namespace BiliXbox.Controls
     // only its room, so leaving live cannot leak playback or chat callbacks.
     public sealed partial class LiveHubView : UserControl
     {
-        private enum Pane { None, Chat, Gifts, GiftAmount, GiftConfirm, Quality, DanmakuSettings }
+        private enum Pane { None, Chat, Gifts, GiftAmount, GiftConfirm, Quality, DanmakuSettings, Volume }
         private readonly Grid _root, _browse, _watch, _chrome, _drawer;
         private readonly GridView _rooms;
         private readonly TextBlock _notice, _pageText, _roomTitle, _roomMeta, _watchNotice, _drawerTitle, _drawerNotice;
-        private readonly Button _open, _category, _refresh, _previous, _next, _leave, _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton, _closeDrawer, _send, _reconnectChat;
+        private readonly Button _open, _category, _refresh, _previous, _next, _leave, _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton, _volumeButton, _closeDrawer, _send, _reconnectChat;
         private readonly StackPanel _drawerBody, _chatComposer;
         private readonly ScrollViewer _drawerScroll;
         private readonly ListView _messages;
@@ -135,7 +135,8 @@ namespace BiliXbox.Controls
             _chatButton = MakeButton("直播聊天", () => OpenPane(Pane.Chat), "LiveChatButton");
             _giftButton = MakeButton("礼物", () => Run(OpenGiftsAsync), "LiveGiftsButton");
             _qualityButton = MakeButton("画质", () => OpenPane(Pane.Quality), "LiveQualityButton");
-            foreach (var button in new[] { _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton }) controls.Children.Add(button);
+            _volumeButton = MakeButton("音量", () => OpenPane(Pane.Volume), "LiveVolumeButton");
+            foreach (var button in new[] { _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton, _volumeButton }) controls.Children.Add(button);
             Add(_chrome, controls, 2, 0);
             _watchNotice = Text("左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回", 13); _watchNotice.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetAutomationId(_watchNotice, "LiveWatchStatus");
@@ -201,6 +202,14 @@ namespace BiliXbox.Controls
             long account = _api.IsLoggedIn ? _api.CurrentUser?.Mid ?? 0 : 0;
             if (_roomsAccount != account) { _roomItems.Clear(); _rooms.Items.Clear(); _roomsAccount = account; }
             if (_roomItems.Count == 0) await LoadRoomsAsync(1); else RestoreFocus();
+        }
+        // LB+X on the room list reloads the current page, like the 刷新 button.
+        public async Task RefreshRoomsAsync()
+        {
+            if (_api == null || IsPlayingRoom || _browseBusy || _categoryOpen) return;
+            if (_browseCts == null || _browseCts.IsCancellationRequested)
+            { Cancel(ref _browseCts); _browseCts = CancellationTokenSource.CreateLinkedTokenSource(_external); }
+            await LoadRoomsAsync(_page);
         }
         public void Hide() => StopRequests();
         public void StopRequests()

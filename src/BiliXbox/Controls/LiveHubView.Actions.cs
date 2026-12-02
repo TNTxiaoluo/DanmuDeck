@@ -21,7 +21,7 @@ namespace BiliXbox.Controls
             ResetManualScrollState();
             _pane = pane; ++_paneGeneration; WakeChrome();
             _drawer.Visibility = Visibility.Visible;
-            _drawerTitle.Text = pane == Pane.Chat ? "直播聊天" : pane == Pane.Quality ? "播放画质" : pane == Pane.DanmakuSettings ? "直播弹幕设置" : "直播礼物";
+            _drawerTitle.Text = pane == Pane.Chat ? "直播聊天" : pane == Pane.Quality ? "画质与线路" : pane == Pane.Volume ? "直播音量" : pane == Pane.DanmakuSettings ? "直播弹幕设置" : "直播礼物";
             _closeDrawer.Content = pane == Pane.GiftAmount || pane == Pane.GiftConfirm ? "返回" : "关闭";
             _messages.Visibility = _chatComposer.Visibility = pane == Pane.Chat ? Visibility.Visible : Visibility.Collapsed;
             _drawerBody.Visibility = pane == Pane.Chat ? Visibility.Collapsed : Visibility.Visible;
@@ -42,9 +42,11 @@ namespace BiliXbox.Controls
                     Row((_playback.QualityId == item.Id ? "✓  " : "") + item.Label,
                         () => Run(() => ChangeQualityAsync(item.Id)), "LiveQuality" + item.Id);
                 }
+                RenderRouteRows();
                 Row("重新加载直播", () => Run(() => ChangeQualityAsync(_playback?.QualityId ?? 10000)), "LiveReloadButton");
                 FocusFirstRow();
             }
+            else if (pane == Pane.Volume) RenderVolumePane();
             else if (pane == Pane.DanmakuSettings) RenderLiveDanmakuSettings();
             else if (pane == Pane.Gifts) RenderGifts();
             else if (pane == Pane.GiftAmount) RenderGiftAmount();

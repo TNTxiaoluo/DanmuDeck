@@ -50,9 +50,12 @@ namespace BiliXbox.Controls
             _qrOwner.Cancel(); _qrOwner.Dispose(); _qrOwner = null;
         }
 
-        private async Task RunQrAsync()
+        private int _qrAutoRefreshes;
+
+        private async Task RunQrAsync(bool automatic = false)
         {
             if (_closed || _busy || _won) return;
+            if (!automatic) _qrAutoRefreshes = 0;
             CancelQr();
             _qrOwner = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             var token = _qrOwner.Token;
@@ -66,14 +69,28 @@ namespace BiliXbox.Controls
                 token.ThrowIfCancellationRequested();
                 if (_closed || generation != _qrGeneration) return;
                 _qrImage.Source = bitmap; _qrHint.Text = "打开哔哩哔哩手机 App，扫一扫";
+                int failures = 0;
                 while (!token.IsCancellationRequested)
                 {
                     await Task.Delay(1800, token);
-                    var result = await _api.PollQrLoginAsync(qr.Key, token);
+                    QrLoginStatus result;
+                    try { result = await _api.PollQrLoginAsync(qr.Key, token); failures = 0; }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception) when (++failures < 5)
+                    {
+                        // A brief network error must not end the scan.
+                        if (!_closed && generation == _qrGeneration) _qrHint.Text = "网络不稳定，正在重新获取登录状态…";
+                        continue;
+                    }
                     token.ThrowIfCancellationRequested();
                     if (_closed || generation != _qrGeneration) return;
                     if (result == QrLoginStatus.Success) { CompleteLogin(); return; }
-                    if (result == QrLoginStatus.Expired) { _qrImage.Source = null; _qrHint.Text = "二维码已过期，请选择刷新二维码。"; return; }
+                    if (result == QrLoginStatus.Expired)
+                    {
+                        // Codes last three minutes; replace them for 15 minutes.
+                        if (++_qrAutoRefreshes <= 5) { _ = RunQrAsync(true); return; }
+                        _qrImage.Source = null; _qrHint.Text = "二维码已过期，请选择刷新二维码。"; return;
+                    }
                     _qrHint.Text = result == QrLoginStatus.WaitingForConfirmation ? "已扫码，请在手机上确认登录" : "等待扫码";
                 }
             }

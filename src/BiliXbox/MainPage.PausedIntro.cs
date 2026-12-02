@@ -44,6 +44,7 @@ namespace BiliXbox
                 _ = LoadPausedTagsAsync(video.Bvid);
             }
             _ = LoadPausedOnlineAsync(video.Bvid, _currentCid);
+            ApplySeasonIntro();
         }
 
         private static string IntroCount(long value)

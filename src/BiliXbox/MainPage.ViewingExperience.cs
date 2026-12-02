@@ -30,6 +30,8 @@ namespace BiliXbox
             InitializePlaybackSpeed();
             AccountLibrary.ConfigureActivity((editor, title, maxLength) => ShowInlineTextInputAsync(editor, false), SubmitCommentVoteAsync);
             var values = ApplicationData.Current.LocalSettings.Values;
+            // Continue through 分 P / 合集 unless the viewer chose otherwise.
+            _endMode = VideoEndMode.NextPart;
             int mode; if (int.TryParse(values["videoEndMode"] as string, out mode) && mode >= 0 && mode <= 2) _endMode = (VideoEndMode)mode;
             _backgroundAudio = values["backgroundAudio"] as bool? == true;
             _splitComments = values["splitComments"] as bool? == true;
