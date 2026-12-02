@@ -19,6 +19,7 @@ namespace BiliXbox
     {
         private VideoSearchFilter _videoSearchFilter = VideoSearchFilter.Default;
         private bool _tvPanelScrollsContent;
+        private ScrollViewer _tvPanelScrollTarget;
 
         private static readonly KeyValuePair<string, string>[] SearchOrders =
         {

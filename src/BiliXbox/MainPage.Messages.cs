@@ -85,6 +85,7 @@ namespace BiliXbox
         private Button MessageRow(string avatar, string title, FrameworkElement body, string detail, Action action)
         {
             var row = CreateTvPanelRow("", action);
+            row.Style = (Style)Application.Current.Resources["TvOutlineRowButtonStyle"];
             row.HorizontalAlignment = HorizontalAlignment.Stretch;
             row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             var grid = new Grid { ColumnSpacing = 16 };
@@ -127,6 +128,7 @@ namespace BiliXbox
                 void Tile(int value, string glyph, string label, int count)
                 {
                     var button = CreateTvPanelRow("", () => { choice = value; FinishTvPanel(true); });
+                    button.Style = (Style)Application.Current.Resources["TvOutlineRowButtonStyle"];
                     button.Width = 260; button.Height = 150;
                     var stack = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                     stack.Children.Add(new FontIcon { Glyph = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 40, HorizontalAlignment = HorizontalAlignment.Center });
@@ -341,16 +343,33 @@ namespace BiliXbox
 
             bool accepted = await ShowWidePanelAsync(title + " · A 打开 · B 返回", panel, rows, LoadAsync, owner);
             if (!accepted || chosen == null || _disposed) return false;
-            if (chosen.CommentRoot > 0 && chosen.CommentOid > 0 && chosen.Bvid.Length > 0)
-            { await OpenCommentFromMessageAsync(chosen.Bvid, chosen.CommentRoot); return true; }
-            if (chosen.Bvid.Length > 0) { await OpenVideoAsync(chosen.Bvid); return true; }
+            if (chosen.Bvid.Length > 0)
+            {
+                LeaveLibraryForMessage();
+                if (chosen.CommentRoot > 0 && chosen.CommentOid > 0) await OpenCommentFromMessageAsync(chosen.Bvid, chosen.CommentRoot);
+                else await OpenVideoAsync(chosen.Bvid);
+                return true;
+            }
             if (chosen.UserMid > 0)
             {
-                await OpenUserHomeAsync(new UserSearchItem { Mid = chosen.UserMid, Name = chosen.UserName, AvatarUrl = chosen.AvatarUrl });
+                if (_libraryVisible) await OpenCreatorFromLibraryAsync(chosen.UserMid, chosen.UserName, chosen.AvatarUrl);
+                else await OpenUserHomeAsync(new UserSearchItem { Mid = chosen.UserMid, Name = chosen.UserName, AvatarUrl = chosen.AvatarUrl });
                 return true;
             }
             SetStatus("这条消息对应的内容暂时无法在客户端打开。");
             return false;
+        }
+
+        // The account page covers the player; hide it and come back to it
+        // when the video closes, as for history items.
+        private void LeaveLibraryForMessage()
+        {
+            if (!_libraryVisible) return;
+            AccountLibrary.StopRequests();
+            _libraryVisible = false;
+            AccountLibrary.Visibility = Visibility.Collapsed;
+            _videoReturnsToCreator = false;
+            _videoReturnsToLibrary = true;
         }
 
         // Opens the video paused with its comments drawer on the comment's thread.
@@ -371,6 +390,9 @@ namespace BiliXbox
             catch (Exception ex) { if (!_disposed) SetStatus("评论未能打开：" + Friendly(ex)); }
         }
 
+        // WeChat-like conversation: messages oldest → newest with the newest at
+        // the bottom, an always-visible input bar with 表情 and 发送 under it,
+        // and new messages fetched automatically every few seconds.
         private async Task ShowConversationAsync(long mid, string name, string avatar = null)
         {
             if (_disposed || _dialogOpen || mid <= 0 || !await EnsureMessageLoginAsync()) return;
@@ -388,40 +410,112 @@ namespace BiliXbox
             }
             long me = _api.CurrentUser?.Mid ?? 0;
             string myAvatar = _api.CurrentUser?.AvatarUrl ?? "";
-            var panel = new StackPanel { Spacing = 10 };
-            var rows = new List<Button>();
-            var editorCell = new Grid();
-            var status = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, Foreground = MessageSecondary };
-            var list = new StackPanel { Spacing = 12, Margin = new Thickness(0, 8, 0, 0) };
-            var owner = new CancellationTokenSource();
-            Button send = null;
-            send = CreateTvPanelRow("发送消息", () => { var _ = ComposeAsync(); });
-            var refresh = CreateTvPanelRow("刷新", () => { var _ = LoadAsync(); });
-            foreach (var row in new[] { send, refresh }) { row.HorizontalAlignment = HorizontalAlignment.Stretch; rows.Add(row); }
-            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
-            header.Children.Add(new AvatarView { Width = 56, Height = 56, Url = avatar ?? "" });
-            header.Children.Add(new TextBlock { Text = name, FontSize = 24, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = MessageText });
-            panel.Children.Add(header);
-            editorCell.Children.Add(send);
-            panel.Children.Add(editorCell); panel.Children.Add(refresh);
-            panel.Children.Add(status); panel.Children.Add(list);
+            var emotes = await MessageEmotesAsync();
+            var outline = (Style)Application.Current.Resources["TvOutlineRowButtonStyle"];
+            double height = Math.Max(480, Window.Current.Bounds.Height - 190);
 
-            async Task LoadAsync()
+            var root = new Grid { Height = height, RowSpacing = 10 };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+            header.Children.Add(new AvatarView { Width = 52, Height = 52, Url = avatar ?? "" });
+            var status = new TextBlock { FontSize = 15, Foreground = MessageSecondary, VerticalAlignment = VerticalAlignment.Center };
+            var title = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            title.Children.Add(new TextBlock { Text = name, FontSize = 24, FontWeight = FontWeights.SemiBold, Foreground = MessageText });
+            title.Children.Add(status);
+            header.Children.Add(title);
+            root.Children.Add(header);
+
+            var list = new StackPanel { Spacing = 12, Padding = new Thickness(0, 4, 0, 4) };
+            var messagesScroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, IsTabStop = false,
+                HorizontalScrollMode = ScrollMode.Disabled };
+            Grid.SetRow(messagesScroll, 1); root.Children.Add(messagesScroll);
+
+            // Emote picker (hidden until 表情).
+            var emoteButtons = new List<Button>();
+            var emoteGrid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 72, ItemHeight = 72 };
+            var emoteScroll = new ScrollViewer { Content = emoteGrid, MaxHeight = 230, Visibility = Visibility.Collapsed, IsTabStop = false,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Disabled };
+            Grid.SetRow(emoteScroll, 2); root.Children.Add(emoteScroll);
+
+            string draft = "";
+            var inputCell = new Grid { ColumnSpacing = 10 };
+            inputCell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            inputCell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            inputCell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var inputLabel = new TextBlock { FontSize = 20, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            var editorHost = new Grid();
+            var owner = new CancellationTokenSource();
+            long lastSeq = -1;
+            bool loading = false;
+            List<Button> rows = null;
+            Button input = null, emoteToggle = null, send = null;
+            input = CreateTvPanelRow("", () => { var _ = ComposeAsync(); });
+            emoteToggle = CreateTvPanelRow("", ToggleEmotes);
+            send = CreateTvPanelRow("", () => { var _ = SendAsync(draft); });
+            foreach (var button in new[] { input, emoteToggle, send }) { button.Style = outline; button.MinHeight = 60; }
+            input.Content = inputLabel;
+            emoteToggle.Content = new FontIcon { Glyph = "\uE76E", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 26 };
+            send.Content = new TextBlock { Text = "发送", FontSize = 20 };
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(emoteToggle, "表情");
+            editorHost.Children.Add(input);
+            inputCell.Children.Add(editorHost);
+            Grid.SetColumn(emoteToggle, 1); inputCell.Children.Add(emoteToggle);
+            Grid.SetColumn(send, 2); inputCell.Children.Add(send);
+            Grid.SetRow(inputCell, 3); root.Children.Add(inputCell);
+            rows = new List<Button> { input, emoteToggle, send };
+
+            void UpdateDraft()
             {
-                status.Text = "正在读取对话…";
+                inputLabel.Text = draft.Length > 0 ? draft : "按 A 输入消息…";
+                inputLabel.Opacity = draft.Length > 0 ? 1 : 0.6;
+            }
+            UpdateDraft();
+
+            void ToggleEmotes()
+            {
+                bool show = emoteScroll.Visibility != Visibility.Visible;
+                if (show && emoteButtons.Count == 0)
+                {
+                    foreach (var emote in emotes.Values.Take(400))
+                    {
+                        var entry = emote;
+                        var button = CreateTvPanelRow("", () => { draft = (draft + entry.Text); if (draft.Length > 500) draft = draft.Substring(0, 500); UpdateDraft(); });
+                        button.Style = outline; button.Width = 66; button.Height = 66; button.Padding = new Thickness(6);
+                        button.HorizontalContentAlignment = HorizontalAlignment.Center;
+                        button.Content = new Image { Source = new Windows.UI.Xaml.Media.Imaging.BitmapImage(new Uri(entry.ImageUrl)) { DecodePixelWidth = 96 }, Width = 48, Height = 48 };
+                        Windows.UI.Xaml.Automation.AutomationProperties.SetName(button, entry.Text);
+                        button.GotFocus += (s, e) => button.StartBringIntoView();
+                        emoteButtons.Add(button); rows.Add(button); emoteGrid.Children.Add(button);
+                    }
+                    if (emoteButtons.Count == 0) { status.Text = "表情面板为空，或暂时无法读取。"; return; }
+                }
+                emoteScroll.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                if (show && emoteButtons.Count > 0) FocusGamepadControl(emoteButtons[0]);
+                else FocusGamepadControl(emoteToggle);
+            }
+
+            async Task LoadAsync(bool silent)
+            {
+                if (loading || owner.IsCancellationRequested) return;
+                loading = true;
+                if (!silent) status.Text = "正在读取对话…";
                 try
                 {
                     var messages = await _api.GetPrivateMessagesAsync(mid, owner.Token);
-                    var emotes = await MessageEmotesAsync();
                     if (owner.IsCancellationRequested) return;
+                    long newest = messages.Count > 0 ? messages.Max(item => item.SequenceNo) : 0;
+                    if (newest == lastSeq) { if (!silent) status.Text = ""; return; }
+                    lastSeq = newest;
                     list.Children.Clear();
-                    // Newest first, directly under the buttons.
-                    foreach (var message in messages.AsEnumerable().Reverse())
+                    foreach (var message in messages)
                     {
                         bool mine = message.SenderMid == me;
                         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left };
                         var bubble = new StackPanel { Spacing = 4 };
-                        bubble.Children.Add(new TextBlock { Text = (mine ? "我" : name) + " · " + MessageTime(message.Time), FontSize = 14, Foreground = MessageSecondary });
+                        bubble.Children.Add(new TextBlock { Text = MessageTime(message.Time), FontSize = 13, Foreground = MessageSecondary });
                         bubble.Children.Add(RichMessageText(message.Text, emotes, 19, 860, message.Emotes));
                         var border = new Border
                         {
@@ -433,33 +527,95 @@ namespace BiliXbox
                         else { line.Children.Add(face); line.Children.Add(border); }
                         list.Children.Add(line);
                     }
-                    status.Text = messages.Count == 0 ? "还没有消息，选「发送消息」开始对话。" : "最新的消息在最上面 · 右摇杆滚动";
+                    status.Text = messages.Count == 0 ? "还没有消息，打个招呼吧。" : "";
+                    // Newest at the bottom, like a chat app.
+                    messagesScroll.UpdateLayout();
+                    messagesScroll.ChangeView(null, messagesScroll.ScrollableHeight, null, true);
                 }
                 catch (OperationCanceledException) { }
-                catch (Exception ex) { if (!owner.IsCancellationRequested) status.Text = "对话读取失败：" + Friendly(ex); }
+                catch (Exception ex) { if (!owner.IsCancellationRequested && !silent) status.Text = "对话读取失败：" + Friendly(ex); }
+                finally { loading = false; }
+            }
+
+            async Task SendAsync(string text)
+            {
+                text = (text ?? "").Trim();
+                if (text.Length == 0) { FocusGamepadControl(input); return; }
+                status.Text = "正在发送…";
+                try
+                {
+                    await _api.SendPrivateMessageAsync(mid, text, owner.Token);
+                    draft = ""; UpdateDraft(); status.Text = "";
+                    await LoadAsync(true);
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { if (!owner.IsCancellationRequested) status.Text = "发送失败：" + Friendly(ex); }
             }
 
             async Task ComposeAsync()
             {
                 if (_activeInlineTextInput != null) return;
-                var editor = new TextBox { PlaceholderText = "给 " + name + " 发私信（可输入 [doge] 这类表情）", MaxLength = 500, FontSize = 20, MinHeight = 56,
-                    Padding = new Thickness(18, 12, 18, 10), AcceptsReturn = false, IsSpellCheckEnabled = false };
-                editorCell.Children.Add(editor); send.Visibility = Visibility.Collapsed;
+                var editor = new TextBox { Text = draft, PlaceholderText = "给 " + name + " 发私信", MaxLength = 500, FontSize = 20, MinHeight = 60,
+                    Padding = new Thickness(18, 14, 18, 10), AcceptsReturn = false, IsSpellCheckEnabled = false };
+                editorHost.Children.Add(editor); input.Visibility = Visibility.Collapsed;
                 bool submitted;
                 try { submitted = await ShowInlineTextInputAsync(editor, true); }
-                finally { editorCell.Children.Remove(editor); send.Visibility = Visibility.Visible; }
-                string text = editor.Text?.Trim() ?? "";
-                if (IsTvPanelOpen) FocusGamepadControl(send);
-                if (text.Length == 0 || owner.IsCancellationRequested) return;
-                status.Text = "正在发送…";
-                try { await _api.SendPrivateMessageAsync(mid, text, owner.Token); await LoadAsync(); status.Text = "已发送。"; }
-                catch (OperationCanceledException) { }
-                catch (Exception ex) { if (!owner.IsCancellationRequested) status.Text = "发送失败：" + Friendly(ex); }
+                finally { editorHost.Children.Remove(editor); input.Visibility = Visibility.Visible; }
+                draft = editor.Text ?? ""; UpdateDraft();
+                if (IsTvPanelOpen) FocusGamepadControl(input);
+                if (submitted && draft.Trim().Length > 0 && !owner.IsCancellationRequested) await SendAsync(draft);
             }
 
-            _tvPanelScrollsContent = true;
-            try { await ShowWidePanelAsync("私信 · B 返回", panel, rows, LoadAsync, owner); }
-            finally { _tvPanelScrollsContent = false; }
+            const int EmoteColumns = 24;
+            _tvPanelGridNavigation = (direction, focused) =>
+            {
+                int bar = Array.IndexOf(new[] { input, emoteToggle, send }, focused);
+                int emote = emoteButtons.IndexOf(focused);
+                int columns = Math.Max(1, Math.Min(EmoteColumns, (int)Math.Floor(Math.Max(72, emoteGrid.ActualWidth) / 72)));
+                Button target = null;
+                if (bar >= 0)
+                {
+                    var barRow = new[] { input, emoteToggle, send };
+                    if (direction == PlayerDirection.Left) target = barRow[Math.Max(0, bar - 1)];
+                    else if (direction == PlayerDirection.Right) target = barRow[Math.Min(2, bar + 1)];
+                    else if (direction == PlayerDirection.Up && emoteScroll.Visibility == Visibility.Visible && emoteButtons.Count > 0)
+                        target = emoteButtons[Math.Max(0, emoteButtons.Count - columns)];
+                    else if (direction == PlayerDirection.Up || direction == PlayerDirection.Down)
+                        messagesScroll.ChangeView(null, Math.Max(0, messagesScroll.VerticalOffset + (direction == PlayerDirection.Down ? 240 : -240)), null, false);
+                }
+                else if (emote >= 0)
+                {
+                    if (direction == PlayerDirection.Left) target = emoteButtons[Math.Max(0, emote - 1)];
+                    else if (direction == PlayerDirection.Right) target = emoteButtons[Math.Min(emoteButtons.Count - 1, emote + 1)];
+                    else if (direction == PlayerDirection.Up) target = emote - columns >= 0 ? emoteButtons[emote - columns] : null;
+                    else target = emote + columns < emoteButtons.Count ? emoteButtons[emote + columns] : emoteToggle;
+                }
+                else target = input;
+                if (target != null) FocusGamepadControl(target);
+                return true;
+            };
+
+            var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            poll.Tick += (s, e) => { if (_activeInlineTextInput == null) { var _ = LoadAsync(true); } };
+            double width = TvPanelBox.Width;
+            var alignment = TvPanelBox.HorizontalAlignment;
+            TvPanelBox.Width = double.NaN; TvPanelBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _tvPanelScrollsContent = true; _tvPanelScrollTarget = messagesScroll;
+            try
+            {
+                var shown = ShowTvPanelAsync("私信 · B 返回", root, rows, input);
+                await LoadAsync(false);
+                poll.Start();
+                await shown;
+            }
+            finally
+            {
+                poll.Stop();
+                owner.Cancel(); owner.Dispose();
+                _tvPanelGridNavigation = null;
+                _tvPanelScrollsContent = false; _tvPanelScrollTarget = null;
+                TvPanelBox.Width = width; TvPanelBox.HorizontalAlignment = alignment;
+            }
         }
 
         // 分享: send the current video to a private-message contact.

@@ -287,7 +287,8 @@ namespace BiliXbox
                     _lastRawGamepadConfirmAt = _gamepadClock.Elapsed;
                     DispatchPlayerGamepadKey(VirtualKey.GamepadA, false);
                 }
-                PollAuxiliaryGamepad(reading, enabled && !_dialogOpen);
+                // Panels that scroll their content (reader, private messages) take the right stick.
+                PollAuxiliaryGamepad(reading, enabled && (!_dialogOpen || (_tvPanelScrollsContent && IsTvPanelOpen)));
                 PollPlaybackSpeed(reading, enabled);
                 if (enabled && !_pointerMode && !_dialogOpen && !_watching && !_creatorVisible && !_libraryVisible && !_liveVisible) EnsureGamepadHomeFocus();
                 if (enabled) DisablePointerCursor();

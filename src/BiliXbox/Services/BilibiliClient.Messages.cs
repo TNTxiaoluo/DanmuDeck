@@ -176,6 +176,8 @@ namespace BiliXbox.Services
                 {
                     TalkerMid = Number(row, "talker_id"), Unread = (int)Number(row, "unread_count"),
                     Followed = row["is_follow"] == null || row["is_follow"].Type == JTokenType.Null || Number(row, "is_follow") != 0,
+                    // Official / system senders (服务通知, 创作助手…) carry their own name and icon.
+                    Name = PlainText(Str(row["account_info"], "name")), AvatarUrl = ImageUrl(Str(row["account_info"], "pic_url")),
                     LastText = MessageText(row["last_msg"]), LastEmotes = MessageEmotes(row["last_msg"], null),
                     Time = Number(row["last_msg"], "timestamp") > 0 ? DateTimeOffset.FromUnixTimeSeconds(Number(row["last_msg"], "timestamp")) : (DateTimeOffset?)null
                 }).Take(80).ToList();
@@ -183,8 +185,9 @@ namespace BiliXbox.Services
             foreach (var session in sessions)
             {
                 Tuple<string, string> card;
-                if (cards.TryGetValue(session.TalkerMid, out card)) { session.Name = card.Item1; session.AvatarUrl = card.Item2; }
-                else session.Name = "UID " + Invariant(session.TalkerMid);
+                if (session.Name.Length > 0) { if (session.AvatarUrl.Length == 0 && cards.TryGetValue(session.TalkerMid, out card)) session.AvatarUrl = card.Item2; }
+                else if (cards.TryGetValue(session.TalkerMid, out card)) { session.Name = card.Item1; session.AvatarUrl = card.Item2; }
+                else session.Name = SystemSessionName(session.TalkerMid);
             }
             return sessions;
         }
@@ -363,6 +366,19 @@ namespace BiliXbox.Services
                 case 7: return "[分享] " + PlainText(Str(content, "title")).Trim();
                 case 10: case 11: case 12: case 13: return "[通知] " + PlainText(Str(content, "title")).Trim();
                 default: return content != null && Str(content, "content").Length > 0 ? PlainText(Str(content, "content")).Trim() : "[暂不支持显示的消息]";
+            }
+        }
+
+        // Fallback names for Bilibili's system senders when the session does
+        // not include account_info.
+        private static string SystemSessionName(long mid)
+        {
+            switch (mid)
+            {
+                case 844424930131964: return "社区中心";
+                case 844424930131965: return "服务通知";
+                case 844424930131966: return "创作助手";
+                default: return mid > 844424930000000L ? "系统通知" : "UID " + Invariant(mid);
             }
         }
 
