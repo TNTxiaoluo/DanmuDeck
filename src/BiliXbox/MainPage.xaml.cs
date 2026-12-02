@@ -999,6 +999,9 @@ namespace BiliXbox
 
         private async Task RefreshFeedAsync()
         {
+            // The live room list keeps its rooms between visits; LB+X must
+            // reload them instead of only showing the cached page again.
+            if (_liveVisible && !_feedNavigation.IsSearch) { await LiveHub.RefreshRoomsAsync(); return; }
             CaptureVisibleHomeFeedPosition();
             EnsureHomeFeedAccount();
             InvalidateHomeFeedSection();

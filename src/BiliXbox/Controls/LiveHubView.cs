@@ -203,6 +203,14 @@ namespace BiliXbox.Controls
             if (_roomsAccount != account) { _roomItems.Clear(); _rooms.Items.Clear(); _roomsAccount = account; }
             if (_roomItems.Count == 0) await LoadRoomsAsync(1); else RestoreFocus();
         }
+        // LB+X on the room list reloads the current page, like the 刷新 button.
+        public async Task RefreshRoomsAsync()
+        {
+            if (_api == null || IsPlayingRoom || _browseBusy || _categoryOpen) return;
+            if (_browseCts == null || _browseCts.IsCancellationRequested)
+            { Cancel(ref _browseCts); _browseCts = CancellationTokenSource.CreateLinkedTokenSource(_external); }
+            await LoadRoomsAsync(_page);
+        }
         public void Hide() => StopRequests();
         public void StopRequests()
         {
