@@ -2,11 +2,25 @@
 {
     // Store update notes shown by the top-bar 更新日志 button (newest first),
     // copied from the 商店更新日志 section of docs/RELEASE-NOTES-<version>.md.
+    // Add the new version here with every Store release.
     internal static class ReleaseNotes
     {
-        internal static readonly string[] Versions = { "1.0.6", "1.0.5", "1.0.4" };
+        internal static readonly string[] Versions = { "1.0.7", "1.0.6", "1.0.5", "1.0.4" };
         internal static readonly string[][] Items =
         {
+            new[]
+            {
+                "新增消息中心（在 个人中心 → 设置 中开启社交功能）：查看回复与 @、收到的赞、新增粉丝和私信，点开通知可直接跳到对应的视频和评论。",
+                "私信采用聊天界面，新消息自动收到，可往上翻看更早的聊天记录，支持表情包（LB / RB 切换，含收藏的表情包）、图片和撤回 2 分钟内的消息。未关注人的私信单独归在“未关注人消息”里。",
+                "暂停时可以把视频分享给私信好友，UP 主主页新增“私信”按钮。",
+                "搜索新增搜索建议、动漫、影视和图文。视频搜索可以按播放、弹幕、收藏、评论和发布时间排序，还能按发布时间和时长筛选，选中即刷新。",
+                "番剧和影视的下拉面板显示选集，多季按季分行，并显示简介、封面和系列推荐。",
+                "视频合集和分 P 显示更完整，播放中也能下拉打开简介。记住弹幕开关，弹幕多时更流畅，并可从上次看到的位置继续播放。",
+                "离线缓存会自动选用更快的下载线路，还可以选择 HEVC、AV1 或 AVC 编码，节省存储空间。",
+                "直播更流畅，自动选用更快的线路，可单独调节直播音量，按 LB + X 重新加载直播间。",
+                "修复宽幅 1080P 视频降到 720P、部分电视播放 4K 视频时画面闪烁，以及部分账号无法扫码登录的问题。",
+                "顶栏新增“更新日志”，可查看历次更新内容。",
+            },
             new[]
             {
                 "新增离线缓存：在播放页选择画质缓存视频（标注大小和 Xbox 剩余空间），断网也能看；离线缓存页可查看进度、速度和剩余时间，可暂停、删除和更新弹幕。",
