@@ -78,6 +78,7 @@ namespace BiliXbox
         public MainPage()
         {
             InitializeComponent();
+            PlaybackDiagnosticsLog.Enabled = AppVersionInfo.IsTestBuild;
             if (AppVersionInfo.IsTestBuild) InitializePlaybackDiagnostics();
             if (AppVersionInfo.IsTestBuild) BilibiliClient.PlaybackCatalogueProbe = DolbyVisionProbe.Start;
             BilibiliClient.DolbyVisionProfile8OutputEnabled = AppVersionInfo.IsTestBuild;
@@ -2091,7 +2092,7 @@ namespace BiliXbox
             }
             Heading("手柄操作", 26);
             Paragraph("左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n首页刷新换一批推荐，服务端识别账号后显示为你推荐。\n评论支持头像、点赞、表情、回复及逐条滚动。\n播放时闲置 5 秒隐藏控件，方向键或左摇杆重新显示。\n搜索和评论使用系统原生键盘，取消后可重新打开。\n先扫码登录，再发布评论或弹幕。\n底栏「互动」可点赞、投币、选择收藏夹和确认三连。\n三连最多使用2枚硬币，收藏到默认收藏夹；提交未确认时先刷新。\nUP头像/名字或互动侧栏的主页入口可浏览投稿和动态。\n\n第三方客户端，与哔哩哔哩和微软无隶属关系。画质和内容访问由平台及账号权限决定。", 17);
-            Paragraph("手柄输入诊断\n" + GamepadDiagnostics, 15);
+            if (AppVersionInfo.IsTestBuild) Paragraph("手柄输入诊断\n" + GamepadDiagnostics, 15);
 
             double width = TvPanelBox.Width;
             var alignment = TvPanelBox.HorizontalAlignment;

@@ -196,8 +196,6 @@ namespace BiliXbox.Services
                         rows.Add(row); ++added;
                     }
                     long next = list.Where(row => Number(row, "session_ts") > 0).Select(row => Number(row, "session_ts")).DefaultIfEmpty(0).Min();
-                    PublishPlaybackDiagnostic("message-sessions type=" + type + " page=" + page + " rows=" + list.Count + " added=" + added
-                        + " hasMore=" + (data["has_more"]?.ToString() ?? "null") + " nextTs=" + next);
                     if (list.Count == 0 || (data["has_more"] != null && !MessageFlag(data, "has_more")) || next <= 0 || next == endTs) break;
                     if (page > 0 && added == 0) break;
                     endTs = next;

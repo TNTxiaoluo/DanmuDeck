@@ -30,8 +30,13 @@ namespace BiliXbox.Services
         private static bool _running, _rangeFlushScheduled;
         private static long _nextReport, _droppedReports, _writeFailures;
         private static int _droppedRanges;
+        // Developer diagnostics: the app turns this off in Store builds, so
+        // they write no log file.
+        internal static bool Enabled { get; set; } = true;
+
         public static void RecordRange(string line)
         {
+            if (!Enabled) return;
             lock (Gate)
             {
                 if (PendingRanges.Length + line.Length < ChunkChars - 128) PendingRanges.AppendLine(line);
@@ -57,7 +62,7 @@ namespace BiliXbox.Services
 
         private static void Enqueue(string report, bool rangeTrace)
         {
-            if (string.IsNullOrWhiteSpace(report)) return;
+            if (!Enabled || string.IsNullOrWhiteSpace(report)) return;
             if (report.Length > MaxReportChars)
             {
                 int original = report.Length, kept = MaxReportChars;
