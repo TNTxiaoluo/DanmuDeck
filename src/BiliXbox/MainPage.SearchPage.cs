@@ -27,6 +27,7 @@ namespace BiliXbox
             var trending = new List<Button>();
             var recent = new List<Button>();
             var suggest = new List<Button>();
+            var suggestWords = new List<string>();
             var suggestPanel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 20, 0, 0), Visibility = Visibility.Collapsed };
             Grid columns = null;
             var suggestCts = new CancellationTokenSource();
@@ -80,19 +81,32 @@ namespace BiliXbox
 
             void ShowSuggestions(IReadOnlyList<string> words)
             {
+                var shown = (words ?? new string[0]).Take(8).ToList();
+                // A late reply for the same text must not rebuild the rows the
+                // user is moving through: removing the focused row drops focus
+                // onto the recommendations behind the list.
+                if (shown.SequenceEqual(suggestWords)) return;
+                var focused = Windows.UI.Xaml.Input.FocusManager.GetFocusedElement() as Button;
+                int focusedAt = focused == null ? -1 : suggest.IndexOf(focused);
                 foreach (var button in suggest) rows.Remove(button);
                 suggest.Clear();
+                suggestWords.Clear();
+                suggestWords.AddRange(shown);
                 suggestPanel.Children.Clear();
-                bool any = words != null && words.Count > 0;
+                bool any = shown.Count > 0;
                 suggestPanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
                 if (columns != null) columns.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
-                if (!any) return;
-                suggestPanel.Children.Add(Header("搜索建议"));
-                foreach (var word in words.Take(8))
+                if (any)
                 {
-                    var button = Keyword(word, word);
-                    suggest.Add(button); rows.Add(button); suggestPanel.Children.Add(button);
+                    suggestPanel.Children.Add(Header("搜索建议"));
+                    foreach (var word in shown)
+                    {
+                        var button = Keyword(word, word);
+                        suggest.Add(button); rows.Add(button); suggestPanel.Children.Add(button);
+                    }
                 }
+                if (focusedAt >= 0 && IsTvPanelOpen)
+                    FocusGamepadControl(suggest.Count > 0 ? suggest[Math.Min(focusedAt, suggest.Count - 1)] : bar);
             }
 
             async void RequestSuggestions(string text)
