@@ -77,6 +77,80 @@ namespace BiliXbox.AccountLibraryTests
             ["accept_description"] = new JArray("4K", "1080P"), ["dash"] = new JObject { ["duration"] = 97,
                 ["video"] = new JArray(Track(120, "avc1.640032"), Track(80, "avc1.640032")),
                 ["audio"] = new JArray(Track(30280, "mp4a.40.2", "audio")) } });
+        private static byte[] MediaHead(string extra = "") => System.Text.Encoding.ASCII.GetBytes("\0\0\0\u0018ftypiso6\0\0\0\0\0\0Āmoov\0\0\0lmvhd" + extra + "\0\0\0\u0010mdat");
+        private static async Task DrmFlaggedEpisodes()
+        {
+            Stub(request => { var playback = Playback(); playback["result"]["is_drm"] = 1; return playback; });
+            try
+            {
+                var fetched = new System.Collections.Concurrent.ConcurrentBag<string>();
+                BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data,
+                    (uri, t) => { fetched.Add(uri.AbsolutePath); return Task.FromResult(Tuple.Create(206, MediaHead())); }, token);
+                using (var client = new BilibiliClient())
+                {
+                    await Login(client); var playback = await client.GetEpisodePlaybackAsync(501);
+                    Check(playback != null && fetched.Contains("/video120.m4s") && fetched.Contains("/audio30280.m4s") && fetched.Count == 2,
+                        "is_drm episode whose files are proven clear plays the original stream (one video per codec plus audio checked)");
+                }
+                foreach (string box in DrmMediaCheck.EncryptionBoxes)
+                {
+                    BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data,
+                        (uri, t) => Task.FromResult(Tuple.Create(206, MediaHead(uri.AbsolutePath.StartsWith("/audio") ? box : ""))), token);
+                    using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "encryption box " + box + " in any track refuses the episode"); }
+                }
+                foreach (var unreadable in new[] { Tuple.Create(403, MediaHead()), Tuple.Create(206, System.Text.Encoding.ASCII.GetBytes("<html>denied</html>")) })
+                {
+                    BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, (uri, t) => Task.FromResult(unreadable), token);
+                    using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "unconfirmed media (HTTP " + unreadable.Item1 + ") is not treated as clear"); }
+                }
+                DrmMediaCheck.AttemptTimeout = TimeSpan.FromMilliseconds(100);
+                int calls = 0;
+                BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, async (uri, t) =>
+                {
+                    if (System.Threading.Interlocked.Increment(ref calls) <= 2) await Task.Delay(System.Threading.Timeout.Infinite, t);
+                    return Tuple.Create(206, MediaHead());
+                }, token);
+                using (var client = new BilibiliClient())
+                {
+                    await Login(client); var playback = await client.GetEpisodePlaybackAsync(501);
+                    Check(playback != null && calls == 4, "a timed-out media check is retried once and then plays");
+                }
+                BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, async (uri, t) =>
+                {
+                    await Task.Delay(System.Threading.Timeout.Infinite, t);
+                    return Tuple.Create(206, MediaHead());
+                }, token);
+                using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "two timeouts refuse instead of guessing"); }
+                DrmMediaCheck.AttemptTimeout = TimeSpan.FromSeconds(20);
+                Stub(request => { var playback = Playback(); playback["result"]["is_drm"] = 1; playback["result"]["is_preview"] = 1; return playback; });
+                BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, (uri, t) => Task.FromResult(Tuple.Create(206, MediaHead())), token);
+                using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "clear media never lifts a preview-only restriction"); }
+                Stub(request => { var playback = Playback(); playback["result"]["is_drm"] = 1; return playback; });
+                foreach (bool diagnostics in new[] { false, true })
+                {
+                    BilibiliClient.DrmDiagnosticsEnabled = diagnostics;
+                    BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, (uri, t) => Task.FromResult(Tuple.Create(206, MediaHead("pssh"))), token);
+                    var logs = new System.Collections.Concurrent.ConcurrentBag<string>();
+                    using (var client = new BilibiliClient())
+                    {
+                        client.PlaybackDiagnostic += logs.Add;
+                        await Login(client);
+                        string message = "";
+                        try { await client.GetEpisodePlaybackAsync(501); } catch (BilibiliApiException error) { message = error.Message; }
+                        Check(message.Contains("此片在 B 站为加密版权内容") && message.Contains("官网打开")
+                            && message.Contains("[诊断]") == diagnostics && logs.Any(line => line.StartsWith("drm-probe")) == diagnostics
+                            && (!diagnostics || message.Contains("encrypted")),
+                            diagnostics ? "test builds attach and log the DRM media diagnostic" : "Store builds show only the short DRM message without diagnostics");
+                    }
+                }
+            }
+            finally
+            {
+                BilibiliClient.DrmMediaProbe = null;
+                BilibiliClient.DrmDiagnosticsEnabled = false;
+                DrmMediaCheck.AttemptTimeout = TimeSpan.FromSeconds(20);
+            }
+        }
         public static async Task<string> Run()
         {
             Transport.Reset((request, token) => { throw new Exception("Anonymous account reads must stop before transport."); });
@@ -238,6 +312,7 @@ namespace BiliXbox.AccountLibraryTests
                 Stub(request => { var playback = Playback(); playback["result"][restriction] = 1; return playback; });
                 using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "PGC rejects " + restriction + " instead of pretending full authorized playback"); }
             }
+            await DrmFlaggedEpisodes();
             Stub(request => new JObject { ["code"] = -10403, ["message"] = "大会员或地域观看权限不足" });
             using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "platform rights error retained"); }
             Stub(request => Pgc(new JObject { ["code"] = -101, ["message"] = "login required" }));

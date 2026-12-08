@@ -222,51 +222,26 @@ namespace BiliXbox.Services
                 throw new BilibiliApiException(-1, "平台仅返回试看内容，请在官方客户端确认此分集的观看权限。");
             if (Flag(data, "is_drm"))
             {
-                const string drmMessage = "此分集需要本客户端暂不支持的版权保护播放，请使用官方客户端。";
-                if (!DrmDiagnosticsEnabled) throw new BilibiliApiException(-1, drmMessage);
-                var report = new System.Text.StringBuilder("drm-probe ep=" + Invariant(episodeId) + " | qn" + Invariant(quality) + "/fnval2000/fourk1: " + DescribeDrm(data));
-                JToken clear = null;
-                string ep = "?ep_id=" + Invariant(episodeId);
-                var probes = new[]
-                {
-                    Tuple.Create("web qn80/fnval16", "/pgc/player/web/playurl" + ep + "&qn=80&fnval=16&fnver=0&fourk=0"),
-                    Tuple.Create("web qn64/fnval1", "/pgc/player/web/playurl" + ep + "&qn=64&fnval=1&fnver=0&fourk=0"),
-                    // Parameters used by wiliwili (PC_APP, drm_tech_type=3) and PiliPlus (ogv playview, BROWSER, drm_tech_type=0).
-                    Tuple.Create("v2 pc_app", "/pgc/player/web/v2/playurl" + ep + "&qn=" + Invariant(quality)
-                        + "&fnval=4048&fnver=0&fourk=1&drm_tech_type=3&from_client=PC_APP&is_main_page=false&need_fragment=false&isGaiaAvoided=false&voice_balance=1&gaia_source="),
-                    Tuple.Create("ogv playview", "/ogv/player/playview" + ep + "&qn=" + Invariant(quality)
-                        + "&fnval=4048&fnver=0&fourk=1&biz_type=ogv&scene=normal&from_client=BROWSER&drm_tech_type=0&app_id=100&isGaiaAvoided=true&gaia_source=pre-load&voice_balance=1")
-                };
-                foreach (var probe in probes)
-                {
-                    report.Append(" | ").Append(probe.Item1).Append(": ");
-                    try
-                    {
-                        var probeData = RequirePgcData(await GetJsonAsync(Api + probe.Item2, ct));
-                        var info = probeData["video_info"] as JObject ?? probeData;
-                        if (!ReferenceEquals(info, probeData)) report.Append("video_info ");
-                        if (Flag(probeData["arc"], "is_drm")) report.Append("arc.is_drm=1 ");
-                        report.Append(DescribeDrm(info));
-                        bool hasMedia = info["dash"] is JObject || (info["durl"] as JArray)?.Count > 0;
-                        if (clear == null && hasMedia && !Flag(info, "is_drm") && !Flag(probeData["arc"], "is_drm")) clear = info;
-                    }
-                    catch (BilibiliApiException error) { report.Append("apiCode=" + Invariant(error.Code)); }
-                }
-                if (clear == null && DrmMediaProbe != null)
+                // Some episodes are flagged is_drm but served as plain MP4. Play
+                // them only when every candidate track is proven unencrypted.
+                const string drmMessage = "此片在 B 站为加密版权内容，本客户端无法播放，请点「官网打开」或使用官方客户端。";
+                string report = "drm-probe ep=" + Invariant(episodeId) + " " + DescribeDrm(data);
+                bool clear = false;
+                if (DrmMediaProbe != null)
                 {
                     try
                     {
                         var media = await DrmMediaProbe(data, ct);
-                        report.Append(" | ").Append(media.Item2);
-                        if (media.Item1) clear = data;
+                        clear = media != null && media.Item1;
+                        report += " | " + (media?.Item2 ?? "drm-media none");
                     }
-                    catch (OperationCanceledException) { throw; }
-                    catch (Exception error) { report.Append(" | drm-media failed=" + error.GetType().Name); }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                    catch (Exception error) when (!(error is OutOfMemoryException)) { report += " | drm-media failed=" + error.GetType().Name; }
                 }
-                PublishPlaybackDiagnostic(report.ToString());
+                else report += " | drm-media unavailable";
+                if (DrmDiagnosticsEnabled) PublishPlaybackDiagnostic(report);
                 EnsureLibraryAccount(owner, ct);
-                if (clear == null) throw new BilibiliApiException(-1, drmMessage + "\n[诊断] " + report);
-                data = clear;
+                if (!clear) throw new BilibiliApiException(-1, DrmDiagnosticsEnabled ? drmMessage + "\n[诊断] " + report : drmMessage);
             }
             var dash = data["dash"] as JObject;
             var rawVideos = dash?["video"] as JArray ?? new JArray();
@@ -434,9 +409,9 @@ namespace BiliXbox.Services
             };
         }
 
-        // Test builds: when an episode reports DRM, retry lower-tier requests and describe the DRM fields.
+        // Test builds: describe the DRM fields of an episode flagged is_drm in logs and errors.
         internal static bool DrmDiagnosticsEnabled { get; set; }
-        // Reads the head of the first video/audio track; Item1 is true when no encryption boxes were found.
+        // Checks the head of each candidate track; Item1 is true only when every track is proven unencrypted.
         internal static Func<JToken, CancellationToken, Task<Tuple<bool, string>>> DrmMediaProbe { get; set; }
 
         private static string DescribeDrm(JToken data)
