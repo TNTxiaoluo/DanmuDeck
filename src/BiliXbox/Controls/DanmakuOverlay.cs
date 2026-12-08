@@ -646,6 +646,26 @@ namespace BiliXbox.Controls
             _sourceEntries.Clear(); _pool.Clear(); _brushes.Clear();
         }
 
+        // Visible messages at their current positions (overlay coordinates),
+        // for the screenshot, which redraws them over the decoded video frame.
+        internal IReadOnlyList<DanmakuSnapshotItem> Snapshot()
+        {
+            var items = new List<DanmakuSnapshotItem>(_visuals.Count);
+            foreach (var visual in _visuals)
+            {
+                if (visual.Entry == null || visual.TextElement == null || string.IsNullOrEmpty(visual.Entry.Text)) continue;
+                items.Add(new DanmakuSnapshotItem
+                {
+                    Text = visual.Entry.Text, Rgb = visual.Entry.Rgb, FontSize = visual.TextElement.FontSize,
+                    X = visual.Translation.X, Y = visual.Y, MaxWidth = visual.TextElement.MaxWidth,
+                    Fixed = visual.Mode != 1
+                });
+            }
+            // Fixed comments are drawn above scrolling ones, as on screen.
+            items.Sort((left, right) => left.Fixed.CompareTo(right.Fixed));
+            return items;
+        }
+
         private sealed class Entry
         {
             public double Seconds;
@@ -691,6 +711,14 @@ namespace BiliXbox.Controls
 
 namespace BiliXbox.Controls
 {
+    internal struct DanmakuSnapshotItem
+    {
+        public string Text;
+        public int Rgb;
+        public double FontSize, X, Y, MaxWidth;
+        public bool Fixed;
+    }
+
     // Draws a comment's outline or shadow on a separate element placed beneath
     // the text. Kept behind an interface so the overlay has no composition
     // dependency in offline tests.

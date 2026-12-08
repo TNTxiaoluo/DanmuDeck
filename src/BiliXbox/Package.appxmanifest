@@ -18,6 +18,6 @@
       </uap:VisualElements>
     </Application>
   </Applications>
-  <Capabilities><Capability Name="internetClient" /><uap3:Capability Name="backgroundMediaPlayback" /><rescap:Capability Name="hevcPlayback" /></Capabilities>
+  <Capabilities><Capability Name="internetClient" /><Capability Name="privateNetworkClientServer" /><uap3:Capability Name="backgroundMediaPlayback" /><rescap:Capability Name="hevcPlayback" /></Capabilities>
 </Package>
 

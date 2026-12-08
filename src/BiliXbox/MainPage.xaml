@@ -193,7 +193,7 @@
               <Button x:Name="HidePlayerControlsButton" Content="&#xE70D;" FontFamily="Segoe MDL2 Assets" Click="HideControls_Click" CornerRadius="26" Padding="14,10" AutomationProperties.Name="隐藏播放控件" />
             </StackPanel>
           </Grid>
-          <TextBlock x:Name="PlayerInputHint" Text="左摇杆 / 方向键选择 · A 确认    B 返回    X 发弹幕    Y 搜索" FontSize="13" Foreground="#99F2F2F7" />
+          <TextBlock x:Name="PlayerInputHint" Text="左摇杆 / 方向键选择 · A 确认    B 返回    X 发弹幕    Y 搜索    View 截图" FontSize="13" Foreground="#99F2F2F7" />
         </StackPanel>
       </Grid>
       </ContentControl>
@@ -413,6 +413,7 @@
         <TextBlock Text="LB+X 刷新" Foreground="#B7BECE" FontSize="13" />
         <TextBlock Text="LB / RB 分区" Foreground="#99F2F2F7" FontSize="13" />
         <TextBlock Text="R 滚动" Foreground="#99F2F2F7" FontSize="13" />
+        <TextBlock Text="View 截图" Foreground="#99F2F2F7" FontSize="13" />
         <ProgressRing x:Name="Busy" IsActive="False" Width="18" Height="18" />
         <TextBlock x:Name="StatusText" Text="欢迎来到弹幕舱" Foreground="#66F2F2F7" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="290" VerticalAlignment="Center" />
       </StackPanel>
