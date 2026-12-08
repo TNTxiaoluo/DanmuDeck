@@ -221,7 +221,27 @@ namespace BiliXbox.Services
             if (Flag(data, "is_preview"))
                 throw new BilibiliApiException(-1, "平台仅返回试看内容，请在官方客户端确认此分集的观看权限。");
             if (Flag(data, "is_drm"))
-                throw new BilibiliApiException(-1, "此分集需要本客户端暂不支持的版权保护播放，请使用官方客户端。");
+            {
+                const string drmMessage = "此分集需要本客户端暂不支持的版权保护播放，请使用官方客户端。";
+                if (!DrmDiagnosticsEnabled) throw new BilibiliApiException(-1, drmMessage);
+                var report = new System.Text.StringBuilder("drm-probe ep=" + Invariant(episodeId) + " | qn" + Invariant(quality) + "/fnval2000/fourk1: " + DescribeDrm(data));
+                JToken clear = null;
+                foreach (var probe in new[] { "&qn=80&fnval=16&fnver=0&fourk=0", "&qn=64&fnval=1&fnver=0&fourk=0" })
+                {
+                    report.Append(" | ").Append(probe.Substring(1).Replace("&fnver=0", "").Replace('&', '/')).Append(": ");
+                    try
+                    {
+                        var probeData = RequirePgcData(await GetJsonAsync(Api + "/pgc/player/web/playurl?ep_id=" + Invariant(episodeId) + probe, ct));
+                        report.Append(DescribeDrm(probeData));
+                        if (clear == null && !Flag(probeData, "is_drm")) clear = probeData;
+                    }
+                    catch (BilibiliApiException error) { report.Append("apiCode=" + Invariant(error.Code)); }
+                }
+                PublishPlaybackDiagnostic(report.ToString());
+                EnsureLibraryAccount(owner, ct);
+                if (clear == null) throw new BilibiliApiException(-1, drmMessage + "\n[诊断] " + report);
+                data = clear;
+            }
             var dash = data["dash"] as JObject;
             var rawVideos = dash?["video"] as JArray ?? new JArray();
             var videos = rawVideos.Where(track => PlaybackVideoRejectionReason(track).Length == 0)
@@ -386,6 +406,27 @@ namespace BiliXbox.Services
                 Owner = title, DurationText = FormatDuration(Number(item, "duration") / 1000), BadgeText = Str(item, "badge"),
                 IsPlayable = playable, UnavailableReason = playable ? "" : "平台暂未开放此分集播放，请在官方客户端确认观看权限。"
             };
+        }
+
+        // Test builds: when an episode reports DRM, retry lower-tier requests and describe the DRM fields.
+        internal static bool DrmDiagnosticsEnabled { get; set; }
+
+        private static string DescribeDrm(JToken data)
+        {
+            var dash = data["dash"] as JObject;
+            var tracks = new List<JToken>();
+            tracks.AddRange(dash?["video"] as JArray ?? new JArray());
+            tracks.AddRange(dash?["audio"] as JArray ?? new JArray());
+            var techs = tracks.Select(track => Str(track, "drm_tech_type")).Where(value => value.Length > 0).Distinct();
+            var drmKeys = (data as JObject)?.Properties().Select(property => property.Name)
+                .Where(name => name.IndexOf("drm", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("pssh", StringComparison.OrdinalIgnoreCase) >= 0) ?? Enumerable.Empty<string>();
+            return "is_drm=" + (Flag(data, "is_drm") ? "1" : "0") + " drm_type=" + Str(data, "drm_type") + " drm_tech_type=" + Str(data, "drm_tech_type")
+                + " quality=" + Str(data, "quality") + " accept=" + string.Join(",", (data["accept_quality"] as JArray ?? new JArray()).Select(item => item.ToString()))
+                + " dashV=" + (dash?["video"] as JArray)?.Count + " dashA=" + (dash?["audio"] as JArray)?.Count + " durl=" + (data["durl"] as JArray)?.Count
+                + " trackTech=" + string.Join(",", techs)
+                + " wvPssh=" + tracks.Count(track => Str(track, "widevine_pssh").Length > 0)
+                + " prPssh=" + tracks.Count(track => Str(track, "playready_pssh").Length > 0)
+                + " keys=" + string.Join(",", drmKeys);
         }
 
         private static bool ClearLibraryTrack(JToken item) => !Flag(item, "is_drm") && Number(item, "drm_tech_type") == 0

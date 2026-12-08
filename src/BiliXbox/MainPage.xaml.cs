@@ -82,6 +82,7 @@ namespace BiliXbox
             if (AppVersionInfo.IsTestBuild) InitializePlaybackDiagnostics();
             if (AppVersionInfo.IsTestBuild) BilibiliClient.PlaybackCatalogueProbe = DolbyVisionProbe.Start;
             BilibiliClient.DolbyVisionProfile8OutputEnabled = AppVersionInfo.IsTestBuild;
+            BilibiliClient.DrmDiagnosticsEnabled = AppVersionInfo.IsTestBuild;
             DanmakuOverlay.StrokeRenderer = new CompositionDanmakuStrokeRenderer();
             DanmakuOverlay.Motion = new DanmakuStoryboardMotion();
             if (Windows.Storage.ApplicationData.Current.LocalSettings.Values.TryGetValue("preferredVideoQuality", out var saved)
