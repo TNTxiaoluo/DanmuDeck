@@ -341,6 +341,8 @@ namespace BiliXbox
             await LoadFeedAsync();
         }
 
+        // Returns false to fall back to an ordinary keyword search: no id in
+        // the query, or the id could not be resolved (nonexistent, API error).
         private async Task<bool> TryOpenBiliIdAsync(string query, bool videoMode)
         {
             string kind, bvid;
@@ -348,40 +350,46 @@ namespace BiliXbox
             if (!SearchIdParser.TryParse(query, videoMode, out kind, out bvid, out id)) return false;
 
             SetStatus("正在打开 " + (bvid ?? kind + id) + "…");
+            AccountLibraryItem episode = null;
+            AccountLibraryItem season = null;
             try
             {
-                if (bvid != null || kind == "av")
+                if (bvid == null && kind == "av") bvid = await _api.ResolveBvidAsync(id);
+                else if (kind == "ep")
                 {
-                    if (bvid == null) bvid = await _api.ResolveBvidAsync(id);
-                    await OpenVideoAsync(bvid);
-                    return true;
+                    var detail = await _api.GetPublicSeasonDetailAsync(0, id);
+                    episode = detail.Episodes.FirstOrDefault(item => item.EpisodeId == id);
+                    if (episode == null && detail.Episodes.Count == 1) episode = detail.Episodes[0];
+                    if (episode == null) return false;
                 }
-                if (kind == "ep")
+                else if (kind == "ss" || kind == "md")
                 {
-                    var season = await _api.GetPublicSeasonDetailAsync(0, id);
-                    var episode = season.Episodes.FirstOrDefault(item => item.EpisodeId == id);
-                    if (episode == null && season.Episodes.Count == 1) episode = season.Episodes[0];
-                    if (episode == null) { SetStatus("没有找到这个分集：" + id); return true; }
-                    await PlaySelectedEpisodeAsync(episode);
-                    return true;
+                    long seasonId = kind == "md" ? await _api.ResolveSeasonIdByMediaIdAsync(id) : id;
+                    var detail = await _api.GetPublicSeasonDetailAsync(seasonId);
+                    if (detail.Episodes.Count == 0) return false;
+                    season = new AccountLibraryItem
+                    {
+                        Key = "season:" + seasonId, IsSeason = true, SeasonId = seasonId,
+                        Title = detail.Title, CoverUrl = detail.CoverUrl
+                    };
                 }
-                long seasonId = kind == "md" ? await _api.ResolveSeasonIdByMediaIdAsync(id) : id;
-                var detail = await _api.GetPublicSeasonDetailAsync(seasonId);
-                if (detail.Episodes.Count == 0) { SetStatus(detail.Notice); return true; }
-                var target = new AccountLibraryItem
-                {
-                    Key = "season:" + seasonId, IsSeason = true, SeasonId = seasonId,
-                    Title = detail.Title, CoverUrl = detail.CoverUrl
-                };
-                await ShowEpisodeChoicesAsync(target);
-                return true;
+                if (bvid == null && episode == null && season == null) return false;
             }
             catch (OperationCanceledException) { return true; }
+            catch (Exception) { return _disposed; }
+
+            try
+            {
+                if (episode != null) await PlaySelectedEpisodeAsync(episode);
+                else if (season != null) await ShowEpisodeChoicesAsync(season);
+                else await OpenVideoAsync(bvid);
+            }
+            catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 if (!_disposed) SetStatus("打开失败：" + Friendly(ex));
-                return true;
             }
+            return true;
         }
 
         private async Task OpenVideoAsync(string bvid, string title = null, CreatorPlaybackBookmark bookmark = null)

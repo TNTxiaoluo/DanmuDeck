@@ -3,16 +3,17 @@ using System.Text.RegularExpressions;
 
 namespace BiliXbox.Services
 {
-    // Decides whether a search query is a Bilibili id to open directly.
-    // Only a query that is exactly one id, a bilibili.com / b23.tv link with
-    // an id in its path, or (in video search) a full BV id anywhere opens
-    // directly. Everything else ("AV1 编码测试", "某番 ep12", "md5") is an
-    // ordinary keyword search.
+    // Decides whether a search query is a Bilibili id to try opening directly.
+    // Only a query that is exactly one id (any digit count, e.g. av24, md5),
+    // a bilibili.com / b23.tv link with an id in its path, or (in video
+    // search) a full BV id anywhere is tried; the caller falls back to a
+    // keyword search when the id does not resolve. Ids inside other text
+    // ("AV1 编码测试", "某番 ep12") are ordinary keyword searches.
     internal static class SearchIdParser
     {
         private const string BvBody = "[1-9A-HJ-NP-Za-km-z]{10}";
         private static readonly Regex WholeId = new Regex(
-            @"^(?:BV(?<bv>" + BvBody + @")|(?<kind>av|ep|ss|md)(?<id>[1-9]\d{2,}))$", RegexOptions.IgnoreCase);
+            @"^(?:BV(?<bv>" + BvBody + @")|(?<kind>av|ep|ss|md)(?<id>[1-9]\d*))$", RegexOptions.IgnoreCase);
         private static readonly Regex Link = new Regex(
             @"(?:https?://)?(?:[A-Za-z0-9-]+\.)*(?:bilibili\.com|b23\.tv)(?<path>/[^\s?#]*)", RegexOptions.IgnoreCase);
         private static readonly Regex PathId = new Regex(

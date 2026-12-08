@@ -34,8 +34,10 @@ namespace BiliXbox.Services
             Jump("SS12548", false, "ss", "12548");
             Jump("md28229233", false, "md", "28229233");
             Jump("av100", false, "av", "100");
-            // bare ids need at least 3 digits
-            Keyword("AV1"); Keyword("av12"); Keyword("md5"); Keyword("ss2"); Keyword("ep12"); Keyword("av0123");
+            // short whole ids are tried too (the app falls back to a keyword search if they do not resolve)
+            Jump("av24", true, "av", "24"); Jump("AV1", true, "av", "1"); Jump("av12", false, "av", "12");
+            Jump("md5", true, "md", "5"); Jump("ss2", false, "ss", "2"); Jump("ep12", false, "ep", "12");
+            Keyword("av0123"); Keyword("av"); Keyword("av 24");
             // ids inside ordinary text are keywords
             Keyword("AV1 编码测试"); Keyword("某番 ep12"); Keyword("某番 ep800211"); Keyword("md5 校验");
             Keyword("av170001 合集"); Keyword("ss12548第二季", false);
