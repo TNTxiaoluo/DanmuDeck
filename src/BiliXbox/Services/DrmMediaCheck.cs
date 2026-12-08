@@ -27,7 +27,14 @@ namespace BiliXbox.Services
             if (fetch == null) return Tuple.Create(false, "drm-media skipped=no-fetch");
             var dash = data?["dash"] as JObject;
             var videos = (dash?["video"] as JArray ?? new JArray()).Where(track => track is JObject).ToList();
-            if (videos.Count == 0) return Tuple.Create(false, "drm-media skipped=no-dash-video");
+            if (videos.Count == 0)
+            {
+                // Previews of paid films often come as one progressive file (durl).
+                var segments = (data?["durl"] as JArray ?? new JArray()).Where(segment => segment is JObject).Take(3).ToList();
+                if (segments.Count == 0) return Tuple.Create(false, "drm-media skipped=no-media");
+                var checks = await Task.WhenAll(segments.Select(segment => CheckTrackAsync("durl", segment, fetch, ct)));
+                return Tuple.Create(checks.All(result => result.Item1), "drm-media " + string.Join(" ", checks.Select(result => result.Item2)));
+            }
             var candidates = new List<Tuple<string, JToken>>();
             // One video track per codec family is enough: the player only chooses among these.
             foreach (var track in videos.GroupBy(track => Str(track, "codecid")).Select(group => group.First()).Take(3))
@@ -50,6 +57,7 @@ namespace BiliXbox.Services
             string label = kind + "[" + Safe(Str(track, "codecs")) + "]=";
             string url = Str(track, "baseUrl");
             if (url.Length == 0) url = Str(track, "base_url");
+            if (url.Length == 0) url = Str(track, "url");
             if (!Uri.TryCreate(url, UriKind.Absolute, out Uri uri)) return Tuple.Create(false, label + "invalid-url");
             string failure = "";
             for (int attempt = 1; attempt <= 2; ++attempt)
@@ -64,9 +72,12 @@ namespace BiliXbox.Services
                         int status = response?.Item1 ?? 0;
                         var boxes = FindEncryptionBoxes(bytes);
                         bool mp4 = ContainsAscii(bytes, "ftyp") || ContainsAscii(bytes, "moov");
-                        bool ok = status >= 200 && status < 300 && mp4;
+                        // FLV has no CENC encryption; its payload bytes are not box names.
+                        bool flv = bytes.Length >= 3 && bytes[0] == (byte)'F' && bytes[1] == (byte)'L' && bytes[2] == (byte)'V';
+                        if (flv) boxes = new string[0];
+                        bool ok = status >= 200 && status < 300 && (mp4 || flv);
                         string detail = "(http=" + status.ToString(CultureInfo.InvariantCulture) + " bytes=" + bytes.Length.ToString(CultureInfo.InvariantCulture)
-                            + (attempt > 1 ? " retried=" + failure : "") + (boxes.Length > 0 ? " boxes=" + string.Join(",", boxes) : "") + ")";
+                            + (flv ? " flv=1" : "") + (attempt > 1 ? " retried=" + failure : "") + (boxes.Length > 0 ? " boxes=" + string.Join(",", boxes) : "") + ")";
                         if (!ok) return Tuple.Create(false, label + "unreadable" + detail);
                         return Tuple.Create(boxes.Length == 0, label + (boxes.Length == 0 ? "clear" : "encrypted") + detail);
                     }

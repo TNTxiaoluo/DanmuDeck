@@ -129,6 +129,30 @@ namespace BiliXbox.AccountLibraryTests
                     await Login(client); var preview = await client.GetEpisodePlaybackAsync(501);
                     Check(preview.IsPreview, "a clear is_drm preview still plays only as a preview");
                 }
+                Func<string, JObject> progressive = format =>
+                {
+                    var playback = Playback(); var result = (JObject)playback["result"];
+                    result.Remove("dash"); result["is_drm"] = 1; result["is_preview"] = 1; result["format"] = format;
+                    result["durl"] = new JArray(new JObject { ["url"] = "https://cdn.example.test/preview." + format, ["backup_url"] = new JArray() });
+                    return playback;
+                };
+                var progressiveFetched = new System.Collections.Concurrent.ConcurrentBag<string>();
+                Stub(request => progressive("mp4"));
+                BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data,
+                    (uri, t) => { progressiveFetched.Add(uri.AbsolutePath); return Task.FromResult(Tuple.Create(206, MediaHead())); }, token);
+                using (var client = new BilibiliClient())
+                {
+                    await Login(client); var preview = await client.GetEpisodePlaybackAsync(501);
+                    Check(preview.IsPreview && preview.Url.EndsWith("/preview.mp4") && progressiveFetched.Contains("/preview.mp4"),
+                        "is_drm preview served as one clear MP4 file (durl) is checked and played as the preview");
+                }
+                BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, (uri, t) => Task.FromResult(Tuple.Create(206, MediaHead("tenc"))), token);
+                using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "encrypted progressive MP4 refused"); }
+                var flvResult = await DrmMediaCheck.RunAsync(progressive("flv")["result"],
+                    (uri, t) => Task.FromResult(Tuple.Create(200, System.Text.Encoding.ASCII.GetBytes("FLV\u0001\u0005\0\0\0\u0009pssh-like-payload"))), default(System.Threading.CancellationToken));
+                Check(flvResult.Item1 && flvResult.Item2.Contains("flv=1"), "FLV cannot carry CENC encryption, so payload bytes are not mistaken for boxes");
+                var emptyResult = await DrmMediaCheck.RunAsync(new JObject { ["is_drm"] = 1 }, (uri, t) => Task.FromResult(Tuple.Create(206, MediaHead())), default(System.Threading.CancellationToken));
+                Check(!emptyResult.Item1, "a response without any media is never treated as clear");
                 Stub(request => { var playback = Playback(); playback["result"]["is_drm"] = 1; return playback; });
                 foreach (bool diagnostics in new[] { false, true })
                 {
