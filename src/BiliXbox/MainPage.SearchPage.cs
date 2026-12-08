@@ -88,25 +88,53 @@ namespace BiliXbox
                 if (shown.SequenceEqual(suggestWords)) return;
                 var focused = Windows.UI.Xaml.Input.FocusManager.GetFocusedElement() as Button;
                 int focusedAt = focused == null ? -1 : suggest.IndexOf(focused);
-                foreach (var button in suggest) rows.Remove(button);
-                suggest.Clear();
+                bool inColumns = focused != null && (trending.Contains(focused) || recent.Contains(focused));
                 suggestWords.Clear();
                 suggestWords.AddRange(shown);
-                suggestPanel.Children.Clear();
+                // Existing rows are relabelled in place; only surplus rows go.
+                // A new list never removes the row that holds focus.
+                while (suggest.Count > shown.Count)
+                {
+                    var extra = suggest[suggest.Count - 1];
+                    suggest.RemoveAt(suggest.Count - 1); rows.Remove(extra); suggestPanel.Children.Remove(extra);
+                }
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    if (i < suggest.Count) { suggest[i].Content = shown[i]; continue; }
+                    var button = SuggestionRow(shown[i]);
+                    suggest.Add(button); rows.Add(button); suggestPanel.Children.Add(button);
+                }
                 bool any = shown.Count > 0;
+                if (any && suggestPanel.Children.Count == suggest.Count) suggestPanel.Children.Insert(0, Header("搜索建议"));
                 suggestPanel.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
                 if (columns != null) columns.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
-                if (any)
+                if (!IsTvPanelOpen) return;
+                // Focus on a row that was just removed or hidden (a trailing
+                // suggestion, or the trending/recent columns the list covers)
+                // would fall back onto the page behind the panel.
+                if (focusedAt >= suggest.Count) FocusPanelSoon(suggest.Count > 0 ? suggest[suggest.Count - 1] : bar);
+                else if (inColumns && any) FocusPanelSoon(suggest[0]);
+            }
+
+            Button SuggestionRow(string word)
+            {
+                Button row = null;
+                row = CreateTvPanelRow(word, () => Choose(row.Content as string ?? word));
+                row.HorizontalAlignment = HorizontalAlignment.Stretch;
+                return row;
+            }
+
+            // A row added in this pass may not accept focus until it is loaded.
+            void FocusPanelSoon(Button target)
+            {
+                FocusGamepadControl(target);
+                if (ReferenceEquals(Windows.UI.Xaml.Input.FocusManager.GetFocusedElement(), target)) return;
+                var _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () =>
                 {
-                    suggestPanel.Children.Add(Header("搜索建议"));
-                    foreach (var word in shown)
-                    {
-                        var button = Keyword(word, word);
-                        suggest.Add(button); rows.Add(button); suggestPanel.Children.Add(button);
-                    }
-                }
-                if (focusedAt >= 0 && IsTvPanelOpen)
-                    FocusGamepadControl(suggest.Count > 0 ? suggest[Math.Min(focusedAt, suggest.Count - 1)] : bar);
+                    if (!IsTvPanelOpen || ReferenceEquals(Windows.UI.Xaml.Input.FocusManager.GetFocusedElement(), target)) return;
+                    FocusGamepadControl(target);
+                    if (!ReferenceEquals(Windows.UI.Xaml.Input.FocusManager.GetFocusedElement(), target)) FocusGamepadControl(bar);
+                });
             }
 
             async void RequestSuggestions(string text)
@@ -172,6 +200,14 @@ namespace BiliXbox
 
             _tvPanelGridNavigation = (direction, focused) =>
             {
+                bool suggesting = suggest.Count > 0 && suggestPanel.Visibility == Visibility.Visible;
+                if (focused != TvPanelCloseButton && (focused == null || !rows.Contains(focused)))
+                {
+                    // Focus left the panel (e.g. its row was removed): bring it
+                    // back instead of leaving the direction keys dead.
+                    FocusGamepadControl(suggesting && direction == PlayerDirection.Down ? suggest[0] : bar);
+                    return true;
+                }
                 if (suggest.Count > 0 && suggestPanel.Visibility == Visibility.Visible
                     && (focused == bar || suggest.Contains(focused)))
                 {
@@ -193,7 +229,6 @@ namespace BiliXbox
                         else if (focused == bar) target = lists[lastColumn].FirstOrDefault() ?? lists[1 - lastColumn].FirstOrDefault();
                     }
                     else if (direction == PlayerDirection.Up && focused == bar) target = TvPanelCloseButton;
-                    else if (focused == null) target = bar;
                 }
                 else
                 {
