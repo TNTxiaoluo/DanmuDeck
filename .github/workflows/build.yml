@@ -123,6 +123,9 @@ jobs:
       - name: Test quality entitlement badges
         shell: pwsh
         run: ./tools/Test-QualityEntitlements.ps1
+      - name: Test search id jump
+        shell: pwsh
+        run: ./tools/Test-SearchIdJump.ps1
       - name: Test authorized Dolby audio tracks and fallback
         shell: pwsh
         run: ./tools/Test-PlaybackAudio.ps1

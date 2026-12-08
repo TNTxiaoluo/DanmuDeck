@@ -332,7 +332,7 @@ namespace BiliXbox
             string dolbyVisionTest;
             if (TryParseDolbyVisionTest(query, out dolbyVisionTest)) { await ShowDolbyVisionTestAsync(dolbyVisionTest); return; }
             if (TrySetDolbyVisionHlgTarget(query)) return;
-            if (await TryOpenBiliIdAsync(query)) return;
+            if (await TryOpenBiliIdAsync(query, mode == FeedSearchMode.Videos)) return;
             SearchHistoryStore.Record(query);
             if (!string.Equals(query, _feedNavigation.Keyword, StringComparison.Ordinal)) _videoSearchFilter = VideoSearchFilter.Default;
             _feedNavigation.Search(query, mode);
@@ -341,28 +341,11 @@ namespace BiliXbox
             await LoadFeedAsync();
         }
 
-        private static readonly Regex BiliIdRegex = new Regex(
-            @"(?<![A-Za-z0-9_])(?:(?<bv>BV[1-9A-HJ-NP-Za-km-z]{10})|(?<kind>av|ep|ss|md)(?<id>[1-9]\d*))(?![A-Za-z0-9_])",
-            RegexOptions.IgnoreCase);
-        private static readonly string[] BiliIdRank = { "bv", "av", "ep", "ss", "md" };
-
-        private async Task<bool> TryOpenBiliIdAsync(string query)
+        private async Task<bool> TryOpenBiliIdAsync(string query, bool videoMode)
         {
-            Match chosen = null;
-            int bestRank = int.MaxValue;
-            foreach (Match candidate in BiliIdRegex.Matches(query))
-            {
-                string group = candidate.Groups["bv"].Success ? "bv" : candidate.Groups["kind"].Value.ToLowerInvariant();
-                int rank = Array.IndexOf(BiliIdRank, group);
-                if (rank < 0 || rank >= bestRank) continue;
-                bestRank = rank;
-                chosen = candidate;
-            }
-            if (chosen == null) return false;
-            string bvid = chosen.Groups["bv"].Success ? "BV" + chosen.Groups["bv"].Value.Substring(2) : null;
-            string kind = chosen.Groups["kind"].Value.ToLowerInvariant();
-            long id = 0;
-            if (bvid == null && !long.TryParse(chosen.Groups["id"].Value, out id)) return false;
+            string kind, bvid;
+            long id;
+            if (!SearchIdParser.TryParse(query, videoMode, out kind, out bvid, out id)) return false;
 
             SetStatus("正在打开 " + (bvid ?? kind + id) + "…");
             try
