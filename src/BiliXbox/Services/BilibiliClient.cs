@@ -598,13 +598,12 @@ namespace BiliXbox.Services
             PublishTrackCatalogue(data, capabilities, quality);
             try { PlaybackCatalogueProbe?.Invoke(data, PublishPlaybackDiagnostic); } catch (Exception) { /* Diagnostics never break playback. */ }
             // Only probe AV1 when an explicit UHD request has no usable track
-            // and the platform has advertised that tier. Never advertise AV1
-            // on faith or repeatedly retry a denied playback request.
+            // but the response actually returned that tier. Never probe on faith
+            // or repeatedly retry a denied playback request.
             if ((quality == 120 || quality == 127) && !capabilities.Allowed.Any(track => EffectivePlaybackQuality(track) == quality
                     && track.Annotation<SdrToneMappedPlaybackTrack>() == null)
                 && !capabilities.DisplayBlocked.Contains(quality)
-                && (rawVideos.Any(track => Number(track, "id") == quality)
-                    || (data["accept_quality"] as JArray ?? new JArray()).Any(value => value.ToString() == Invariant(quality)))
+                && rawVideos.Any(track => Number(track, "id") == quality)
                 && await Task.Run(() => PlaybackCodecSupport.CanDecodeHardware("av01", quality == 127 ? 7680 : 3840,
                     quality == 127 ? 4320 : 2160, 30, 20000000, 8), ct))
             {
@@ -1147,17 +1146,13 @@ namespace BiliXbox.Services
         {
             var report = new System.Text.StringBuilder("catalog qn=" + quality + " fnval=" + (data.Annotation<PlaybackRequestMetadata>()?.Fnval ?? 2000)
                 + " fourk=1 auth=" + IsLoggedIn + " sessionCookie=" + !string.IsNullOrEmpty(_cookies.GetCookieValue("SESSDATA"))
-                + " premium=" + (CurrentUser?.IsPremium == true) + " serverQuality=" + Number(data, "quality")
-                + "\naccept_quality=" + string.Join(",", (data["accept_quality"] as JArray ?? new JArray()).Select(value => NumberValue(value))));
+                + " premium=" + (CurrentUser?.IsPremium == true) + " serverQuality=" + Number(data, "quality"));
             foreach (var format in (data["support_formats"] as JArray ?? new JArray()).Take(32))
                 report.Append("\nformat qn=").Append(Number(format, "quality")).Append(" need_login=").Append(Flag(format, "need_login"))
                     .Append(" need_vip=").Append(Flag(format, "need_vip")).Append(" reason=").Append(Number(format, "can_watch_qn_reason"));
             AppendPlaybackTrackDiagnostic(report, data, capabilities);
             PublishPlaybackDiagnostic(report.ToString());
         }
-
-        private static long NumberValue(JToken value)
-        { long number; return long.TryParse(value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out number) ? number : 0; }
 
         private static void AppendPlaybackTrackDiagnostic(System.Text.StringBuilder report, JToken data, PlaybackTrackCapabilities capabilities)
         {
@@ -1374,7 +1369,7 @@ namespace BiliXbox.Services
                 }
                 // A blocked codec must not hide another returned, usable codec
                 // for the same tier. Absence of a track, however, is not a reason
-                // to skip device checks on advertised 4K/HDR menu entries.
+                // to skip device checks on returned 4K/HDR tiers.
                 foreach (var id in result.BlockedQualities.Keys.ToList())
                     if (result.Allowed.Any(track => EffectivePlaybackQuality(track) == id) || result.UnknownQualities.ContainsKey(id))
                         result.BlockedQualities.Remove(id);
@@ -1395,17 +1390,15 @@ namespace BiliXbox.Services
                     var reasons = group.Where(result.RejectedTracks.ContainsKey).Select(track => result.RejectedTracks[track]).Distinct().Take(3);
                     result.BlockedQualities[id] = string.Join("；", reasons);
                 }
-                foreach (var token in data["accept_quality"] as JArray ?? new JArray())
+                foreach (var rawTrack in data["dash"]?["video"] as JArray ?? new JArray())
                 {
                     ct.ThrowIfCancellationRequested();
-                    int id;
-                    if (!int.TryParse(token.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out id)
+                    int id = (int)Number(rawTrack, "id");
+                    if (id <= 0
                         || result.BlockedQualities.ContainsKey(id)
                         || result.UnknownQualities.ContainsKey(id)
                         || result.Allowed.Any(track => EffectivePlaybackQuality(track) == id)) continue;
-                    var returned = data["dash"]?["video"] as JArray;
-                    if (returned != null && returned.Any(track => Number(track, "id") == id)
-                        && !videos.Any(track => Number(track, "id") == id))
+                    if (!videos.Any(track => Number(track, "id") == id))
                     {
                         if (id == 120 || id == 125 || id == 126 || id == 127)
                             result.BlockedQualities[id] = "此档视频编码或 HDR 格式暂不受支持";
@@ -1576,25 +1569,23 @@ namespace BiliXbox.Services
             ISet<int> dashQualities = null, JArray rawVideos = null,
             IDictionary<int, string> blockedQualities = null, IDictionary<int, string> unknownQualities = null)
         {
-            var accepted = new JArray(data["accept_quality"] as JArray ?? new JArray());
-            var descriptions = data["accept_description"] as JArray ?? new JArray();
-            // The returned representations are stronger evidence than an
-            // incomplete advertised menu. Keep every real returned tier.
-            foreach (var id in dashQualities ?? new HashSet<int>())
-                if (!accepted.Any(value => value.ToString() == Invariant(id))) accepted.Add(id);
-            foreach (int id in new[] { 120, 125 })
-                if (rawVideos?.Any(track => Number(track, "id") == id) == true
-                    && !accepted.Any(value => value.ToString() == Invariant(id))) accepted.Add(id);
+            // The tier menu comes only from this response's dash.video track ids;
+            // accept_quality / accept_description are intentionally not consulted.
+            var accepted = new List<int>();
+            foreach (var track in rawVideos ?? new JArray())
+            {
+                int id = (int)Number(track, "id");
+                if (id > 0 && !accepted.Contains(id)) accepted.Add(id);
+            }
+            if (accepted.Count == 0 && dashQualities != null)
+                accepted.AddRange(dashQualities.Where(id => id > 0).Distinct());
+            accepted.Sort((a, b) => b.CompareTo(a));
             var formats = data["support_formats"] as JArray ?? new JArray();
             var result = new List<PlaybackQuality>();
-            for (var i = 0; i < accepted.Count; i++)
+            foreach (var id in accepted)
             {
-                int id;
-                if (!int.TryParse(accepted[i].ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out id)
-                    || id <= 0 || result.Any(item => item.Id == id)) continue;
                 var support = formats.FirstOrDefault(item => Number(item, "quality") == id);
                 var label = Str(support, "new_description");
-                if (string.IsNullOrWhiteSpace(label) && i < descriptions.Count) label = descriptions[i].ToString();
                 if (string.IsNullOrWhiteSpace(label)) label = Str(support, "display_desc");
                 if (string.IsNullOrWhiteSpace(label)) label = id == 120 ? "4K 超高清" : id == 125 ? "HDR 真彩" : id == 127 ? "8K 超高清" : "画质 " + Invariant(id);
                 var provided = (dashQualities != null && dashQualities.Contains(id)) || id == actualQuality;
@@ -1612,7 +1603,7 @@ namespace BiliXbox.Services
                 var unsupported = dashQualities == null && format.Length > 0
                     && format.IndexOf("mp4", StringComparison.OrdinalIgnoreCase) < 0;
                 // The site's numeric reason fields are not documented entitlement
-                // flags. Do not permanently disable advertised tiers from these
+                // flags. Do not permanently disable returned tiers from these
                 // numbers, or from absence in a different qn's response. A click
                 // must be able to fetch that tier using the real signed session.
                 var returnedUnsupported = rawVideos != null && rawVideos.Any(item => Number(item, "id") == id)
@@ -1641,7 +1632,7 @@ namespace BiliXbox.Services
                         : !provided ? "选择后向B站请求此档画质" : ""
                 });
             }
-            // Keep playback usable if the response omits its advertised list.
+            // Keep playback usable if the response carried no usable tier id.
             // The one source that was actually returned is the only inferred tier.
             if (!result.Any(item => item.Id == actualQuality))
                 result.Add(new PlaybackQuality { Id = actualQuality, Label = "画质 " + Invariant(actualQuality), HasPlaybackSource = true });
@@ -1678,8 +1669,7 @@ namespace BiliXbox.Services
             var report = new System.Text.StringBuilder("candidate requestedQn=" + requestedQuality + " fnval=" + (data.Annotation<PlaybackRequestMetadata>()?.Fnval ?? 2000) + " fourk=1"
                 + " auth=" + IsLoggedIn + " sessionCookie=" + !string.IsNullOrEmpty(_cookies.GetCookieValue("SESSDATA"))
                 + " premium=" + (CurrentUser?.IsPremium == true) + " serverQuality=" + playback.ServerQualityId
-                + " candidateQn=" + playback.QualityId + " trackIndex=" + playback.VideoTrackIndex + " result=" + playback.QualityFailure
-                + "\naccept_quality=" + string.Join(",", (data["accept_quality"] as JArray ?? new JArray()).Select(value => NumberValue(value))));
+                + " candidateQn=" + playback.QualityId + " trackIndex=" + playback.VideoTrackIndex + " result=" + playback.QualityFailure);
             AppendPlaybackTrackDiagnostic(report, data, capabilities);
             playback.PlaybackDiagnostic = report.ToString();
             PublishPlaybackDiagnostic("candidate qn=" + playback.QualityId + " trackIndex=" + playback.VideoTrackIndex

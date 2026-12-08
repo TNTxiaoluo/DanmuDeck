@@ -61,10 +61,14 @@ namespace BiliXbox.Services
                 .OrderByDescending(track => Number(track, "bandwidth")).FirstOrDefault();
             if (audio == null) return Array.Empty<OfflineQualityOption>();
             var labels = new Dictionary<int, string>();
-            var ids = data["accept_quality"] as JArray; var names = data["accept_description"] as JArray;
-            if (ids != null && names != null)
-                for (int i = 0; i < Math.Min(ids.Count, names.Count); ++i)
-                    labels[(int)NumberValue(ids[i])] = names[i]?.ToString() ?? "";
+            foreach (var format in data["support_formats"] as JArray ?? new JArray())
+            {
+                int id = (int)Number(format, "quality");
+                if (id <= 0) continue;
+                var label = Str(format, "new_description");
+                if (string.IsNullOrWhiteSpace(label)) label = Str(format, "display_desc");
+                if (!string.IsNullOrWhiteSpace(label)) labels[id] = label;
+            }
             var options = new List<OfflineQualityOption>();
             foreach (var group in rawVideos.Where(track => Number(track, "id") > 0 && PlaybackVideoRejectionReason(track).Length == 0
                     && DashManifestBuilder.Urls(track).Count > 0)

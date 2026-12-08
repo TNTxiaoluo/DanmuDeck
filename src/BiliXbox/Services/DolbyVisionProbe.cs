@@ -22,9 +22,8 @@ namespace BiliXbox.Services
         {
             if (data == null || log == null) return;
             var tracks = (data["dash"]?["video"] as JArray ?? new JArray()).Where(track => Number(track, "id") == 126).ToList();
-            var accept = (data["accept_quality"] as JArray ?? new JArray()).Any(value => value?.ToString() == "126");
-            if (tracks.Count == 0 && !accept) return;
-            var sb = new StringBuilder("dolby-vision-probe accept126=" + accept + " tracks126=" + tracks.Count);
+            if (tracks.Count == 0) return;
+            var sb = new StringBuilder("dolby-vision-probe tracks126=" + tracks.Count);
             AppendHdmi(sb);
             log(sb.ToString());
             if (tracks.Count == 0 || Interlocked.Exchange(ref _running, 1) == 1) return;
