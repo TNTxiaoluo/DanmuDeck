@@ -250,7 +250,7 @@ namespace BiliXbox
                     : mediaMode ? "没有找到相关剧集，请尝试其他关键词。"
                     : articleMode ? "没有找到相关图文，请尝试其他关键词。"
                     : !videoFilter.IsDefault ? "当前筛选条件下没有视频，可在「筛选」里放宽条件。"
-                    : "没有找到相关视频。试试其他关键词，或输入 BV 号。";
+                    : "没有找到相关视频。试试其他关键词，或输入 bv / av / ep / ss / md 号。";
                 int count = userMode ? users.Count : items.Count;
                 EmptyState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 SetStatus(userMode ? "已找到 " + count + " 位用户" + (total > 0 ? " · 共 " + total + " 位" : "")
@@ -332,14 +332,73 @@ namespace BiliXbox
             string dolbyVisionTest;
             if (TryParseDolbyVisionTest(query, out dolbyVisionTest)) { await ShowDolbyVisionTestAsync(dolbyVisionTest); return; }
             if (TrySetDolbyVisionHlgTarget(query)) return;
-            var match = Regex.Match(query, @"BV[0-9A-Za-z]{10}", RegexOptions.IgnoreCase);
-            if (match.Success && mode == FeedSearchMode.Videos) { await OpenVideoAsync("BV" + match.Value.Substring(2)); return; }
+            if (await TryOpenBiliIdAsync(query)) return;
             SearchHistoryStore.Record(query);
             if (!string.Equals(query, _feedNavigation.Keyword, StringComparison.Ordinal)) _videoSearchFilter = VideoSearchFilter.Default;
             _feedNavigation.Search(query, mode);
             if (_watching || HomeView.Visibility != Visibility.Visible) GoHome();
             SearchQueryLabel.Text = query;
             await LoadFeedAsync();
+        }
+
+        private static readonly Regex BiliIdRegex = new Regex(
+            @"(?<![A-Za-z0-9_])(?:(?<bv>BV[1-9A-HJ-NP-Za-km-z]{10})|(?<kind>av|ep|ss|md)(?<id>[1-9]\d*))(?![A-Za-z0-9_])",
+            RegexOptions.IgnoreCase);
+        private static readonly string[] BiliIdRank = { "bv", "av", "ep", "ss", "md" };
+
+        private async Task<bool> TryOpenBiliIdAsync(string query)
+        {
+            Match chosen = null;
+            int bestRank = int.MaxValue;
+            foreach (Match candidate in BiliIdRegex.Matches(query))
+            {
+                string group = candidate.Groups["bv"].Success ? "bv" : candidate.Groups["kind"].Value.ToLowerInvariant();
+                int rank = Array.IndexOf(BiliIdRank, group);
+                if (rank < 0 || rank >= bestRank) continue;
+                bestRank = rank;
+                chosen = candidate;
+            }
+            if (chosen == null) return false;
+            string bvid = chosen.Groups["bv"].Success ? "BV" + chosen.Groups["bv"].Value.Substring(2) : null;
+            string kind = chosen.Groups["kind"].Value.ToLowerInvariant();
+            long id = 0;
+            if (bvid == null && !long.TryParse(chosen.Groups["id"].Value, out id)) return false;
+
+            SetStatus("正在打开 " + (bvid ?? kind + id) + "…");
+            try
+            {
+                if (bvid != null || kind == "av")
+                {
+                    if (bvid == null) bvid = await _api.ResolveBvidAsync(id);
+                    await OpenVideoAsync(bvid);
+                    return true;
+                }
+                if (kind == "ep")
+                {
+                    var season = await _api.GetPublicSeasonDetailAsync(0, id);
+                    var episode = season.Episodes.FirstOrDefault(item => item.EpisodeId == id);
+                    if (episode == null && season.Episodes.Count == 1) episode = season.Episodes[0];
+                    if (episode == null) { SetStatus("没有找到这个分集：" + id); return true; }
+                    await PlaySelectedEpisodeAsync(episode);
+                    return true;
+                }
+                long seasonId = kind == "md" ? await _api.ResolveSeasonIdByMediaIdAsync(id) : id;
+                var detail = await _api.GetPublicSeasonDetailAsync(seasonId);
+                if (detail.Episodes.Count == 0) { SetStatus(detail.Notice); return true; }
+                var target = new AccountLibraryItem
+                {
+                    Key = "season:" + seasonId, IsSeason = true, SeasonId = seasonId,
+                    Title = detail.Title, CoverUrl = detail.CoverUrl
+                };
+                await ShowEpisodeChoicesAsync(target);
+                return true;
+            }
+            catch (OperationCanceledException) { return true; }
+            catch (Exception ex)
+            {
+                if (!_disposed) SetStatus("打开失败：" + Friendly(ex));
+                return true;
+            }
         }
 
         private async Task OpenVideoAsync(string bvid, string title = null, CreatorPlaybackBookmark bookmark = null)

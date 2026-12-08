@@ -484,6 +484,20 @@ namespace BiliXbox.Services
             return detail;
         }
 
+        // Short links such as av170001 carry an aid instead of a BV id. Resolve
+        // it through the same signed view endpoint so playback keeps the exact
+        // signed source the website would use.
+        public async Task<string> ResolveBvidAsync(long aid, CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(aid, nameof(aid));
+            var root = await GetSignedJsonAsync("/x/web-interface/wbi/view",
+                new Dictionary<string, string> { ["aid"] = Invariant(aid) }, ct);
+            string bvid = Str(RequireData(root), "bvid");
+            if (!Regex.IsMatch(bvid, @"^BV[1-9A-HJ-NP-Za-km-z]{10}$"))
+                throw new BilibiliApiException(-1, "此 av 号没有返回有效的 BV 号。");
+            return bvid;
+        }
+
         private static IReadOnlyList<CollectionEpisode> MapCollectionEpisodes(JObject collection, VideoDetail currentVideo)
         {
             var items = new List<CollectionEpisode>();
