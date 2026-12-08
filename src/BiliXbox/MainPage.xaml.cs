@@ -408,6 +408,7 @@ namespace BiliXbox
             PlaybackError.Text = "";
             ErrorPanel.Visibility = Visibility.Collapsed;
             OfficialVideoButton.Visibility = Visibility.Collapsed;
+            HidePreviewPaywall();
             _sourceLoading = true;
             UpdatePlaybackUi();
             CommentInput.IsEnabled = SendCommentButton.IsEnabled = false;
@@ -499,6 +500,9 @@ namespace BiliXbox
         {
             if (_video == null || _watchCts == null) return;
             bool audioOnly = _inBackground && _backgroundAudio && !string.IsNullOrEmpty((preparedPlayback ?? _playback)?.DashManifest);
+            bool paywallRetry = _paywallRetry;
+            _paywallRetry = false;
+            _playbackIsPreview = false;
             Cancel(ref _qualityCts);
             _qualityRequestNotice = "";
             // A second quality change during loading must retain the first change's resume target.
@@ -522,6 +526,7 @@ namespace BiliXbox
             PlaybackError.Text = "";
             ErrorPanel.Visibility = Visibility.Collapsed;
             OfficialVideoButton.Visibility = Visibility.Collapsed;
+            HidePreviewPaywall();
             _sourceLoading = true;
             var downloadSpeed = _activeDownloadSpeed = new DownloadSpeedMeter();
             UpdatePlaybackUi();
@@ -536,6 +541,14 @@ namespace BiliXbox
                 var playback = preparedPlayback ?? (offlineEntry != null ? CreateOfflinePlayback(offlineEntry)
                     : await GetOnlineOrOfflinePlaybackAsync(video, quality ?? _preferredQuality, token));
                 token.ThrowIfCancellationRequested();
+                bool previewOnly = playback.IsPreview;
+                if (paywallRetry && previewOnly)
+                {
+                    // Still not purchased: keep the prompt instead of replaying the preview's end.
+                    if (_partCts != owner || generation != _partGeneration || _disposed) return;
+                    await ShowPreviewPaywallAsync(position, "尚未检测到购买。");
+                    return;
+                }
                 if (!audioOnly) playback = await PrepareSourceDisplayAsync(playback, token);
                 token.ThrowIfCancellationRequested();
                 if (_partCts != owner || generation != _partGeneration || _disposed) return;
@@ -652,11 +665,13 @@ namespace BiliXbox
                     _source = MediaSource.CreateFromStream(_stream, "video/mp4");
                 }
                 _playback = playback;
+                _playbackIsPreview = previewOnly;
                 _audioOnlyPlayback = audioOnly;
                 UpdateQualities();
                 _media.Source = audioOnly ? (IMediaPlaybackSource)_source : CreateFrameRateValidationPlaybackSource(_source, playback, generation, _ffmpegItem);
                 // Start only after MediaOpened applies the previous position and pause state.
-                SetStatus(string.IsNullOrWhiteSpace(playback.QualityNotice) ? "正在连接 · " + playback.Quality : playback.QualityNotice);
+                SetStatus(previewOnly ? "此片需在 B 站付费购买，正在播放试看片段"
+                    : string.IsNullOrWhiteSpace(playback.QualityNotice) ? "正在连接 · " + playback.Quality : playback.QualityNotice);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
@@ -1120,6 +1135,20 @@ namespace BiliXbox
                 try
                 {
                     if (_disposed || !_watching || source == null || source != _media.Source) return;
+                    if (_playbackIsPreview && _playingEpisodeItem != null)
+                    {
+                        // A paid episode's preview ended: never mark the film watched or advance.
+                        var previewEnd = _media.PlaybackSession.Position;
+                        _wantsPlayback = _resumeAfterOpen = false;
+                        _sessionBuffering = false;
+                        _media.Pause();
+                        await FlushPlaybackHistoryAsync();
+                        if (_disposed || !_watching || source != _media.Source) return;
+                        await ResetPlaybackDisplayAsync();
+                        if (_disposed || !_watching || source != _media.Source) return;
+                        await ShowPreviewPaywallAsync(previewEnd);
+                        return;
+                    }
                     await FlushPlaybackHistoryAsync(true);
                     if (_disposed || !_watching || source != _media.Source) return;
                     if (await AdvanceAfterEndAsync(source)) return;
@@ -2059,7 +2088,7 @@ namespace BiliXbox
         private async void NextPage_Click(object sender, RoutedEventArgs e) { if (IgnorePlayerClick() || !NextPage.IsEnabled) return; _feedNavigation.NextPage(); await LoadFeedAsync(); }
         private async void MoreComments_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await LoadCommentsAsync(_commentPage == 0 || _commentsNeedRetry); }
         private async void RefreshComments_Click(object sender, RoutedEventArgs e) { if (!IgnorePlayerClick()) await LoadCommentsAsync(true); }
-        private async void RetryPlayback_Click(object sender, RoutedEventArgs e) { if (IgnorePlayerClick()) return; if (_video != null) await LoadPartAsync(_currentCid); else if (_requestedBvid != null) await OpenVideoAsync(_requestedBvid, _requestedTitle, _playingEpisodeItem == null ? null : new CreatorPlaybackBookmark { Episode = _playingEpisodeItem, Cid = _playingEpisodeItem.Cid, Playing = true, Quality = _preferredQuality }); }
+        private async void RetryPlayback_Click(object sender, RoutedEventArgs e) { if (IgnorePlayerClick()) return; if (PaywallVisible && _video != null) { await RetryAfterPaywallAsync(); return; } if (_video != null) await LoadPartAsync(_currentCid); else if (_requestedBvid != null) await OpenVideoAsync(_requestedBvid, _requestedTitle, _playingEpisodeItem == null ? null : new CreatorPlaybackBookmark { Episode = _playingEpisodeItem, Cid = _playingEpisodeItem.Cid, Playing = true, Quality = _preferredQuality }); }
         private async void OfficialVideo_Click(object sender, RoutedEventArgs e)
         {
             if (IgnorePlayerClick()) return;

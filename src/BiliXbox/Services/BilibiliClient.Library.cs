@@ -160,7 +160,21 @@ namespace BiliXbox.Services
             var detail = new AccountSeasonDetail { SeasonId = returned, Title = title, CoverUrl = cover, Episodes = episodes,
                 Notice = episodes.Count == 0 ? "平台暂未提供可查看的分集。" : "" };
             try { FillSeasonIntro(detail, data); } catch (Exception ex) when (!(ex is OutOfMemoryException)) { /* The introduction is optional. */ }
+            try { FillSeasonPayment(detail, data); } catch (Exception ex) when (!(ex is OutOfMemoryException)) { /* The price is optional. */ }
             return detail;
+        }
+
+        // Price of a paid film/season (payment.price, in yuan; forbid_bb=1 when
+        // B-coins cannot be used). Shown when a preview ends.
+        private void FillSeasonPayment(AccountSeasonDetail detail, JToken data)
+        {
+            var payment = data["payment"] as JObject;
+            if (payment == null) return;
+            if (DrmDiagnosticsEnabled) PublishPlaybackDiagnostic("pgc-payment season=" + Invariant(detail.SeasonId) + " " + ClipText(payment.ToString(Newtonsoft.Json.Formatting.None), 600));
+            decimal price;
+            if (decimal.TryParse(Str(payment, "price"), NumberStyles.Number, CultureInfo.InvariantCulture, out price) && price > 0)
+                detail.PaymentPrice = price.ToString("0.##", CultureInfo.InvariantCulture);
+            detail.PaymentAllowsBCoins = Number(payment["pay_type"], "forbid_bb") != 1;
         }
 
         private static void FillSeasonIntro(AccountSeasonDetail detail, JToken data)
@@ -218,8 +232,10 @@ namespace BiliXbox.Services
             var data = RequirePgcData(await GetJsonAsync(Api + "/pgc/player/web/playurl?ep_id=" + Invariant(episodeId)
                 + "&qn=" + Invariant(quality) + "&fnval=2000&fnver=0&fourk=1", ct));
             EnsureLibraryAccount(owner, ct);
-            if (Flag(data, "is_preview"))
-                throw new BilibiliApiException(-1, "平台仅返回试看内容，请在官方客户端确认此分集的观看权限。");
+            // Paid episodes return a short preview stream. Play it and let the
+            // player show the purchase prompt when it ends.
+            bool preview = Flag(data, "is_preview");
+            if (preview && DrmDiagnosticsEnabled) PublishPlaybackDiagnostic(DescribePreview(episodeId, data));
             if (Flag(data, "is_drm"))
             {
                 // Some episodes are flagged is_drm but served as plain MP4. Play
@@ -263,6 +279,7 @@ namespace BiliXbox.Services
             {
                 var compatible = MapMp4Playback(data, blockedQualities, unknownQualities);
                 compatible.CapabilityDiagnostic = capabilities.Diagnostic;
+                compatible.IsPreview = preview;
                 SetPlaybackDiagnostics(compatible, data, quality);
                 PublishSelectedPlayback(compatible);
                 return compatible;
@@ -270,6 +287,7 @@ namespace BiliXbox.Services
             double duration;
             if (!double.TryParse(Str(dash, "duration"), NumberStyles.Float, CultureInfo.InvariantCulture, out duration)) duration = 0;
             var playback = CreateDashPlaybackChain(data, videos, audioSelection, duration, quality, rawVideos, capabilities);
+            playback.IsPreview = preview;
             PublishSelectedPlayback(playback);
             return playback;
         }
@@ -408,6 +426,19 @@ namespace BiliXbox.Services
                 IsPlayable = playable, UnavailableReason = playable ? "" : "平台暂未开放此分集播放，请在官方客户端确认观看权限。"
             };
         }
+
+        // Test builds: the fields that describe a paid episode's preview stream.
+        private static string DescribePreview(long episodeId, JToken data)
+        {
+            var dash = data["dash"] as JObject;
+            var keys = (data as JObject)?.Properties().Select(property => property.Name)
+                .Where(name => Regex.IsMatch(name, "preview|clip|time|status|pay|vip|record", RegexOptions.IgnoreCase)) ?? Enumerable.Empty<string>();
+            return "pgc-preview ep=" + Invariant(episodeId) + " timelength=" + Str(data, "timelength") + " dashDuration=" + Str(dash, "duration")
+                + " durl=" + (data["durl"] as JArray)?.Count + " quality=" + Str(data, "quality")
+                + " fields=" + string.Join(";", keys.Select(name => name + "=" + ClipText(data[name]?.ToString(Newtonsoft.Json.Formatting.None) ?? "", 160)));
+        }
+
+        private static string ClipText(string value, int length) => value.Length <= length ? value : value.Substring(0, length) + "…";
 
         // Test builds: describe the DRM fields of an episode flagged is_drm in logs and errors.
         internal static bool DrmDiagnosticsEnabled { get; set; }

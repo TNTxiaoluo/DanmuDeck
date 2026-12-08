@@ -124,7 +124,11 @@ namespace BiliXbox.AccountLibraryTests
                 DrmMediaCheck.AttemptTimeout = TimeSpan.FromSeconds(20);
                 Stub(request => { var playback = Playback(); playback["result"]["is_drm"] = 1; playback["result"]["is_preview"] = 1; return playback; });
                 BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, (uri, t) => Task.FromResult(Tuple.Create(206, MediaHead())), token);
-                using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "clear media never lifts a preview-only restriction"); }
+                using (var client = new BilibiliClient())
+                {
+                    await Login(client); var preview = await client.GetEpisodePlaybackAsync(501);
+                    Check(preview.IsPreview, "a clear is_drm preview still plays only as a preview");
+                }
                 Stub(request => { var playback = Playback(); playback["result"]["is_drm"] = 1; return playback; });
                 foreach (bool diagnostics in new[] { false, true })
                 {
@@ -245,6 +249,22 @@ namespace BiliXbox.AccountLibraryTests
                 Check(QueryForLast("/pgc/view/web/season")["ep_id"] == "501", "history resolves metadata by episode without guessing season from another ID");
                 await Error(() => client.GetSeasonDetailAsync(12), "wrong returned season rejected");
                 await Error(() => client.GetSeasonDetailAsync(11, 999), "wrong returned episode rejected");
+                Check(season.PaymentPrice == "" && season.PaymentAllowsBCoins, "free seasons carry no price");
+            }
+            foreach (var payment in new[] { Tuple.Create("2.4", 0, "2.4", true), Tuple.Create("12.00", 1, "12", false), Tuple.Create("0", 0, "", true), Tuple.Create("bad", 0, "", true) })
+            {
+                Stub(request =>
+                {
+                    var season = Season(Episode(501));
+                    season["result"]["payment"] = new JObject { ["price"] = payment.Item1, ["pay_type"] = new JObject { ["forbid_bb"] = payment.Item2 } };
+                    return season;
+                });
+                using (var client = new BilibiliClient())
+                {
+                    await Login(client); var season = await client.GetPublicSeasonDetailAsync(11, 501);
+                    Check(season.PaymentPrice == payment.Item3 && season.PaymentAllowsBCoins == payment.Item4 && season.Episodes.Count == 1,
+                        "season payment price " + payment.Item1 + " parsed for the preview purchase prompt");
+                }
             }
             Stub(request =>
             {
@@ -307,7 +327,15 @@ namespace BiliXbox.AccountLibraryTests
                     && playback.CapabilityDiagnostic.Contains("Probably"),
                     "PGC uses independent combined4K capability even with only1080 currently enumerable modes");
             }
-            foreach (string restriction in new[] { "is_preview", "is_drm" })
+            Stub(request => { var playback = Playback(); playback["result"]["is_preview"] = 1; return playback; });
+            using (var client = new BilibiliClient())
+            {
+                await Login(client); var preview = await client.GetEpisodePlaybackAsync(501);
+                Check(preview.IsPreview && preview.QualityId > 0, "paid episode plays its preview stream marked IsPreview for the purchase prompt");
+            }
+            Stub(request => Playback());
+            using (var client = new BilibiliClient()) { await Login(client); Check(!(await client.GetEpisodePlaybackAsync(501)).IsPreview, "full episodes are never marked as previews"); }
+            foreach (string restriction in new[] { "is_drm" })
             {
                 Stub(request => { var playback = Playback(); playback["result"][restriction] = 1; return playback; });
                 using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetEpisodePlaybackAsync(501), "PGC rejects " + restriction + " instead of pretending full authorized playback"); }

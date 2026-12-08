@@ -141,6 +141,8 @@ namespace BiliXbox.Models
         public bool AllowsScaledSdrOutput { get; set; }
         public string CapabilityDiagnostic { get; set; } = "";
         public string PlaybackDiagnostic { get; set; } = "";
+        // PGC is_preview: the stream is only the free preview of a paid episode.
+        public bool IsPreview { get; set; }
         public PlaybackQualityFailure QualityFailure { get; set; }
         public bool Hdr10DisplayVerified { get; set; }
         public bool IsHdr10 { get; set; }

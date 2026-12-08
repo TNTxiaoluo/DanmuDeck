@@ -110,6 +110,14 @@
       <Border x:Name="ErrorPanel" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="680" Padding="32,28" CornerRadius="20" Background="#E6000000" Visibility="Collapsed">
         <StackPanel Spacing="18">
           <TextBlock x:Name="PlaybackError" TextWrapping="Wrap" TextAlignment="Center" Foreground="#F2F2F7" FontSize="18" />
+          <!-- Paid-episode preview ended: B-coin balance and a QR code for the official purchase page. -->
+          <StackPanel x:Name="PaywallDetails" Spacing="12" HorizontalAlignment="Center" Visibility="Collapsed">
+            <TextBlock x:Name="PaywallBalance" TextAlignment="Center" Foreground="#C7F2F2F7" FontSize="16" />
+            <Border Background="White" CornerRadius="12" Padding="10" HorizontalAlignment="Center">
+              <Image x:Name="PaywallQr" Width="200" Height="200" />
+            </Border>
+            <TextBlock Text="用手机扫码，在 B 站官方客户端购买后，按「重试播放」继续观看" TextWrapping="Wrap" TextAlignment="Center" Foreground="#C7F2F2F7" FontSize="15" />
+          </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
             <Button x:Name="ErrorRetryButton" Content="重试播放" Click="RetryPlayback_Click" />
             <Button x:Name="OfficialVideoButton" Content="官网打开" Click="OfficialVideo_Click" Visibility="Collapsed" />
