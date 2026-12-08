@@ -275,18 +275,19 @@ namespace BiliXbox.AccountLibraryTests
                 await Error(() => client.GetSeasonDetailAsync(11, 999), "wrong returned episode rejected");
                 Check(season.PaymentPrice == "" && season.PaymentAllowsBCoins, "free seasons carry no price");
             }
-            foreach (var payment in new[] { Tuple.Create("2.4", 0, "2.4", true), Tuple.Create("12.00", 1, "12", false), Tuple.Create("0", 0, "", true), Tuple.Create("bad", 0, "", true) })
+            foreach (var payment in new[] { Tuple.Create("3.0", 0, "3", true), Tuple.Create("2.4", 0, "2.4", true), Tuple.Create("12.00", 1, "12", false), Tuple.Create("0", 0, "", true), Tuple.Create("bad", 0, "", true) })
             {
                 Stub(request =>
                 {
                     var season = Season(Episode(501));
-                    season["result"]["payment"] = new JObject { ["price"] = payment.Item1, ["pay_type"] = new JObject { ["forbid_bb"] = payment.Item2 } };
+                    season["result"]["payment"] = new JObject { ["price"] = payment.Item1, ["vip_price"] = payment.Item1 == "3.0" ? "2.4" : "", ["pay_type"] = new JObject { ["forbid_bb"] = payment.Item2 } };
                     return season;
                 });
                 using (var client = new BilibiliClient())
                 {
                     await Login(client); var season = await client.GetPublicSeasonDetailAsync(11, 501);
-                    Check(season.PaymentPrice == payment.Item3 && season.PaymentAllowsBCoins == payment.Item4 && season.Episodes.Count == 1,
+                    Check(season.PaymentPrice == payment.Item3 && season.PaymentAllowsBCoins == payment.Item4 && season.Episodes.Count == 1
+                        && season.PaymentVipPrice == (payment.Item1 == "3.0" ? "2.4" : ""),
                         "season payment price " + payment.Item1 + " parsed for the preview purchase prompt");
                 }
             }

@@ -61,7 +61,8 @@ namespace BiliXbox
             season = await seasonTask ?? season;
             var stats = await statsTask;
             if (generation != _paywallGeneration || _disposed || watch != _watchCts || episode != _playingEpisodeItem) return;
-            string price = season?.PaymentPrice ?? "";
+            // Premium members pay payment.vip_price (e.g. 2.4 instead of 3.0).
+            string price = _api.CurrentUser?.IsPremium == true && season?.PaymentVipPrice.Length > 0 ? season.PaymentVipPrice : season?.PaymentPrice ?? "";
             bool bcoins = season?.PaymentAllowsBCoins ?? true;
             PlaybackError.Text = (notice.Length > 0 ? notice + "\n" : "")
                 + (price.Length > 0 ? "试看结束，请支付 " + price + (bcoins ? " B币" : " 元") + " 以继续观看" : "试看结束，请在 B 站购买后继续观看");

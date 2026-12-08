@@ -164,8 +164,8 @@ namespace BiliXbox.Services
             return detail;
         }
 
-        // Price of a paid film/season (payment.price, in yuan; forbid_bb=1 when
-        // B-coins cannot be used). Shown when a preview ends.
+        // Price of a paid film/season (payment.price, in yuan; vip_price for premium
+        // members; forbid_bb=1 when B-coins cannot be used). Shown when a preview ends.
         private void FillSeasonPayment(AccountSeasonDetail detail, JToken data)
         {
             var payment = data["payment"] as JObject;
@@ -174,6 +174,8 @@ namespace BiliXbox.Services
             decimal price;
             if (decimal.TryParse(Str(payment, "price"), NumberStyles.Number, CultureInfo.InvariantCulture, out price) && price > 0)
                 detail.PaymentPrice = price.ToString("0.##", CultureInfo.InvariantCulture);
+            if (decimal.TryParse(Str(payment, "vip_price"), NumberStyles.Number, CultureInfo.InvariantCulture, out price) && price > 0)
+                detail.PaymentVipPrice = price.ToString("0.##", CultureInfo.InvariantCulture);
             detail.PaymentAllowsBCoins = Number(payment["pay_type"], "forbid_bb") != 1;
         }
 

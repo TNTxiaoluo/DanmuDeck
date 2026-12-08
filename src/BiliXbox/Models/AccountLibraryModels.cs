@@ -44,6 +44,7 @@ namespace BiliXbox.Models
         public string Notice { get; set; } = "";
         // Paid films/seasons: price in yuan from payment.price ("" when free or unknown).
         public string PaymentPrice { get; set; } = "";
+        public string PaymentVipPrice { get; set; } = "";
         public bool PaymentAllowsBCoins { get; set; } = true;
         // Introduction shown in the player's 简介 page.
         public string SeasonTitle { get; set; } = "";
