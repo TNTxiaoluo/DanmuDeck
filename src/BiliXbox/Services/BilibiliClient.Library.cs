@@ -226,16 +226,42 @@ namespace BiliXbox.Services
                 if (!DrmDiagnosticsEnabled) throw new BilibiliApiException(-1, drmMessage);
                 var report = new System.Text.StringBuilder("drm-probe ep=" + Invariant(episodeId) + " | qn" + Invariant(quality) + "/fnval2000/fourk1: " + DescribeDrm(data));
                 JToken clear = null;
-                foreach (var probe in new[] { "&qn=80&fnval=16&fnver=0&fourk=0", "&qn=64&fnval=1&fnver=0&fourk=0" })
+                string ep = "?ep_id=" + Invariant(episodeId);
+                var probes = new[]
                 {
-                    report.Append(" | ").Append(probe.Substring(1).Replace("&fnver=0", "").Replace('&', '/')).Append(": ");
+                    Tuple.Create("web qn80/fnval16", "/pgc/player/web/playurl" + ep + "&qn=80&fnval=16&fnver=0&fourk=0"),
+                    Tuple.Create("web qn64/fnval1", "/pgc/player/web/playurl" + ep + "&qn=64&fnval=1&fnver=0&fourk=0"),
+                    // Parameters used by wiliwili (PC_APP, drm_tech_type=3) and PiliPlus (ogv playview, BROWSER, drm_tech_type=0).
+                    Tuple.Create("v2 pc_app", "/pgc/player/web/v2/playurl" + ep + "&qn=" + Invariant(quality)
+                        + "&fnval=4048&fnver=0&fourk=1&drm_tech_type=3&from_client=PC_APP&is_main_page=false&need_fragment=false&isGaiaAvoided=false&voice_balance=1&gaia_source="),
+                    Tuple.Create("ogv playview", "/ogv/player/playview" + ep + "&qn=" + Invariant(quality)
+                        + "&fnval=4048&fnver=0&fourk=1&biz_type=ogv&scene=normal&from_client=BROWSER&drm_tech_type=0&app_id=100&isGaiaAvoided=true&gaia_source=pre-load&voice_balance=1")
+                };
+                foreach (var probe in probes)
+                {
+                    report.Append(" | ").Append(probe.Item1).Append(": ");
                     try
                     {
-                        var probeData = RequirePgcData(await GetJsonAsync(Api + "/pgc/player/web/playurl?ep_id=" + Invariant(episodeId) + probe, ct));
-                        report.Append(DescribeDrm(probeData));
-                        if (clear == null && !Flag(probeData, "is_drm")) clear = probeData;
+                        var probeData = RequirePgcData(await GetJsonAsync(Api + probe.Item2, ct));
+                        var info = probeData["video_info"] as JObject ?? probeData;
+                        if (!ReferenceEquals(info, probeData)) report.Append("video_info ");
+                        if (Flag(probeData["arc"], "is_drm")) report.Append("arc.is_drm=1 ");
+                        report.Append(DescribeDrm(info));
+                        bool hasMedia = info["dash"] is JObject || (info["durl"] as JArray)?.Count > 0;
+                        if (clear == null && hasMedia && !Flag(info, "is_drm") && !Flag(probeData["arc"], "is_drm")) clear = info;
                     }
                     catch (BilibiliApiException error) { report.Append("apiCode=" + Invariant(error.Code)); }
+                }
+                if (clear == null && DrmMediaProbe != null)
+                {
+                    try
+                    {
+                        var media = await DrmMediaProbe(data, ct);
+                        report.Append(" | ").Append(media.Item2);
+                        if (media.Item1) clear = data;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception error) { report.Append(" | drm-media failed=" + error.GetType().Name); }
                 }
                 PublishPlaybackDiagnostic(report.ToString());
                 EnsureLibraryAccount(owner, ct);
@@ -410,6 +436,8 @@ namespace BiliXbox.Services
 
         // Test builds: when an episode reports DRM, retry lower-tier requests and describe the DRM fields.
         internal static bool DrmDiagnosticsEnabled { get; set; }
+        // Reads the head of the first video/audio track; Item1 is true when no encryption boxes were found.
+        internal static Func<JToken, CancellationToken, Task<Tuple<bool, string>>> DrmMediaProbe { get; set; }
 
         private static string DescribeDrm(JToken data)
         {
