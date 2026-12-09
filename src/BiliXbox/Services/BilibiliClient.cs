@@ -2360,6 +2360,9 @@ namespace BiliXbox.Services
                 case -412:
                 case -509: message = "B站触发了访问限制，请稍后重试，或在官方客户端完成验证。"; break;
                 case -404: message = "视频或内容不存在，可能已被删除。"; break;
+                // Region rights follow the console's own network exit, not the
+                // casting phone: a VPN on the phone does not change it.
+                case -10403: message = "该内容有地区限制，B站按 Xbox 当前网络所在地区判断为不可观看。手机开 VPN 不影响 Xbox，需要 Xbox 自己的网络位于可观看地区。"; break;
                 default: message = string.IsNullOrWhiteSpace(serverMessage) || serverMessage == "0"
                         ? "B站拒绝了该操作。" : serverMessage; break;
             }
