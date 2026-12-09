@@ -81,11 +81,12 @@ namespace BiliXbox
             try
             {
                 ScreenshotResult shot;
-                SetBusy(true);
+                bool busy = false;
                 try
                 {
                     if (ScreenshotCapturesPlayback)
                     {
+                        SetBusy(busy = true);
                         var session = _media.PlaybackSession;
                         resume = _wantsPlayback || session.PlaybackState == MediaPlaybackState.Playing;
                         if (resume) { _wantsPlayback = _resumeAfterOpen = false; _media.Pause(); ResetPlaybackBuffering(); }
@@ -97,13 +98,17 @@ namespace BiliXbox
                     }
                     else
                     {
+                        // The page is captured as it is: no busy ring or
+                        // status text until the picture has been taken.
+                        var image = await RenderPageAsync();
+                        SetBusy(busy = true);
                         SetStatus("正在截图…");
-                        shot = await CapturePageScreenshotAsync();
+                        shot = await EncodePageScreenshotAsync(image);
                     }
                     shot.FileName = ScreenshotStore.NewFileName(DateTimeOffset.Now);
                     shot.File = await ScreenshotStore.SaveAsync(shot.Png, shot.FileName);
                 }
-                finally { SetBusy(false); }
+                finally { if (busy) SetBusy(false); }
                 if (_disposed) return;
                 SetStatus("截图已保存");
                 bool keep = await ShowScreenshotDialogAsync(shot);
@@ -131,11 +136,23 @@ namespace BiliXbox
 
         // ---- Capture ------------------------------------------------------
 
-        private async Task<ScreenshotResult> CapturePageScreenshotAsync()
+        private double PageScreenshotScale()
         {
             double width = Math.Max(1, Root.ActualWidth), height = Math.Max(1, Root.ActualHeight);
-            double scale = Math.Min(ScreenshotMaximumWidth / width, ScreenshotMaximumHeight / height);
-            var image = await RenderElementAsync(Root, scale);
+            return Math.Min(ScreenshotMaximumWidth / width, ScreenshotMaximumHeight / height);
+        }
+
+        // The footer status line (e.g. the previous 截图已保存) is left out of the picture.
+        private async Task<RenderedElement> RenderPageAsync()
+        {
+            double opacity = StatusText.Opacity;
+            StatusText.Opacity = 0;
+            try { return await RenderElementAsync(Root, PageScreenshotScale()); }
+            finally { StatusText.Opacity = opacity; }
+        }
+
+        private async Task<ScreenshotResult> EncodePageScreenshotAsync(RenderedElement image)
+        {
             var device = CanvasDevice.GetSharedDevice();
             using (var bitmap = CanvasBitmap.CreateFromBytes(device, image.Pixels, image.Width, image.Height,
                 DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Premultiplied))
@@ -399,24 +416,35 @@ namespace BiliXbox
                 await preview.SetSourceAsync(memory);
             }
 
-            var body = new StackPanel { Spacing = 14, Width = 680 };
+            // The dialog is laid out in window units (960 x 540 on Xbox), not
+            // in the page's 1280 x 720 Viewbox. The QR row has a fixed height
+            // and the preview takes what is left, so the row is never pushed
+            // out of the dialog's scroll area.
+            const double rowHeight = 96, spacing = 12;
+            var bounds = Window.Current.Bounds;
+            double aspect = shot.Width / (double)Math.Max(1, shot.Height);
+            double previewHeight = Math.Max(120, Math.Min(360, bounds.Height - 240 - rowHeight - spacing));
+            double bodyWidth = Math.Max(460, Math.Min(Math.Min(640, bounds.Width - 200), previewHeight * aspect));
+            previewHeight = Math.Min(previewHeight, bodyWidth / aspect);
+            var body = new StackPanel { Spacing = spacing, Width = bodyWidth };
             body.Children.Add(new Border
             {
-                CornerRadius = new CornerRadius(12), Height = 680 * Math.Min(0.5625, shot.Height / (double)Math.Max(1, shot.Width)),
+                CornerRadius = new CornerRadius(10), Height = previewHeight, Width = Math.Min(bodyWidth, previewHeight * aspect),
+                HorizontalAlignment = HorizontalAlignment.Center,
                 Background = new ImageBrush { ImageSource = preview, Stretch = Stretch.Uniform }
             });
             var qrImage = new Image { Stretch = Stretch.Uniform };
             var qrBox = new Border
             {
-                Width = 112, Height = 112, CornerRadius = new CornerRadius(8), Padding = new Thickness(6),
+                Width = rowHeight, Height = rowHeight, CornerRadius = new CornerRadius(8), Padding = new Thickness(5),
                 Background = new SolidColorBrush(Colors.White), Child = qrImage
             };
-            var title = new TextBlock { Text = "手机扫码下载", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = light };
-            var lan = new TextBlock { Text = "请将手机与 Xbox 连接至同一局域网", FontSize = 14, Foreground = grey, TextWrapping = TextWrapping.Wrap };
-            var size = new TextBlock { Text = shot.Width + " × " + shot.Height + " · PNG", FontSize = 14, Foreground = grey };
-            var texts = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            var title = new TextBlock { Text = "手机扫码下载", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = light };
+            var lan = new TextBlock { Text = "请将手机与 Xbox 连接至同一局域网", FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap };
+            var size = new TextBlock { Text = shot.Width + " × " + shot.Height + " · PNG", FontSize = 12, Foreground = grey };
+            var texts = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
             texts.Children.Add(title); texts.Children.Add(lan); texts.Children.Add(size);
-            if (shot.Notice.Length > 0) texts.Children.Add(new TextBlock { Text = shot.Notice, FontSize = 13, Foreground = grey, TextWrapping = TextWrapping.Wrap });
+            if (shot.Notice.Length > 0) texts.Children.Add(new TextBlock { Text = shot.Notice, FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap, MaxLines = 2 });
             var row = new Grid { ColumnSpacing = 16 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -432,7 +460,7 @@ namespace BiliXbox
             var dialog = new ContentDialog
             {
                 Title = heading, Content = body, PrimaryButtonText = "重新截图", CloseButtonText = "完成",
-                DefaultButton = ContentDialogButton.Close, RequestedTheme = ElementTheme.Dark, RequiresPointer = RequiresPointer.Never,
+                DefaultButton = ContentDialogButton.None, RequestedTheme = ElementTheme.Dark, RequiresPointer = RequiresPointer.Never,
                 Background = new SolidColorBrush(Color.FromArgb(255, 0x18, 0x18, 0x1B)),
                 PrimaryButtonStyle = ScreenshotButtonStyle(Color.FromArgb(255, 0x33, 0x33, 0x36), Colors.White),
                 CloseButtonStyle = ScreenshotButtonStyle(Color.FromArgb(255, 0xED, 0xED, 0xED), Color.FromArgb(255, 0x11, 0x11, 0x14))
@@ -446,6 +474,10 @@ namespace BiliXbox
             dialog.Closed += (s, e) => { closed = true; _lastBack = DateTimeOffset.UtcNow; server?.Dispose(); };
             dialog.Opened += async (s, e) =>
             {
+                // No DefaultButton (it would repaint 完成 in the accent colour);
+                // 完成 is focused here instead.
+                var close = FindDescendant<Button>(dialog, "CloseButton");
+                close?.Focus(FocusState.Keyboard);
                 var started = await ScreenshotShareServer.StartAsync(shot.Png, shot.FileName);
                 // The server lives only while the dialog is open.
                 if (closed) { started?.Dispose(); return; }
@@ -471,13 +503,26 @@ namespace BiliXbox
             return keep;
         }
 
+        private static T FindDescendant<T>(DependencyObject root, string name) where T : FrameworkElement
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int index = 0; index < count; ++index)
+            {
+                var child = VisualTreeHelper.GetChild(root, index);
+                if (child is T match && match.Name == name) return match;
+                var found = FindDescendant<T>(child, name);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
         private static Style ScreenshotButtonStyle(Color background, Color foreground)
         {
             var style = new Style(typeof(Button));
             style.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(background)));
             style.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(foreground)));
             style.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch));
-            style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 44d));
+            style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 36d));
             style.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(8)));
             style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
             return style;
