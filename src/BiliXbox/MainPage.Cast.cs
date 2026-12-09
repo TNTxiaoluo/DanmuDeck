@@ -130,12 +130,13 @@ namespace BiliXbox
                 case "Seek":
                     double seconds = p.Value<double?>("seekTs") ?? p.Value<double?>("position") ?? 0;
                     var target = TimeSpan.FromSeconds(Math.Max(0, seconds));
-                    if (_directCastPlayer != null) _directCastPlayer.PlaybackSession.Position = target;
+                    if (_directCastPlayer != null) { _directCastPlayer.PlaybackSession.Position = target; _castDanmaku?.Reset(); }
                     else if (RemoteMediaSurface) { _media.PlaybackSession.Position = target; ShowControls(); }
                     break;
                 case "SwitchDanmaku":
                     bool open = p.Value<bool?>("open") ?? true;
-                    if (live) LiveHub.SetDanmakuFromCast(open);
+                    if (_castDirectToggleDanmaku != null) _castDirectToggleDanmaku(open);
+                    else if (live) LiveHub.SetDanmakuFromCast(open);
                     else
                     {
                         ApplyDanmakuEnabled(open);
@@ -226,43 +227,287 @@ namespace BiliXbox
             _videoReturnsToCreator = _videoReturnsToLibrary = false;
         }
 
+        // Plain DLNA (the phone app sometimes casts a CDN link instead of
+        // NVA). A Bilibili CDN path carries the cid; with the title the video
+        // is looked up and opened in the normal player. Otherwise the link
+        // plays full screen with the player's look, danmaku from the cid,
+        // LB/RB (hold for continuous) and ←/→ seeking.
         private async Task CastDirectUrlAsync(string url, string title)
         {
             Uri uri;
             if (!Uri.TryCreate(url ?? "", UriKind.Absolute, out uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
             { SetStatus("手机投屏的地址无法播放。"); return; }
+            long cid = CastUrlCid(uri);
+            PlaybackDiagnosticsLog.Record("cast-direct-url host=" + uri.Host + " path=" + uri.AbsolutePath + " cid=" + cid);
             await CloseCastBlockingPanelAsync();
             if (_dialogOpen) { SetStatus("收到投屏，请先关闭当前对话框。"); return; }
+            if (cid > 0 && !string.IsNullOrWhiteSpace(title))
+            {
+                SetStatus("手机投屏：正在查找「" + title + "」…");
+                var found = await FindCastVideoAsync(title, cid);
+                if (found != null)
+                {
+                    PlaybackDiagnosticsLog.Record("cast-direct-resolved bvid=" + found + " cid=" + cid);
+                    PrepareCastVideoSurface();
+                    await OpenVideoAsync(found, title, new CreatorPlaybackBookmark { Bvid = found, Title = title, Cid = cid, Quality = _preferredQuality, Playing = true });
+                    return;
+                }
+                SetStatus("");
+            }
             if (_watching) { PauseFromRemote(); GoHome(); }
             else if (_liveVisible && LiveHub.IsPlayingRoom) LiveHub.LeaveRoomFromCast();
-            var element = new MediaPlayerElement { AreTransportControlsEnabled = false, Stretch = Windows.UI.Xaml.Media.Stretch.Uniform, Height = 560 };
-            var player = new MediaPlayer { AutoPlay = true };
-            var toggle = CreateTvPanelRow("暂停 / 继续", () =>
+            await ShowCastDirectPlayerAsync(uri, title, cid);
+        }
+
+        private static long CastUrlCid(Uri uri)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(uri.AbsolutePath, @"/upgcxcode/\d+/\d+/(\d+)/");
+            long cid;
+            return match.Success && long.TryParse(match.Groups[1].Value, out cid) ? cid : 0;
+        }
+
+        // Search the title and keep the result whose part has this cid.
+        private async Task<string> FindCastVideoAsync(string title, long cid)
+        {
+            try
             {
-                try { if (player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) player.Pause(); else player.Play(); } catch (Exception) { }
+                using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(8)))
+                {
+                    var results = await _api.SearchAsync(title, 1, cts.Token);
+                    foreach (var item in results.Where(item => !string.IsNullOrWhiteSpace(item.Bvid)).Take(6))
+                    {
+                        var video = await _api.GetVideoAsync(item.Bvid, cts.Token);
+                        if (video.Cid == cid || video.Parts.Any(part => part.Cid == cid)) return video.Bvid;
+                    }
+                }
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            { PlaybackDiagnosticsLog.Record("cast-direct-resolve-failed error=" + ex.GetType().Name); }
+            return null;
+        }
+
+        private DanmakuOverlay _castDanmaku;
+
+        private async Task ShowCastDirectPlayerAsync(Uri uri, string title, long cid)
+        {
+            var white = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.White);
+            var dim = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xB7, 0xBE, 0xCE));
+            var pink = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFB, 0x72, 0x99));
+            double screenWidth = TvPanelLayer.ActualWidth > 0 ? TvPanelLayer.ActualWidth : 1920;
+            double screenHeight = TvPanelLayer.ActualHeight > 0 ? TvPanelLayer.ActualHeight : 1080;
+            var surface = new Grid { Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Black), Width = screenWidth, Height = screenHeight };
+            var element = new MediaPlayerElement { AreTransportControlsEnabled = false, Stretch = Windows.UI.Xaml.Media.Stretch.Uniform, IsTabStop = false };
+            surface.Children.Add(element);
+            var overlay = new DanmakuOverlay { IsHitTestVisible = false };
+            try { overlay.ApplySettings(_danmakuSettings, _danmakuCloudRules); } catch (Exception) { }
+            bool danmakuOn = _danmakuSettingsStore.LoadEnabled();
+            overlay.Visibility = danmakuOn ? Visibility.Visible : Visibility.Collapsed;
+            surface.Children.Add(overlay);
+            _castDanmaku = overlay;
+            // Bottom chrome like the player: gradient, title, progress, time, keys.
+            var chrome = new Grid { VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(72, 80, 72, 44) };
+            chrome.Background = new Windows.UI.Xaml.Media.LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1),
+                GradientStops =
+                {
+                    new Windows.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(0, 0, 0, 0), Offset = 0 },
+                    new Windows.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(220, 0, 0, 0), Offset = 1 }
+                }
+            };
+            var chromeStack = new StackPanel { Spacing = 14 };
+            chrome.Children.Add(chromeStack);
+            var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+            heading.Children.Add(new Border
+            {
+                Background = pink, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = "手机投屏", FontSize = 16, Foreground = white, FontWeight = Windows.UI.Text.FontWeights.SemiBold }
             });
-            var status = new TextBlock { Text = "正在打开…", Foreground = (Windows.UI.Xaml.Media.Brush)AppTheme.Resource("ThBFFB7BECE"), FontSize = 16 };
-            var content = new StackPanel { Spacing = 12 };
-            content.Children.Add(element); content.Children.Add(status); content.Children.Add(toggle);
-            player.MediaFailed += (s, e) => { var ignored = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => status.Text = "播放失败（" + e.Error + "）。这类投屏地址可能需要来源 App 的权限。"); };
-            player.PlaybackSession.PlaybackStateChanged += (s, e) => { var ignored = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-            { try { status.Text = s.PlaybackState == MediaPlaybackState.Playing ? "播放中" : s.PlaybackState == MediaPlaybackState.Paused ? "已暂停" : "正在缓冲…"; } catch (Exception) { } }); };
+            heading.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(title) ? "正在播放" : title, FontSize = 30, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
+                Foreground = white, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, MaxWidth = Math.Max(400, screenWidth - 400)
+            });
+            chromeStack.Children.Add(heading);
+            var progress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 6, Foreground = pink, Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(80, 255, 255, 255)) };
+            chromeStack.Children.Add(progress);
+            var infoRow = new Grid();
+            infoRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            infoRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var time = new TextBlock { FontSize = 20, Foreground = white, Text = "正在打开…" };
+            var keys = new TextBlock
+            {
+                FontSize = 18, Foreground = dim, HorizontalAlignment = HorizontalAlignment.Right,
+                Text = "A 暂停/继续    LB / ← 后退    RB / → 快进（按住连续）    X 弹幕    B 退出"
+            };
+            Grid.SetColumn(keys, 1);
+            infoRow.Children.Add(time); infoRow.Children.Add(keys);
+            chromeStack.Children.Add(infoRow);
+            surface.Children.Add(chrome);
+            var toast = new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(14),
+                Padding = new Thickness(28, 14, 28, 16), Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(190, 0, 0, 0)),
+                Visibility = Visibility.Collapsed, Child = new TextBlock { FontSize = 28, Foreground = white }
+            };
+            surface.Children.Add(toast);
+            // The panel needs one focusable row; it covers the whole picture so
+            // A anywhere toggles playback.
+            var player = new MediaPlayer { AutoPlay = true };
+            Button surfaceButton = null;
+            surfaceButton = CreateTvPanelRow("", () => TogglePlay());
+            surfaceButton.Opacity = 0; surfaceButton.Width = screenWidth; surfaceButton.Height = screenHeight; surfaceButton.Margin = new Thickness(0);
+            surface.Children.Insert(0, surfaceButton);
+
+            var clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+            DateTimeOffset lastActivity = DateTimeOffset.UtcNow, toastUntil = DateTimeOffset.MinValue;
+            void Wake() { lastActivity = DateTimeOffset.UtcNow; chrome.Opacity = 1; }
+            void Toast(string text) { ((TextBlock)toast.Child).Text = text; toast.Visibility = Visibility.Visible; toastUntil = DateTimeOffset.UtcNow.AddSeconds(1.2); }
+            void TogglePlay()
+            {
+                Wake();
+                try
+                {
+                    if (player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) { player.Pause(); Toast("已暂停"); }
+                    else { player.Play(); Toast("继续播放"); }
+                }
+                catch (Exception) { }
+            }
+            void Seek(double seconds)
+            {
+                Wake();
+                try
+                {
+                    var session = player.PlaybackSession;
+                    double duration = session.NaturalDuration.TotalSeconds;
+                    double target = Math.Max(0, session.Position.TotalSeconds + seconds);
+                    if (duration > 0) target = Math.Min(duration - 1, target);
+                    session.Position = TimeSpan.FromSeconds(target);
+                    overlay.Reset();
+                    Toast((seconds < 0 ? "⏪ " : "⏩ ") + MediaTimeFormatter.Format(TimeSpan.FromSeconds(target)));
+                }
+                catch (Exception) { }
+            }
+            void ToggleDanmaku()
+            {
+                danmakuOn = !danmakuOn;
+                overlay.Visibility = danmakuOn ? Visibility.Visible : Visibility.Collapsed;
+                Toast(danmakuOn ? "弹幕 开" : "弹幕 关");
+            }
+            _castDirectToggleDanmaku = open => { if (open != danmakuOn) ToggleDanmaku(); };
+            _castDirectSeek = Seek;
+
+            // Hold LB/RB: seek every 200 ms, faster the longer it is held.
+            var hold = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+            int holdDirection = 0; DateTimeOffset holdStart = DateTimeOffset.MinValue;
+            hold.Tick += (s, e) =>
+            {
+                bool held = false;
+                try
+                {
+                    var buttons = _activeGamepad?.GetCurrentReading().Buttons ?? Windows.Gaming.Input.GamepadButtons.None;
+                    held = (buttons & (holdDirection < 0 ? Windows.Gaming.Input.GamepadButtons.LeftShoulder : Windows.Gaming.Input.GamepadButtons.RightShoulder)) != 0;
+                }
+                catch (Exception) { }
+                if (!held) { hold.Stop(); holdDirection = 0; return; }
+                double elapsed = (DateTimeOffset.UtcNow - holdStart).TotalSeconds;
+                if (elapsed < 0.45) return;
+                Seek(holdDirection * (elapsed < 2 ? 5 : elapsed < 5 ? 15 : 30));
+            };
+            _tvPanelKeyHandler = (key, repeat) =>
+            {
+                if (key == Windows.System.VirtualKey.GamepadX) { if (!repeat) ToggleDanmaku(); return true; }
+                int direction = key == Windows.System.VirtualKey.GamepadLeftShoulder ? -1 : key == Windows.System.VirtualKey.GamepadRightShoulder ? 1 : 0;
+                if (direction == 0) return false;
+                if (repeat) return true;
+                Seek(direction * 10);
+                holdDirection = direction; holdStart = DateTimeOffset.UtcNow; hold.Start();
+                return true;
+            };
+            _tvPanelGridNavigation = (direction, focused) =>
+            {
+                if (direction == PlayerDirection.Left) Seek(-10);
+                else if (direction == PlayerDirection.Right) Seek(10);
+                else Wake();
+                return true;
+            };
+
+            player.MediaFailed += (s, e) => { var ignored = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => time.Text = "播放失败（" + e.Error + "）。这类投屏地址可能需要来源 App 的权限。"); };
+            clock.Tick += (s, e) =>
+            {
+                try
+                {
+                    var session = player.PlaybackSession;
+                    bool playing = session.PlaybackState == MediaPlaybackState.Playing;
+                    double duration = session.NaturalDuration.TotalSeconds, position = session.Position.TotalSeconds;
+                    overlay.Update(session.Position, playing && danmakuOn, session.PlaybackRate);
+                    if (duration > 0)
+                    {
+                        progress.Value = Math.Max(0, Math.Min(1, position / duration));
+                        time.Text = MediaTimeFormatter.Format(session.Position) + " / " + MediaTimeFormatter.Format(session.NaturalDuration)
+                            + (playing ? "" : session.PlaybackState == MediaPlaybackState.Paused ? "    已暂停" : "    正在缓冲…");
+                    }
+                    if (!playing) lastActivity = DateTimeOffset.UtcNow;
+                    chrome.Opacity = DateTimeOffset.UtcNow - lastActivity > TimeSpan.FromSeconds(4) ? 0 : 1;
+                    if (toast.Visibility == Visibility.Visible && DateTimeOffset.UtcNow > toastUntil) toast.Visibility = Visibility.Collapsed;
+                }
+                catch (Exception) { }
+            };
             element.SetMediaPlayer(player);
             player.Source = MediaSource.CreateFromUri(uri);
             _directCastPlayer = player;
-            PlaybackDiagnosticsLog.Record("cast-direct-url host=" + uri.Host);
+            if (cid > 0)
+            {
+                var ignored = LoadCastDanmakuAsync(overlay, cid);
+            }
+
+            // Full-screen: hide the panel's title row and padding meanwhile.
+            var titleRow = TvPanelTitle.Parent as FrameworkElement;
             double width = TvPanelBox.Width;
             var alignment = TvPanelBox.HorizontalAlignment;
+            var padding = TvPanelBox.Padding;
+            var background = TvPanelBox.Background;
             TvPanelBox.Width = double.NaN;
             TvPanelBox.HorizontalAlignment = HorizontalAlignment.Stretch;
-            try { await ShowTvPanelAsync("手机投屏" + (string.IsNullOrWhiteSpace(title) ? "" : " · " + title) + " · B 结束", content, new[] { toggle }, toggle); }
+            TvPanelBox.Padding = new Thickness(0);
+            TvPanelBox.Background = surface.Background;
+            if (titleRow != null) titleRow.Visibility = Visibility.Collapsed;
+            TvPanelScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            TvPanelScroll.VerticalScrollMode = ScrollMode.Disabled;
+            clock.Start();
+            try { await ShowTvPanelAsync("手机投屏", surface, new[] { surfaceButton }, surfaceButton); }
             finally
             {
+                clock.Stop(); hold.Stop();
+                _tvPanelKeyHandler = null; _tvPanelGridNavigation = null;
+                _castDirectToggleDanmaku = null; _castDirectSeek = null;
+                if (_castDanmaku == overlay) _castDanmaku = null;
                 if (_directCastPlayer == player) _directCastPlayer = null;
                 try { element.SetMediaPlayer(null); player.Pause(); player.Source = null; player.Dispose(); } catch (Exception) { }
+                try { overlay.Dispose(); } catch (Exception) { }
                 TvPanelBox.Width = width;
                 TvPanelBox.HorizontalAlignment = alignment;
+                TvPanelBox.Padding = padding;
+                TvPanelBox.Background = background;
+                if (titleRow != null) titleRow.Visibility = Visibility.Visible;
+                TvPanelScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                TvPanelScroll.VerticalScrollMode = ScrollMode.Enabled;
             }
+        }
+
+        private Action<bool> _castDirectToggleDanmaku;
+        private Action<double> _castDirectSeek;
+
+        private async Task LoadCastDanmakuAsync(DanmakuOverlay overlay, long cid)
+        {
+            try
+            {
+                var items = await _api.GetDanmakuAsync(cid);
+                if (_castDanmaku == overlay) overlay.Load(items);
+                PlaybackDiagnosticsLog.Record("cast-direct-danmaku cid=" + cid + " count=" + items.Count);
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            { PlaybackDiagnosticsLog.Record("cast-direct-danmaku-failed cid=" + cid + " error=" + ex.GetType().Name); }
         }
     }
 

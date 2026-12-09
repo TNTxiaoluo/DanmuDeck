@@ -1030,7 +1030,7 @@ namespace BiliXbox
             if (selected == null || !selected.IsEnabled || selected.Visibility != Visibility.Visible ||
                 selected.ActualWidth <= 0 || selected.ActualHeight <= 0)
             { GamepadFocusOutline.Visibility = Visibility.Collapsed; return; }
-            if (ReferenceEquals(selected, RefreshFeedButton)) { GamepadFocusOutline.Visibility = Visibility.Collapsed; return; }
+            if (ReferenceEquals(selected, RefreshFeedButton) || _directCastPlayer != null) { GamepadFocusOutline.Visibility = Visibility.Collapsed; return; }
 
             try
             {

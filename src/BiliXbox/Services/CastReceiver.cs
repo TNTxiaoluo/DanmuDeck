@@ -183,11 +183,13 @@ namespace BiliXbox.Services
                 if (answers.Count == 0) return;
                 string address = LanAddress() ?? Address;
                 if (string.IsNullOrEmpty(address)) return;
-                var socket = _ssdp;
-                if (socket == null) return;
-                using (var output = await socket.GetOutputStreamAsync(args.RemoteAddress, args.RemotePort))
-                using (var writer = new DataWriter(output))
+                if (_ssdp == null) return;
+                // The multicast listener cannot send unicast replies
+                // (E_ILLEGAL_METHOD_CALL); answer from a separate socket.
+                using (var reply = new DatagramSocket())
                 {
+                    await reply.ConnectAsync(args.RemoteAddress, args.RemotePort);
+                    var writer = new DataWriter(reply.OutputStream);
                     foreach (var answer in answers)
                     {
                         writer.WriteString("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nDATE: " + HttpDate() + "\r\nEXT:\r\nLOCATION: "
@@ -197,6 +199,7 @@ namespace BiliXbox.Services
                     }
                     writer.DetachStream();
                 }
+                PlaybackDiagnosticsLog.Record("cast-ssdp-reply st=" + st + " to=" + args.RemoteAddress.CanonicalName);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             { PlaybackDiagnosticsLog.Record("cast-ssdp-reply-failed hresult=" + ex.HResult.ToString("X8")); }
@@ -277,6 +280,10 @@ namespace BiliXbox.Services
                     }
                     body = Encoding.UTF8.GetString(buffer, 0, read);
                 }
+                string agent, soap;
+                headers.TryGetValue("User-Agent", out agent); headers.TryGetValue("SOAPACTION", out soap);
+                PlaybackDiagnosticsLog.Record("cast-http " + method + " " + path.Split('?')[0] + (string.IsNullOrEmpty(soap) ? "" : " action=" + soap.Trim('"'))
+                    + " ua=" + (agent ?? "-"));
                 await HandleHttpAsync(output, method, path, headers, body);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
@@ -397,7 +404,8 @@ namespace BiliXbox.Services
                     _pendingUri = WebUtility.HtmlDecode(XmlValue(body, "CurrentURI"));
                     string meta = WebUtility.HtmlDecode(XmlValue(body, "CurrentURIMetaData"));
                     _pendingTitle = WebUtility.HtmlDecode(XmlValue(meta, "dc:title"));
-                    PlaybackDiagnosticsLog.Record("cast-dlna-uri host=" + SafeHost(_pendingUri));
+                    PlaybackDiagnosticsLog.Record("cast-dlna-uri host=" + SafeHost(_pendingUri) + " nvaExt=" + (NvaExtContent(_pendingUri) != null)
+                        + " meta=" + System.Text.RegularExpressions.Regex.Replace(meta.Length > 700 ? meta.Substring(0, 700) : meta, @"\s+", " "));
                     // Most senders follow with Play; some never do.
                     var uri = _pendingUri; var title = _pendingTitle;
                     var ignored = Task.Delay(1500).ContinueWith(_ => { if (_pendingUri == uri) StartPendingUri(title); });
