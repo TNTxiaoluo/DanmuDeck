@@ -54,6 +54,19 @@ namespace BiliXbox.Services
         // The phone app only offers 官方投屏 (NVA: danmaku, speed, 1080P) to a renderer
         // named exactly "我的小电视" with a TV-style UDN ("XY" + 35 [0-9A-Z]);
         // anything else is downgraded to plain 720P DLNA.
+        private const string PhoneAccountKey = "castPhoneAccountPlayback";
+
+        // Opt-in: casts play with the phone account's access grant (off by default).
+        internal static bool PhoneAccountPlayback
+        {
+            get
+            {
+                try { return ApplicationData.Current.LocalSettings.Values[PhoneAccountKey] is bool value && value; }
+                catch (Exception) { return false; }
+            }
+            set { try { ApplicationData.Current.LocalSettings.Values[PhoneAccountKey] = value; } catch (Exception) { } }
+        }
+
         internal static string DeviceName => "我的小电视";
 
         private static string Uuid
@@ -588,6 +601,8 @@ namespace BiliXbox.Services
         internal async Task OnNvaCommandAsync(NvaSession session, string method, uint counter, JObject parameters)
         {
             PlaybackDiagnosticsLog.Record("cast-nva-command " + method + " #" + counter + " " + Redact(parameters));
+            if ((method == "Play" || method == "PlayUrl") && parameters != null)
+                PlaybackDiagnosticsLog.Record("cast-nva-fields " + method + " " + string.Join(",", parameters.Properties().Select(item => item.Name + ":" + item.Value.Type)));
             if (method == "GetVolume") { session.SendResult(counter, new JObject { ["volume"] = SafeStatus().Volume }); return; }
             // Acknowledge first: the phone waits for the reply before it shows
             // the remote-control screen.

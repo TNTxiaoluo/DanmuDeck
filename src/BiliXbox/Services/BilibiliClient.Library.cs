@@ -228,12 +228,15 @@ namespace BiliXbox.Services
             CheckId(episodeId, nameof(episodeId));
             if (quality <= 0) throw new ArgumentOutOfRangeException(nameof(quality));
             if (!Enum.IsDefined(typeof(PlaybackAudioMode), audioMode)) throw new ArgumentOutOfRangeException(nameof(audioMode));
-            long owner = RequireLibraryAccount();
+            // A phone cast grant plays with the phone account's rights; the
+            // console does not need to be signed in for it.
+            var granted = await TryCastPlaybackJsonAsync(0, episodeId, Invariant(quality), "2000", ct);
+            long owner = granted != null ? 0 : RequireLibraryAccount();
             // PGC rights are evaluated by the official episode endpoint. Never
             // replace a rejected episode with its UGC BV playback endpoint.
-            var data = RequirePgcData(await GetJsonAsync(Api + "/pgc/player/web/playurl?ep_id=" + Invariant(episodeId)
+            var data = RequirePgcData(granted ?? await GetJsonAsync(Api + "/pgc/player/web/playurl?ep_id=" + Invariant(episodeId)
                 + "&qn=" + Invariant(quality) + "&fnval=2000&fnver=0&fourk=1", ct));
-            EnsureLibraryAccount(owner, ct);
+            if (granted == null) EnsureLibraryAccount(owner, ct);
             // Paid episodes return a short preview stream. Play it and let the
             // player show the purchase prompt when it ends.
             bool preview = Flag(data, "is_preview");
@@ -258,7 +261,7 @@ namespace BiliXbox.Services
                 }
                 else report += " | drm-media unavailable";
                 if (DrmDiagnosticsEnabled) PublishPlaybackDiagnostic(report);
-                EnsureLibraryAccount(owner, ct);
+                if (granted == null) EnsureLibraryAccount(owner, ct); else ct.ThrowIfCancellationRequested();
                 if (!clear) throw new BilibiliApiException(-1, DrmDiagnosticsEnabled ? drmMessage + "\n[诊断] " + report : drmMessage);
             }
             var dash = data["dash"] as JObject;
@@ -267,7 +270,7 @@ namespace BiliXbox.Services
                 .Where(track => Number(track, "id") > 0).ToList();
             var capabilities = await FilterPlaybackCapabilitiesAsync(data, videos, ct);
             PublishTrackCatalogue(data, capabilities, quality);
-            EnsureLibraryAccount(owner, ct);
+            if (granted == null) EnsureLibraryAccount(owner, ct); else ct.ThrowIfCancellationRequested();
             var hardware = capabilities.HardwareHevc;
             var fourKDisplay = capabilities.FourKDisplay;
             var hdr10Display = capabilities.Hdr10Display;
@@ -275,7 +278,7 @@ namespace BiliXbox.Services
             var unknownQualities = capabilities.UnknownQualities;
             videos = capabilities.Allowed;
             var audioSelection = await SelectPlaybackAudioAsync(data, audioMode, ct);
-            EnsureLibraryAccount(owner, ct);
+            if (granted == null) EnsureLibraryAccount(owner, ct); else ct.ThrowIfCancellationRequested();
             var audio = audioSelection.Selected;
             if (videos.Count == 0 || audio == null)
             {

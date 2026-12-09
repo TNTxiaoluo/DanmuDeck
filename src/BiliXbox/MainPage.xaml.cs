@@ -1728,8 +1728,9 @@ namespace BiliXbox
         {
             if (_video == null || _watchCts == null) return;
             var option = _playback?.AvailableQualities.FirstOrDefault(item => item.Id == quality);
-            if (option == null || !option.IsAvailable || PlaybackQualityEntitlement.Badge(option, _api.IsLoggedIn,
-                _api.CurrentUser?.IsPremium == true).Length > 0) return;
+            bool castGranted = _api.HasCastGrantFor(_currentCid, _playingEpisodeItem?.EpisodeId ?? 0);
+            if (option == null || !option.IsAvailable || (!castGranted && PlaybackQualityEntitlement.Badge(option, _api.IsLoggedIn,
+                _api.CurrentUser?.IsPremium == true).Length > 0)) return;
             // Dolby Vision applies to this video only and never becomes the
             // default quality for later videos.
             if (quality != DolbyVisionQuality)
@@ -1779,6 +1780,8 @@ namespace BiliXbox
 
         private void GoHome(bool loadLive = true)
         {
+            // Leaving the player ends any phone-account cast grant.
+            _api.CastGrant = null;
             HideLiveSection();
             Cancel(ref _qualityCts);
             ++_textInputRequest;

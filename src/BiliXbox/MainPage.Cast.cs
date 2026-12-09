@@ -44,6 +44,7 @@ namespace BiliXbox
         private void StopCastReceiver()
         {
             var receiver = _cast; _cast = null;
+            _api.CastGrant = null;
             try { receiver?.Dispose(); } catch (Exception) { }
         }
 
@@ -94,11 +95,13 @@ namespace BiliXbox
             var playback = _playback;
             if (playback == null || playback.QualityId <= 0) return null;
             bool loggedIn = _api.IsLoggedIn, premium = _api.CurrentUser?.IsPremium == true;
+            // With a phone grant the server already filtered tiers by the phone account.
+            bool granted = _api.HasCastGrantFor(_currentCid, _playingEpisodeItem?.EpisodeId ?? 0);
             var list = new JArray();
             foreach (var option in playback.AvailableQualities)
             {
                 if (option == null || !option.IsVisible || !option.IsAvailable) continue;
-                if (PlaybackQualityEntitlement.Badge(option, loggedIn, premium).Length > 0) continue;
+                if (!granted && PlaybackQualityEntitlement.Badge(option, loggedIn, premium).Length > 0) continue;
                 list.Add(new JObject
                 {
                     ["description"] = option.Label, ["displayDesc"] = option.Label, ["needLogin"] = option.RequiresLogin,
@@ -169,6 +172,7 @@ namespace BiliXbox
                     else if (live) LiveHub.SetPlayingFromCast(true);
                     break;
                 case "Stop":
+                    _api.CastGrant = null;
                     if (_directCastPlayer != null) FinishTvPanel(false);
                     else if (_watching) { PauseFromRemote(); GoHome(); }
                     else if (live) LiveHub.LeaveRoomFromCast();
@@ -223,6 +227,10 @@ namespace BiliXbox
             long cid = CastNumber(p, "cid");
             double seek = Math.Max(0, Math.Min(604800, p.Value<double?>("seekTs") ?? p.Value<double?>("sk") ?? 0));
             _castContentType = Math.Max(1, CastNumber(p, "contentType"));
+            // Phone-account playback: the access key stays in memory for this cast only.
+            string accessKey = CastReceiver.PhoneAccountPlayback ? (p.Value<string>("accessKey") ?? p.Value<string>("access_key") ?? "") : "";
+            long desireQn = CastNumber(p, "userDesireQn", "qn");
+            _api.CastGrant = null;
             _castSeasonId = CastNumber(p, "seasonId", "season_id");
             PlaybackDiagnosticsLog.Record("cast-play room=" + room + " ep=" + epid + " aid=" + aid + " cid=" + cid + " seek=" + seek.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
             if (room > 0)
@@ -242,9 +250,12 @@ namespace BiliXbox
                     var season = await _api.GetPublicSeasonDetailAsync(0, epid);
                     var item = season.Episodes.FirstOrDefault(episode => episode.EpisodeId == epid);
                     if (item == null || !item.IsPlayable) { SetStatus(item?.UnavailableReason ?? "手机投屏的剧集暂不可播放。"); return; }
+                    bool episodeGrant = accessKey.Length > 0;
+                    if (episodeGrant) _api.CastGrant = new CastPlaybackGrant(accessKey, aid, cid > 0 ? cid : item.Cid, epid, _castSeasonId);
+                    PlaybackDiagnosticsLog.Record("cast-grant mode=" + (episodeGrant ? "phone-account" : "console-account") + " ep=" + epid);
                     await OpenVideoAsync(item.Bvid, item.Title, new CreatorPlaybackBookmark
                     {
-                        Bvid = item.Bvid, Title = item.Title, Episode = item, Cid = item.Cid, Quality = _preferredQuality,
+                        Bvid = item.Bvid, Title = item.Title, Episode = item, Cid = item.Cid, Quality = episodeGrant && desireQn > 0 ? (int)desireQn : _preferredQuality,
                         Playing = true, Position = TimeSpan.FromSeconds(seek)
                     });
                 }
@@ -255,9 +266,12 @@ namespace BiliXbox
             if (string.IsNullOrWhiteSpace(bvid) || !System.Text.RegularExpressions.Regex.IsMatch(bvid, "^BV[0-9A-Za-z]{10}$"))
                 bvid = aid > 0 ? BvidConverter.FromAid(aid) : null;
             if (bvid == null) { SetStatus("暂不支持这种投屏内容。"); return; }
+            bool videoGrant = accessKey.Length > 0 && aid > 0 && cid > 0;
+            if (videoGrant) _api.CastGrant = new CastPlaybackGrant(accessKey, aid, cid, 0, _castSeasonId);
+            PlaybackDiagnosticsLog.Record("cast-grant mode=" + (videoGrant ? "phone-account" : "console-account") + " aid=" + aid + " desireQn=" + desireQn);
             await OpenVideoAsync(bvid, title, new CreatorPlaybackBookmark
             {
-                Bvid = bvid, Title = title, Cid = cid, Quality = _preferredQuality, Playing = true, Position = TimeSpan.FromSeconds(seek)
+                Bvid = bvid, Title = title, Cid = cid, Quality = videoGrant && desireQn > 0 ? (int)desireQn : _preferredQuality, Playing = true, Position = TimeSpan.FromSeconds(seek)
             });
         }
 

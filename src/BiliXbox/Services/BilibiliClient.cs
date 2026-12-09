@@ -1115,6 +1115,12 @@ namespace BiliXbox.Services
 
         private async Task<JObject> GetPlaybackJsonAsync(Dictionary<string, string> parameters, CancellationToken ct)
         {
+            long grantCid;
+            if (long.TryParse(parameters.TryGetValue("cid", out var cidText) ? cidText : "", NumberStyles.Integer, CultureInfo.InvariantCulture, out grantCid))
+            {
+                var granted = await TryCastPlaybackJsonAsync(grantCid, 0, parameters["qn"], parameters["fnval"], ct);
+                if (granted != null) return granted;
+            }
             try
             {
                 var response = await GetSignedJsonAsync("/x/player/wbi/playurl", parameters, ct);
