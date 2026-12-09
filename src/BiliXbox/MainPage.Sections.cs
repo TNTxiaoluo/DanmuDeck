@@ -27,10 +27,36 @@ namespace BiliXbox
         private Control[] SectionButtons => new Control[] { LiveSectionButton, HomeButton,
             PopularSectionButton, AnimationSectionButton, FilmSectionButton };
 
+        // HDR live rooms: switch the HDMI output like an HDR10 video, and back
+        // to the normal output when the room stops playing HDR.
+        private async Task<bool> LiveHdrDisplayAsync(bool hdr, int width, int height)
+        {
+            try
+            {
+                if (!hdr) { await ResetPlaybackDisplayAsync(); return false; }
+                var info = new PlaybackInfo
+                {
+                    IsHdr10 = true, Hdr10DisplayVerified = true, FourKDisplayVerified = true, QualityId = 125,
+                    VideoWidth = width > 0 ? width : 3840, VideoHeight = height > 0 ? height : 2160,
+                    VideoFrameRate = 60, VideoBitsPerChannel = 10
+                };
+                bool ready = await PlaybackDisplay.PrepareAsync(info, CancellationToken.None);
+                PlaybackDiagnosticsLog.Record("live-hdr-display ready=" + ready + " " + PlaybackDisplay.Diagnostic
+                    + (ready ? "" : " reason=" + PlaybackDisplay.FailureReason));
+                return ready;
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                PlaybackDiagnosticsLog.Record("live-hdr-display failed hresult=" + ex.HResult.ToString("X8"));
+                return false;
+            }
+        }
+
         private void InitializeSections()
         {
             LiveHub.Initialize(_api);
             LiveHub.RequestTextInputAsync = ShowLiveInlineInputAsync;
+            LiveHub.HdrDisplayRequested = LiveHdrDisplayAsync;
             LiveHub.LoginRequested += async () =>
             {
                 if (!_disposed && _liveVisible && !_dialogOpen) await ShowLoginAsync();

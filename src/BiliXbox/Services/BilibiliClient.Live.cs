@@ -112,12 +112,15 @@ namespace BiliXbox.Services
             };
         }
 
-        public async Task<LivePlayback> GetLivePlaybackAsync(long roomId, int qualityId = 10000, CancellationToken ct = default(CancellationToken))
+        public async Task<LivePlayback> GetLivePlaybackAsync(long roomId, int qualityId = 10000, CancellationToken ct = default(CancellationToken),
+            bool hdr = false)
         {
             CheckId(roomId, nameof(roomId));
             if (qualityId < 0 || qualityId > 100000) throw new ArgumentOutOfRangeException(nameof(qualityId));
+            // codec=0,1 and hdr_type=0,1 ask for the HEVC HDR variant beside the
+            // AVC SDR one. Only streamers who broadcast HDR return it.
             var data = RequireData(await LiveGetAsync("/xlive/web-room/v2/index/getRoomPlayInfo?room_id=" + Invariant(roomId)
-                + "&protocol=1&format=1,2&codec=0&platform=web&ptype=16&qn=" + Invariant(qualityId), roomId, ct));
+                + "&protocol=1&format=1,2&codec=0,1&hdr_type=0,1&platform=web&ptype=16&qn=" + Invariant(qualityId), roomId, ct));
             if (Number(data, "live_status") != 1) throw new BilibiliApiException(-1, "主播当前未开播。");
             if (data.Value<bool?>("is_hidden") == true || data.Value<bool?>("is_locked") == true
                 || data.Value<bool?>("encrypted") == true && data.Value<bool?>("pwd_verified") != true)
@@ -128,17 +131,38 @@ namespace BiliXbox.Services
             var play = playInfo?["playurl"] as JObject;
             var streams = play?["stream"] as JArray;
             if (streams == null) throw LiveFormatError("直播播放源");
-            var candidates = new List<Tuple<int, JToken, string>>();
+            var sdr = new List<Tuple<int, JToken, string>>();
+            var hdrCandidates = new List<Tuple<int, JToken, string>>();
             foreach (var stream in streams.Where(item => Str(item, "protocol_name") == "http_hls"))
                 foreach (var format in stream["format"] as JArray ?? new JArray())
                 {
                     string formatName = Str(format, "format_name");
                     if (formatName != "ts" && formatName != "fmp4") continue;
                     foreach (var codec in format["codec"] as JArray ?? new JArray())
-                        if (Str(codec, "codec_name") == "avc" && codec.Value<bool?>("drm") != true
-                            && Number(codec, "hdr_type") == 0 && Number(codec, "dolby_type") == 0)
-                            candidates.Add(Tuple.Create(formatName == "fmp4" ? 0 : 1, codec, formatName));
+                    {
+                        if (codec.Value<bool?>("drm") == true || Number(codec, "dolby_type") != 0) continue;
+                        string name = Str(codec, "codec_name");
+                        var entry = Tuple.Create(formatName == "fmp4" ? 0 : 1, codec, formatName);
+                        if (name == "avc" && Number(codec, "hdr_type") == 0) sdr.Add(entry);
+                        // Xbox decodes HEVC (never AV1). HDR is always 10-bit HEVC.
+                        else if (name == "hevc" && Number(codec, "hdr_type") != 0) hdrCandidates.Add(entry);
+                    }
                 }
+            var catalogue = play["g_qn_desc"] as JArray ?? new JArray();
+            var qualities = LiveQualities(sdr, catalogue, false).Concat(LiveQualities(hdrCandidates, catalogue, true)).ToList();
+            if (hdrCandidates.Count > 0 && DrmDiagnosticsEnabled)
+                PublishPlaybackDiagnostic("live-hdr-available room=" + Invariant(actualRoom) + " "
+                    + string.Join(" | ", hdrCandidates.Select(value => value.Item3 + " qn=" + Invariant(Number(value.Item2, "current_qn"))
+                        + " hdr_type=" + Invariant(Number(value.Item2, "hdr_type")) + " accept=" + ClipText((value.Item2["accept_qn"] ?? "").ToString(Newtonsoft.Json.Formatting.None), 80))));
+            var playback = hdr ? BuildLivePlayback(hdrCandidates, qualityId, actualRoom, qualities, true) : null;
+            playback = playback ?? BuildLivePlayback(sdr, qualityId, actualRoom, qualities, false);
+            if (playback != null) return playback;
+            throw new BilibiliApiException(-1, "B站未提供本机可播放的 HLS 直播源，请稍后重试。");
+        }
+
+        private static LivePlayback BuildLivePlayback(List<Tuple<int, JToken, string>> candidates, int qualityId, long actualRoom,
+            IReadOnlyList<LiveQuality> qualities, bool hdr)
+        {
             // Honour the requested quality before choosing a container. At the
             // same quality prefer modern fMP4 HLS, then retain TS as backup.
             foreach (var candidate in candidates.OrderBy(value => Number(value.Item2, "current_qn") == qualityId ? 0 : 1)
@@ -164,20 +188,38 @@ namespace BiliXbox.Services
                         && parsed.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)) urls.Add(address);
                 }
                 if (urls.Count == 0) continue;
-                var accepted = new HashSet<int>((codec["accept_qn"] as JArray ?? new JArray()).Where(value => value.Type == JTokenType.Integer)
-                    .Select(value => value.Value<int>()).Where(value => value > 0));
-                accepted.Add(current);
-                // Only show quality IDs supported by this actual SDR AVC stream, never the global catalogue alone.
-                var qualities = (play["g_qn_desc"] as JArray ?? new JArray()).Where(value => accepted.Contains((int)Number(value, "qn"))
-                    && Number(value, "hdr_type") == 0 && Number(value, "eotf") == 0 && (int)Number(value, "qn") != 30000)
-                    .Select(value => new LiveQuality { Id = (int)Number(value, "qn"), Label = PlainText(Str(value, "desc")) })
-                    .GroupBy(value => value.Id).Select(group => group.First()).OrderByDescending(value => value.Id).ToList();
-                string label = qualities.FirstOrDefault(value => value.Id == current)?.Label;
-                if (string.IsNullOrWhiteSpace(label)) label = "画质 " + Invariant(current);
+                string label = qualities.FirstOrDefault(value => value.Id == current && value.Hdr == hdr)?.Label;
+                if (string.IsNullOrWhiteSpace(label)) label = (hdr ? "HDR " : "画质 ") + Invariant(current);
                 return new LivePlayback { RoomId = actualRoom, Url = urls[0], BackupUrls = urls.Skip(1).Distinct().ToList(),
-                    QualityId = current, QualityLabel = label, Codec = "avc", Format = candidate.Item3, Qualities = qualities };
+                    QualityId = current, QualityLabel = label, Codec = hdr ? "hevc" : "avc", Format = candidate.Item3, Qualities = qualities,
+                    IsHdr = hdr, HdrType = hdr ? (int)Number(codec, "hdr_type") : 0 };
             }
-            throw new BilibiliApiException(-1, "B站未提供本机可播放的 HLS 直播源，请稍后重试。");
+            return null;
+        }
+
+        // Only show quality IDs supported by an actual stream of the matching
+        // kind (SDR AVC or HDR HEVC), never the global catalogue alone.
+        private static IEnumerable<LiveQuality> LiveQualities(List<Tuple<int, JToken, string>> candidates, JArray catalogue, bool hdr)
+        {
+            if (candidates.Count == 0) return Enumerable.Empty<LiveQuality>();
+            var accepted = new HashSet<int>();
+            foreach (var candidate in candidates)
+            {
+                foreach (var value in candidate.Item2["accept_qn"] as JArray ?? new JArray())
+                    if (value.Type == JTokenType.Integer && value.Value<int>() > 0) accepted.Add(value.Value<int>());
+                if (Number(candidate.Item2, "current_qn") > 0) accepted.Add((int)Number(candidate.Item2, "current_qn"));
+            }
+            var list = catalogue.Where(value => accepted.Contains((int)Number(value, "qn")) && (int)Number(value, "qn") != 30000
+                    && (hdr ? Number(value, "hdr_type") != 0 : Number(value, "hdr_type") == 0 && Number(value, "eotf") == 0))
+                .Select(value => new LiveQuality { Id = (int)Number(value, "qn"), Label = PlainText(Str(value, "desc")), Hdr = hdr })
+                .GroupBy(value => value.Id).Select(group => group.First()).OrderByDescending(value => value.Id).ToList();
+            // The catalogue may omit an HDR entry for a stream that exists.
+            if (hdr && list.Count == 0)
+                list = candidates.Select(value => (int)Number(value.Item2, "current_qn")).Where(value => value > 0).Distinct()
+                    .Select(value => new LiveQuality { Id = value, Label = "HDR " + Invariant(value), Hdr = true }).ToList();
+            foreach (var item in list.Where(item => hdr && item.Label.IndexOf("HDR", StringComparison.OrdinalIgnoreCase) < 0))
+                item.Label += " HDR";
+            return list;
         }
 
         public async Task<LiveDanmakuConnection> GetLiveDanmakuConnectionAsync(long roomId, CancellationToken ct = default(CancellationToken))

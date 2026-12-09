@@ -227,7 +227,7 @@ namespace BiliXbox.Controls
         {
             _preferredLiveHost = host ?? "";
             if (!string.IsNullOrEmpty(host)) _failedLiveHosts.Remove(host);
-            Run(() => ChangeQualityAsync(_playback?.QualityId ?? 10000));
+            Run(() => ChangeQualityAsync(_playback?.QualityId ?? 10000, _playback?.IsHdr == true));
         }
     }
 }

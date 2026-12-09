@@ -274,7 +274,8 @@ namespace BiliXbox
                     _playerInput.ConfirmKeyUp(DateTimeOffset.UtcNow);
                     _tvPanelGate?.KeyUp();
                 }
-                if (frame.Direction.HasValue)
+                if (frame.Direction.HasValue && SuppressHistoryChordDirection(reading, frame.Direction.Value)) { }
+                else if (frame.Direction.HasValue)
                 {
                     ++_rawGamepadActions;
                     _lastRawGamepadDirection = frame.Direction.Value.ToString();

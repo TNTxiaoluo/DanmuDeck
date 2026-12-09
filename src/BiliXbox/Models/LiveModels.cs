@@ -40,6 +40,8 @@ namespace BiliXbox.Models
     {
         public int Id { get; set; }
         public string Label { get; set; } = "";
+        // HEVC HDR stream; it can share its qn with an SDR quality.
+        public bool Hdr { get; set; }
     }
 
     public sealed class LivePlayback
@@ -52,6 +54,8 @@ namespace BiliXbox.Models
         public string Codec { get; set; } = "";
         public string Format { get; set; } = "";
         public IReadOnlyList<LiveQuality> Qualities { get; set; } = Array.Empty<LiveQuality>();
+        public bool IsHdr { get; set; }
+        public int HdrType { get; set; }
     }
 
     public sealed class LiveDanmakuHost

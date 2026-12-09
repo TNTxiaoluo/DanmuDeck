@@ -38,6 +38,7 @@ namespace BiliXbox.Controls
             if (_liveReloadInFlight || !IsPlayingRoom || _room == null) return;
             int generation = _roomGeneration;
             int quality = _playback?.QualityId > 0 ? _playback.QualityId : 10000;
+            bool hdr = _playback?.IsHdr == true;
             double position = 0; string state = "none";
             try { if (_player != null) { position = _player.PlaybackSession.Position.TotalSeconds; state = _player.PlaybackSession.PlaybackState.ToString(); } }
             catch (Exception) { }
@@ -47,7 +48,7 @@ namespace BiliXbox.Controls
                 + " liveClockMin=" + (_liveClock.Elapsed.TotalMinutes).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
             MarkLiveHostFailed(reason);
             _liveReloadInFlight = true;
-            try { await LoadPlaybackAsync(quality, generation); }
+            try { await LoadPlaybackAsync(quality, generation, hdr); }
             catch (Exception ex) { RecordLive("auto-reload-failed", ex); }
             finally { _liveReloadInFlight = false; }
         }
@@ -92,7 +93,7 @@ namespace BiliXbox.Controls
             finally { if (browseOwner == _browseCts) { _browseBusy = false; UpdateBrowseActions(); } }
         }
 
-        private async Task LoadPlaybackAsync(int quality, int roomGeneration)
+        private async Task LoadPlaybackAsync(int quality, int roomGeneration, bool hdr = false)
         {
             if (!RoomCurrent(roomGeneration)) return;
             int attempt = ++_playGeneration;
@@ -102,8 +103,22 @@ namespace BiliXbox.Controls
             _watchNotice.Text = "正在读取直播信息…";
             try
             {
-                var playback = await _api.GetLivePlaybackAsync(roomId, quality, owner.Token);
+                var playback = await _api.GetLivePlaybackAsync(roomId, quality, owner.Token, hdr);
                 if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
+                string hdrNotice = "";
+                if (playback.IsHdr)
+                {
+                    _watchNotice.Text = "正在连接 HDR 直播视频…";
+                    _hdrFailure = "";
+                    var hdrCandidates = new[] { playback.Url }.Concat(playback.BackupUrls ?? Array.Empty<string>())
+                        .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToArray();
+                    if (await AttachHdrAsync(playback, hdrCandidates, roomId, roomGeneration, attempt, owner.Token)) return;
+                    if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
+                    // HDR could not start: keep watching in SDR.
+                    hdrNotice = "HDR 播放失败" + (string.IsNullOrWhiteSpace(_hdrFailure) ? "" : "（" + _hdrFailure + "）") + "，已改用 SDR。";
+                    playback = await _api.GetLivePlaybackAsync(roomId, quality, owner.Token);
+                    if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
+                }
                 _watchNotice.Text = "正在连接直播视频…";
                 var candidates = await RankLiveCandidatesAsync(new[] { playback.Url }.Concat(playback.BackupUrls ?? Array.Empty<string>())
                     .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToArray(), roomId, owner.Token);
@@ -161,7 +176,7 @@ namespace BiliXbox.Controls
                         _surface.SetMediaPlayer(player); player.Source = media;
                         _qualityButton.Content = string.IsNullOrWhiteSpace(playback.QualityLabel) ? "画质" : playback.QualityLabel;
                         if (_wantsPlay) player.Play();
-                        _watchNotice.Text = "正在缓冲直播视频…";
+                        _watchNotice.Text = hdrNotice.Length > 0 ? hdrNotice : "正在缓冲直播视频…";
                         failure = null; attached = true; break;
                     }
                     catch (OperationCanceledException) { if (adopted) DisposeMedia(); throw; }
@@ -328,7 +343,7 @@ namespace BiliXbox.Controls
             try { _liveSettingsStore.SaveEnabled(_danmaku); } catch (Exception ex) { _watchNotice.Text = "弹幕开关已生效，但保存失败：" + Friendly(ex); }
             RefreshLiveDanmakuSettings();
         }
-        private void DisposeMedia()
+        private void DisposeMedia(bool keepHdrDisplay = false)
         {
             var player = _player; _player = null;
             var source = _liveMediaSource; _liveMediaSource = null;
@@ -340,7 +355,8 @@ namespace BiliXbox.Controls
                 () => { if (player != null) player.MediaFailed -= LiveMediaFailed; },
                 () => { if (player != null) player.PlaybackSession.PlaybackStateChanged -= LivePlaybackStateChanged; },
                 () => player?.Pause(), () => { if (player != null) player.Source = null; },
-                () => player?.Dispose(), () => source?.Dispose(), () => adaptive?.Dispose(), () => http?.Dispose());
+                () => player?.Dispose(), () => source?.Dispose(), () => adaptive?.Dispose(), () => http?.Dispose(),
+                () => DisposeHdrMedia(keepHdrDisplay));
         }
         private void RecordLive(string phase, Exception error = null)
             => PlaybackDiagnosticsLog.Record("live-" + phase + " room=" + (_room?.Id ?? 0) + " generation=" + _roomGeneration
@@ -377,7 +393,7 @@ namespace BiliXbox.Controls
                 SetBuffering(state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering);
                 _play.Content = state == MediaPlaybackState.Playing ? "暂停" : "播放";
                 if (state == MediaPlaybackState.Playing)
-                    _watchNotice.Text = "直播中 · " + _playback.QualityLabel + " · 左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回";
+                    _watchNotice.Text = "直播中 · " + _playback.QualityLabel + (_playback.IsHdr ? "（HDR 输出）" : "") + " · 左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回";
                 else if (state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering) _watchNotice.Text = "正在缓冲直播视频…";
             });
         }

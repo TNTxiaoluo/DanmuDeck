@@ -34,6 +34,10 @@ namespace BiliXbox
             Button socialRow = null;
             string SocialLabel() => "社交功能（消息与私信）· " + (social ? "已开启" : "已关闭");
             socialRow = CreateTvPanelRow(SocialLabel(), () => { social = !social; socialRow.Content = SocialLabel(); });
+            bool cast = CastReceiver.Enabled;
+            Button castRow = null;
+            string CastLabel() => "手机投屏 · " + (cast ? "已开启" : "已关闭");
+            castRow = CreateTvPanelRow(CastLabel(), () => { cast = !cast; castRow.Content = CastLabel(); });
             bool openAppearance = false;
             var appearance = CreateTvPanelRow("外观与导航栏 · " + AppTheme.Label(AppTheme.Choice) + " ›", () => { openAppearance = true; FinishTvPanel(true); });
             var save = CreateTvPanelRow("保存", () => FinishTvPanel(true));
@@ -67,15 +71,27 @@ namespace BiliXbox
                 Text = "开启后，个人中心会出现「消息」：回复与 @、收到的赞、新增粉丝和私信，视频简介页也可以把视频分享给私信联系人。",
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
+            panel.Children.Add(castRow);
+            panel.Children.Add(new TextBlock
+            {
+                Text = "在手机哔哩哔哩 App 播放页点「投屏」，选择本机即可在 Xbox 上播放（视频、番剧和直播，带弹幕），手机可暂停、拖动进度和开关弹幕。手机和 Xbox 需在同一局域网。当前：" + CastReceiverStateText(),
+                FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
+            });
             panel.Children.Add(save);
             panel.Children.Add(cancel);
             try
             {
-                if (!await ShowTvPanelAsync("设置", panel, new[] { appearance, toggle, hdmi, socialRow, save, cancel }, appearance) || _disposed) return;
+                if (!await ShowTvPanelAsync("设置", panel, new[] { appearance, toggle, hdmi, socialRow, castRow, save, cancel }, appearance) || _disposed) return;
                 NetworkAccelerationSettings.Enabled = enabled;
                 bool hdmiChanged = HdmiOutputSettings.FollowSystem != followSystemHdmi;
                 HdmiOutputSettings.FollowSystem = followSystemHdmi;
                 SocialSettings.Enabled = social;
+                if (CastReceiver.Enabled != cast)
+                {
+                    CastReceiver.Enabled = cast;
+                    StopCastReceiver();
+                    if (cast) StartCastReceiver();
+                }
                 UpdateMessagesButton();
                 if (social) _ = RefreshMessageUnreadAsync(true);
                 PlaybackDiagnosticsLog.Record("network-settings-save enabled=" + enabled + " followSystemHdmi=" + followSystemHdmi);

@@ -410,6 +410,7 @@
         <TextBlock Text="L / 方向键选择" Foreground="{ThemeResource ThBFF8BBFF9}" FontSize="13" />
         <TextBlock Text="Y 搜索" Foreground="{ThemeResource ThBFFEAD184}" FontSize="13" />
         <TextBlock Text="LB+Y 账号" Foreground="{ThemeResource ThBFFB7BECE}" FontSize="13" />
+        <TextBlock Text="LB+↑ 历史" Foreground="{ThemeResource ThBFFB7BECE}" FontSize="13" />
         <TextBlock Text="LB+X 刷新" Foreground="{ThemeResource ThBFFB7BECE}" FontSize="13" />
         <TextBlock Text="LB / RB 分区" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="13" />
         <TextBlock Text="R 滚动" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="13" />

@@ -39,11 +39,11 @@ namespace BiliXbox.Controls
                 foreach (var quality in _playback?.Qualities ?? Array.Empty<LiveQuality>())
                 {
                     var item = quality;
-                    Row((_playback.QualityId == item.Id ? "✓  " : "") + item.Label,
-                        () => Run(() => ChangeQualityAsync(item.Id)), "LiveQuality" + item.Id);
+                    Row((_playback.QualityId == item.Id && _playback.IsHdr == item.Hdr ? "✓  " : "") + item.Label,
+                        () => Run(() => ChangeQualityAsync(item.Id, item.Hdr)), "LiveQuality" + item.Id + (item.Hdr ? "Hdr" : ""));
                 }
                 RenderRouteRows();
-                Row("重新加载直播", () => Run(() => ChangeQualityAsync(_playback?.QualityId ?? 10000)), "LiveReloadButton");
+                Row("重新加载直播", () => Run(() => ChangeQualityAsync(_playback?.QualityId ?? 10000, _playback?.IsHdr == true)), "LiveReloadButton");
                 FocusFirstRow();
             }
             else if (pane == Pane.Volume) RenderVolumePane();
@@ -58,11 +58,11 @@ namespace BiliXbox.Controls
             foreach (var child in _drawerBody.Children) if (child is Button button) _actions.Remove(button);
             _drawerBody.Children.Clear();
         }
-        private async Task ChangeQualityAsync(int quality)
+        private async Task ChangeQualityAsync(int quality, bool hdr = false)
         {
             if (!IsPlayingRoom) return;
             int generation = _roomGeneration; _pane = Pane.None; ++_paneGeneration; _drawer.Visibility = Visibility.Collapsed;
-            Focus(_qualityButton); await LoadPlaybackAsync(quality, generation);
+            Focus(_qualityButton); await LoadPlaybackAsync(quality, generation, hdr);
         }
         private void EnsureChatAccount()
         {
