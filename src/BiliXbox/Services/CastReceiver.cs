@@ -39,7 +39,7 @@ namespace BiliXbox.Services
         private const string ServerHeader = "Linux/3.0.0, UPnP/1.0, Platinum/1.0.5.13";
         private const string NvaService = "urn:app-bilibili-com:service:NirvanaControl:3";
         private const string EnabledKey = "castReceiverEnabled";
-        private const string UuidKey = "castReceiverTvUuid";
+        private const string UuidKey = "castReceiverNvaUuid";
 
         internal static bool Enabled
         {
@@ -51,7 +51,10 @@ namespace BiliXbox.Services
             set { try { ApplicationData.Current.LocalSettings.Values[EnabledKey] = value; } catch (Exception) { } }
         }
 
-        internal static string DeviceName => "弹幕舱 Xbox";
+        // The phone app only offers 官方投屏 (NVA: danmaku, speed, 1080P) to a renderer
+        // named exactly "我的小电视" with a TV-style UDN ("XY" + 35 [0-9A-Z]);
+        // anything else is downgraded to plain 720P DLNA.
+        internal static string DeviceName => "我的小电视";
 
         private static string Uuid
         {
@@ -59,9 +62,19 @@ namespace BiliXbox.Services
             {
                 var values = ApplicationData.Current.LocalSettings.Values;
                 string uuid = values[UuidKey] as string;
-                if (string.IsNullOrWhiteSpace(uuid)) values[UuidKey] = uuid = Guid.NewGuid().ToString("D");
+                if (string.IsNullOrWhiteSpace(uuid)) values[UuidKey] = uuid = NewTvUuid();
                 return uuid;
             }
+        }
+
+        private static string NewTvUuid()
+        {
+            const string alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            var bytes = new byte[35];
+            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create()) rng.GetBytes(bytes);
+            var text = new StringBuilder("XY", 37);
+            foreach (byte value in bytes) text.Append(alphabet[value % alphabet.Length]);
+            return text.ToString();
         }
 
         private readonly Func<CastCommand, Task<JObject>> _command;
