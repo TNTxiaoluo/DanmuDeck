@@ -190,8 +190,7 @@ namespace BiliXbox.Models
         public bool IsVisible { get; set; } = true;
         public bool IsCapabilityPending { get; set; }
         public bool RequiresCompatibilityTrial { get; set; }
-        // An advertised tier can be requested even when this response did not
-        // include its track. IsAvailable describes the action, not a permission grant.
+        // Whether this response actually returned a track for the tier.
         public bool HasPlaybackSource { get; set; }
         public bool IsProbe { get; set; }
         public string Reason { get; set; } = "";

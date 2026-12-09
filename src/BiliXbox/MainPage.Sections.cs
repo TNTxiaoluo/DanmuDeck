@@ -94,7 +94,7 @@ namespace BiliXbox
             _pendingHomeFeedPosition = null;
             _feedNavigation.SwitchSection(section);
             SearchInput.Text = "";
-            SearchQueryLabel.Text = "搜索视频或用户，支持 BV 号 / 视频链接";
+            SearchQueryLabel.Text = "搜索视频或用户，支持 bv / av / ep / ss / md 号或视频链接";
             GoHome(false); UpdateSectionButtons();
             StartSectionTransition();
             if (section == HomeSection.Live) await LoadLiveSectionAsync();

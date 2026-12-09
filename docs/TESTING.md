@@ -34,6 +34,7 @@ pwsh -NoProfile -File tools/Test-MultiTrackPlayback.ps1
 pwsh -NoProfile -File tools/Test-ToneMappedPlayback.ps1
 pwsh -NoProfile -File tools/Test-NativeFrameRateValidation.ps1
 pwsh -NoProfile -File tools/Test-QualityEntitlements.ps1
+pwsh -NoProfile -File tools/Test-SearchIdJump.ps1
 pwsh -NoProfile -File tools/Test-PlaybackAudio.ps1
 pwsh -NoProfile -File tools/Test-PlaybackAudioUi.ps1
 pwsh -NoProfile -File tools/Test-PlaybackBuffering.ps1

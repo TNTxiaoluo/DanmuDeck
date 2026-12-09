@@ -43,7 +43,7 @@ namespace BiliXbox.Controls
             AttachOptions(options);
             _editorName = title + "输入内容";
             _searchInput = primaryButtonText == "搜索";
-            _placeholder = _searchInput ? (title == "搜索用户" ? "输入用户昵称" : "搜索视频或用户、BV 号或视频链接") : "输入内容";
+            _placeholder = _searchInput ? (title == "搜索用户" ? "输入用户昵称" : "搜索视频或用户、bv / av / ep / ss / md 号或视频链接") : "输入内容";
             Title = title;
             PrimaryButtonText = primaryButtonText;
             CloseButtonText = "取消";

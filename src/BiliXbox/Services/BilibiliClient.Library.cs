@@ -137,6 +137,21 @@ namespace BiliXbox.Services
             CancellationToken ct = default(CancellationToken))
             => await ReadSeasonDetailAsync(seasonId, episodeId, true, ct);
 
+        // md short links are PGC media ids; the season endpoint takes season_id
+        // or ep_id, so translate the media id before reading the episode list.
+        public async Task<long> ResolveSeasonIdByMediaIdAsync(long mediaId,
+            CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(mediaId, nameof(mediaId));
+            var root = await GetJsonAsync(Api + "/pgc/review/user?media_id=" + Invariant(mediaId), ct);
+            int code = ResponseCode(root);
+            if (code != 0) throw ApiError(code, Str(root, "message"));
+            var media = root["result"]?["media"] as JObject ?? root["data"]?["media"] as JObject;
+            long seasonId = Number(media, "season_id");
+            if (seasonId <= 0) throw new BilibiliApiException(-1, "此 md 号没有返回有效的剧集编号。");
+            return seasonId;
+        }
+
         private async Task<AccountSeasonDetail> ReadSeasonDetailAsync(long seasonId, long episodeId, bool allowAnonymous, CancellationToken ct)
         {
             if (seasonId <= 0 && episodeId <= 0) throw new ArgumentOutOfRangeException(nameof(seasonId));

@@ -163,55 +163,100 @@ namespace BiliXbox
             var video = _video;
             long cid = _currentCid;
             if (video == null || cid <= 0) { SetStatus("视频信息尚未就绪，稍后再缓存。"); return; }
-            var rows = new StackPanel { Spacing = 6, MinWidth = 520 };
             var status = new TextBlock { Text = "正在读取可缓存的画质…", FontSize = 16, TextWrapping = TextWrapping.Wrap, Opacity = .8 };
+            var resolution = new ComboBox { Header = "分辨率", HorizontalAlignment = HorizontalAlignment.Stretch,
+                MinHeight = 48, MaxDropDownHeight = 360, FontSize = 15, IsEnabled = false };
+            var codec = new ComboBox { Header = "视频编码", HorizontalAlignment = HorizontalAlignment.Stretch,
+                MinHeight = 48, MaxDropDownHeight = 360, FontSize = 15, IsEnabled = false };
+            var detail = new TextBlock { Text = "", FontSize = 14, TextWrapping = TextWrapping.Wrap, Opacity = .75, Margin = new Thickness(0, 8, 0, 0) };
             var space = new TextBlock { Text = "Xbox 剩余存储空间：读取中…", FontSize = 15, Opacity = .7, Margin = new Thickness(0, 10, 0, 0) };
-            var panel = new StackPanel { Spacing = 8 };
-            panel.Children.Add(status); panel.Children.Add(rows); panel.Children.Add(space);
+            var panel = new StackPanel { Spacing = 8, MinWidth = 520 };
+            panel.Children.Add(status); panel.Children.Add(resolution); panel.Children.Add(codec);
+            panel.Children.Add(detail); panel.Children.Add(space);
             var dialog = new ContentDialog
             {
                 Title = (video.Parts.Count > 1 ? "缓存当前分 P" : "缓存视频") + " · 选择画质", Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
-                CloseButtonText = "返回", RequestedTheme = AppTheme.ElementTheme, DefaultButton = ContentDialogButton.Close,
-                RequiresPointer = RequiresPointer.Never
+                PrimaryButtonText = "开始缓存", CloseButtonText = "返回", RequestedTheme = AppTheme.ElementTheme,
+                DefaultButton = ContentDialogButton.Close, RequiresPointer = RequiresPointer.Never
             };
+            dialog.IsPrimaryButtonEnabled = false;
             var cts = new CancellationTokenSource();
             dialog.Closed += (s, e) => { cts.Cancel(); _lastBack = DateTimeOffset.UtcNow; };
+            ulong? free = null;
+            OfflineQualityOption chosen = null;
+            bool suppress = false;
+
+            Action refreshDetail = () =>
+            {
+                var item = codec.SelectedItem as ComboBoxItem;
+                var option = item == null ? null : item.Tag as OfflineQualityOption;
+                chosen = option != null && item.IsEnabled ? option : null;
+                dialog.IsPrimaryButtonEnabled = chosen != null;
+                if (option == null) { detail.Text = "请选择视频编码。"; return; }
+                long size = option.EstimatedBytes;
+                bool fits = !free.HasValue || (ulong)size + 200UL * 1024 * 1024 < free.Value;
+                detail.Text = option.Label + KindTag(option.Kind) + " · " + option.CodecName + "  ·  约 " + OfflineCache.FormatBytes(size)
+                    + (!option.Decodable ? "\n这台主机无法解码此编码，请选择其他编码。" : fits ? "" : "\n空间不足，请清理后重试。");
+            };
+
+            Action refreshCodecs = () =>
+            {
+                suppress = true;
+                codec.Items.Clear();
+                var group = (resolution.SelectedItem as ComboBoxItem)?.Tag as List<OfflineQualityOption>;
+                if (group != null)
+                    foreach (var option in group)
+                    {
+                        long size = option.EstimatedBytes;
+                        bool fits = !free.HasValue || (ulong)size + 200UL * 1024 * 1024 < free.Value;
+                        bool usable = fits && option.Decodable;
+                        codec.Items.Add(new ComboBoxItem
+                        {
+                            Content = option.CodecName + KindTag(option.Kind) + "  ·  约 " + OfflineCache.FormatBytes(size)
+                                + (!option.Decodable ? "  ·  这台主机无法解码" : fits ? "" : "  ·  空间不足"),
+                            Tag = option, IsEnabled = usable
+                        });
+                    }
+                codec.SelectedIndex = codec.Items.Count > 0 ? 0 : -1;
+                suppress = false;
+                refreshDetail();
+            };
+
+            resolution.SelectionChanged += (s, e) => { if (!suppress) refreshCodecs(); };
+            codec.SelectionChanged += (s, e) => { if (!suppress) refreshDetail(); };
+            bool confirmed = false;
+            dialog.PrimaryButtonClick += (s, e) => { if (chosen != null) confirmed = true; };
             dialog.Opened += async (s, e) =>
             {
                 try
                 {
                     var freeTask = OfflineCache.GetFreeSpaceAsync();
                     var options = await _api.GetOfflineOptionsAsync(new VideoDetail { Bvid = video.Bvid, Aid = video.Aid, Cid = cid }, cts.Token);
-                    var free = await freeTask;
+                    free = await freeTask;
                     if (cts.IsCancellationRequested) return;
                     space.Text = "Xbox 剩余存储空间：" + (free.HasValue ? OfflineCache.FormatBytes(free.Value) : "未知");
                     var existing = OfflineCache.Instance.Find(video.Bvid, cid);
                     status.Text = options.Count == 0 ? "此视频没有可缓存的画质。"
-                        : existing != null ? "已缓存：" + existing.QualityLabel + "（" + StateText(existing) + "）。选择画质会替换现有缓存。"
-                        : "选择要缓存的画质和编码（大小为估算值；AV1、HEVC 通常比 AVC 小）：";
-                    Button first = null;
-                    foreach (var option in options)
+                        : existing != null ? "已缓存：" + existing.QualityLabel + "（" + StateText(existing) + "）。开始缓存会替换现有缓存。"
+                        : "选择分辨率和编码后开始缓存\n（大小为估算值；AV1、HEVC 通常比 AVC 小）：";
+                    suppress = true;
+                    foreach (var group in options.GroupBy(o => o.QualityId).OrderByDescending(g => g.Key))
                     {
-                        long size = option.EstimatedBytes;
-                        bool fits = !free.HasValue || (ulong)size + 200UL * 1024 * 1024 < free.Value;
-                        bool usable = fits && option.Decodable;
-                        var button = new Button
+                        var list = group.ToList();
+                        resolution.Items.Add(new ComboBoxItem
                         {
-                            Content = option.Label + KindTag(option.Kind) + "  ·  " + option.CodecName + "  ·  约 " + OfflineCache.FormatBytes(size)
-                                + (!option.Decodable ? "  ·  这台主机无法解码" : fits ? "" : "  ·  空间不足"),
-                            HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = usable,
-                            Style = (Style)Application.Current.Resources["TvRowButtonStyle"]
-                        };
-                        var chosen = option;
-                        button.Click += async (bs, be) =>
-                        {
-                            dialog.Hide();
-                            await StartOfflineDownloadAsync(video, cid, chosen);
-                        };
-                        rows.Children.Add(button);
-                        if (first == null && usable) first = button;
+                            Content = list[0].Label + "  ·  " + list[0].Width + "×" + list[0].Height,
+                            Tag = list
+                        });
                     }
-                    await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => first?.Focus(FocusState.Keyboard));
+                    resolution.SelectedIndex = resolution.Items.Count > 0 ? 0 : -1;
+                    suppress = false;
+                    if (resolution.Items.Count > 0)
+                    {
+                        resolution.IsEnabled = codec.IsEnabled = true;
+                        refreshCodecs();
+                        await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => resolution.Focus(FocusState.Keyboard));
+                    }
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { status.Text = "画质列表读取失败：" + Friendly(ex); }
@@ -220,6 +265,7 @@ namespace BiliXbox
             try { await dialog.ShowAsync(); }
             catch (Exception ex) { SetStatus("缓存选项未能打开：" + Friendly(ex)); }
             finally { _activeGeneralDialog = null; _dialogOpen = false; cts.Dispose(); if (!_disposed && _watching) { ShowControls(); FocusGamepadControl(WatchCacheButton); } }
+            if (confirmed && chosen != null) await StartOfflineDownloadAsync(video, cid, chosen);
         }
 
         private async Task StartOfflineDownloadAsync(VideoDetail video, long cid, OfflineQualityOption option)

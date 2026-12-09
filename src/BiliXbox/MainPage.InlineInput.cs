@@ -84,7 +84,7 @@ namespace BiliXbox
                 if (editor == null || ReferenceEquals(SearchInput, editor))
                 {
                     SearchQueryLabel.Text = string.IsNullOrWhiteSpace(SearchInput.Text)
-                        ? "搜索视频或用户，支持 BV 号 / 视频链接" : SearchInput.Text;
+                        ? "搜索视频或用户，支持 bv / av / ep / ss / md 号或视频链接" : SearchInput.Text;
                     SearchInput.Visibility = Visibility.Collapsed;
                     SearchSubmitButton.Visibility = Visibility.Collapsed;
                     SearchQueryLabel.Visibility = _feedNavigation.IsSearch ? Visibility.Visible : Visibility.Collapsed;
