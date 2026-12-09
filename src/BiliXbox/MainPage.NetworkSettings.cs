@@ -34,8 +34,16 @@ namespace BiliXbox
             Button socialRow = null;
             string SocialLabel() => "社交功能（消息与私信）· " + (social ? "已开启" : "已关闭");
             socialRow = CreateTvPanelRow(SocialLabel(), () => { social = !social; socialRow.Content = SocialLabel(); });
+            bool openAppearance = false;
+            var appearance = CreateTvPanelRow("外观与导航栏 · " + AppTheme.Label(AppTheme.Choice) + " ›", () => { openAppearance = true; FinishTvPanel(true); });
             var save = CreateTvPanelRow("保存", () => FinishTvPanel(true));
             var cancel = CreateTvPanelRow("取消", () => FinishTvPanel(false));
+            panel.Children.Add(appearance);
+            panel.Children.Add(new TextBlock
+            {
+                Text = "深色 / 浅色 / 跟随系统主题，调整顶部导航标签的顺序和显示，带界面预览。",
+                FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
+            });
             panel.Children.Add(toggle);
             panel.Children.Add(new TextBlock
             {
@@ -63,7 +71,7 @@ namespace BiliXbox
             panel.Children.Add(cancel);
             try
             {
-                if (!await ShowTvPanelAsync("设置", panel, new[] { toggle, hdmi, socialRow, save, cancel }, toggle) || _disposed) return;
+                if (!await ShowTvPanelAsync("设置", panel, new[] { appearance, toggle, hdmi, socialRow, save, cancel }, appearance) || _disposed) return;
                 NetworkAccelerationSettings.Enabled = enabled;
                 bool hdmiChanged = HdmiOutputSettings.FollowSystem != followSystemHdmi;
                 HdmiOutputSettings.FollowSystem = followSystemHdmi;
@@ -74,6 +82,7 @@ namespace BiliXbox
                 // Changing the policy outside playback hands the display
                 // back to the system now instead of at the next video.
                 if (hdmiChanged && !_watching) _ = ResetPlaybackDisplayAsync(true);
+                if (openAppearance) { await ShowAppearanceSettingsAsync(); return; }
                 SetStatus((enabled ? "网络加速已启用" : "网络加速已关闭") + "，HDMI 输出："
                     + (followSystemHdmi ? "跟随系统设置" : "按片源切换") + "。重新打开视频后生效。");
             }

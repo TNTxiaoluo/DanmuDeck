@@ -171,7 +171,7 @@ namespace BiliXbox
             var dialog = new ContentDialog
             {
                 Title = (video.Parts.Count > 1 ? "缓存当前分 P" : "缓存视频") + " · 选择画质", Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
-                CloseButtonText = "返回", RequestedTheme = ElementTheme.Dark, DefaultButton = ContentDialogButton.Close,
+                CloseButtonText = "返回", RequestedTheme = AppTheme.ElementTheme, DefaultButton = ContentDialogButton.Close,
                 RequiresPointer = RequiresPointer.Never
             };
             var cts = new CancellationTokenSource();

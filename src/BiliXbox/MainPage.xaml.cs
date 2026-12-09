@@ -104,6 +104,8 @@ namespace BiliXbox
             InitializePointerInput();
             ApplySubtitleStyle();
             InitializeVideoInteractions();
+            AppTheme.Apply(this);
+            ApplyNavTabs();
             InitializeSections();
             InitializeViewingExperience();
             _inputPane = InputPane.GetForCurrentView();
@@ -159,7 +161,9 @@ namespace BiliXbox
             try { await _api.InitializeAsync(); UpdateAccount(); }
             catch (Exception ex) { SetStatus("账号恢复失败：" + Friendly(ex)); }
             finally { SetBusy(false); }
-            await LoadFeedAsync();
+            // A hidden 推荐 tab starts on the first visible section instead.
+            if (_feedNavigation.Home != HomeSection.Recommendations) await SelectSectionAsync(_feedNavigation.Home);
+            else await LoadFeedAsync();
             RestoreHomeGamepadFocus();
         }
 
@@ -287,10 +291,10 @@ namespace BiliXbox
         {
             SearchQueryLabel.Visibility = request.IsSearch ? Visibility.Visible : Visibility.Collapsed;
             SearchModes.Visibility = request.IsSearch ? Visibility.Visible : Visibility.Collapsed;
-            var selected = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 251, 114, 153));
-            var normal = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 37, 41, 56));
-            var darkText = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 17, 19, 29));
-            var lightText = new SolidColorBrush(Windows.UI.Colors.White);
+            var selected = AppTheme.Brush(255, 251, 114, 153);
+            var normal = AppTheme.Brush(255, 37, 41, 56);
+            var darkText = AppTheme.Brush(255, 17, 19, 29);
+            var lightText = AppTheme.Brush(Windows.UI.Colors.White);
             Button[] modeButtons = { SearchVideosButton, SearchAnimeButton, SearchFilmButton, SearchCreatorButton, SearchArticlesButton };
             int active = request.Mode == FeedSearchMode.Videos ? 0 : request.Mode == FeedSearchMode.Anime ? 1
                 : request.Mode == FeedSearchMode.Film ? 2 : request.Mode == FeedSearchMode.Articles ? 4 : 3;
@@ -1011,7 +1015,7 @@ namespace BiliXbox
         {
             if (_creatorVisible || _libraryVisible || _watching || _liveVisible || _feedNavigation.Section != HomeSection.Recommendations
                 || _feedNavigation.IsSearch || _loadedFeedAccountMid == CurrentAccountMid) return;
-            _feedNavigation.Recommendations();
+            _feedNavigation.SelectSection(HomeSection.Recommendations);
             await LoadFeedAsync(true);
         }
 
@@ -1268,7 +1272,7 @@ namespace BiliXbox
             }
         }
         private IReadOnlyList<PlaybackBufferRange> _seekBufferFractions = Array.Empty<PlaybackBufferRange>();
-        private readonly Brush _seekBufferBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 146, 164, 183));
+        private readonly Brush _seekBufferBrush = AppTheme.Brush(255, 146, 164, 183);
 
         private void SetSeekBufferRanges(IEnumerable<PlaybackBufferRange> ranges, double duration)
         {
@@ -1676,7 +1680,7 @@ namespace BiliXbox
                 requirement.Foreground = button.Foreground;
                 button.GotFocus += (focused, focusArgs) =>
                 {
-                    var brush = (Brush)Application.Current.Resources["TvFocusForegroundBrush"];
+                    var brush = (Brush)AppTheme.Resource("TvFocusForegroundBrush");
                     label.Foreground = requirement.Foreground = brush;
                 };
                 button.LostFocus += (unfocused, focusArgs) => label.Foreground = requirement.Foreground = button.Foreground;
@@ -1790,6 +1794,9 @@ namespace BiliXbox
             HomeView.Visibility = Visibility.Visible;
             WatchView.Visibility = Visibility.Collapsed;
             UpdateSectionButtons();
+            // The section on screen was hidden in 外观与导航栏 meanwhile.
+            if (loadLive && !_feedNavigation.IsSearch && !IsSectionTabVisible(_feedNavigation.Section))
+            { _ = SelectSectionAsync(_feedNavigation.Home); return; }
             if (_feedNavigation.Section == HomeSection.Live && !_feedNavigation.IsSearch)
             { ShowLiveSectionSurface(); if (loadLive) _ = LoadLiveSectionAsync(); return; }
             if (!RestoreVisibleHomeFeedPosition())
@@ -1801,7 +1808,7 @@ namespace BiliXbox
         private async Task ShowRecommendationsAsync()
         {
             if (_disposed) return;
-            await SelectSectionAsync(HomeSection.Recommendations);
+            await SelectSectionAsync(_feedNavigation.Home);
         }
         private void RecordPlaybackTrack(string phase, PlaybackInfo playback, string detail = "")
         {
@@ -1957,10 +1964,10 @@ namespace BiliXbox
             if (!_watching)
             {
                 if (!_feedNavigation.CanReturnToRecommendations) return false;
-                if (!_feedNavigation.IsSearch && _feedNavigation.Section == HomeSection.Recommendations)
+                if (!_feedNavigation.IsSearch && _feedNavigation.Section == _feedNavigation.Home)
                 {
                     CaptureVisibleHomeFeedPosition();
-                    _feedNavigation.SelectSection(HomeSection.Recommendations);
+                    _feedNavigation.SelectSection(_feedNavigation.Home);
                     await LoadFeedAsync();
                 }
                 else await ShowRecommendationsAsync();
@@ -2109,7 +2116,7 @@ namespace BiliXbox
         private async void Help_Click(object sender, RoutedEventArgs e)
         {
             if (_disposed || _dialogOpen || IgnorePlayerClick()) return;
-            var light = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF2, 0xF2, 0xF7));
+            var light = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7);
             var body = new StackPanel { Spacing = 10, MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Center };
             void Heading(string text, double top) => body.Children.Add(new TextBlock { Text = text, FontSize = 26, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
                 Foreground = light, Margin = new Thickness(0, top, 0, 2) });

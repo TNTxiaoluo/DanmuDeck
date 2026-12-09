@@ -13,7 +13,9 @@ namespace BiliXbox.Controls
         public FeedSearchMode Mode { get; private set; } = FeedSearchMode.Videos;
         public HomeSection Section { get; private set; } = HomeSection.Recommendations;
         public bool IsSearch => Keyword.Length > 0;
-        public bool CanReturnToRecommendations => IsSearch || Page > 1 || Section != HomeSection.Recommendations;
+        // The page Back returns to: 推荐 unless the user hid that tab.
+        public HomeSection Home { get; set; } = HomeSection.Recommendations;
+        public bool CanReturnToRecommendations => IsSearch || Page > 1 || Section != Home;
         private long _revision;
         private readonly Dictionary<HomeSection, int> _sectionPages = new Dictionary<HomeSection, int>();
 
@@ -31,7 +33,7 @@ namespace BiliXbox.Controls
             Mode = mode; Page = 1; ++_revision;
             return true;
         }
-        public void Recommendations() => SelectSection(HomeSection.Recommendations);
+        public void Recommendations() => SelectSection(Home);
         public void Refresh()
         {
             if (IsSearch) ++_revision;

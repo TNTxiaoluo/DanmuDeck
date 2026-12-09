@@ -331,7 +331,7 @@ namespace BiliXbox.Controls
             button.Click += (sender, args) => action(); return button;
         }
         private static TextBlock Text(string text, double size, bool bold = false) => new TextBlock { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Brush(255, 242, 242, 247) };
-        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => AppTheme.Brush(a, r, g, b);
         private static SolidColorBrush SecondaryBrush() => Brush(255, 142, 142, 147);
         private static void Add(Grid grid, FrameworkElement child, int row, int column) { Grid.SetRow(child, row); Grid.SetColumn(child, column); grid.Children.Add(child); }
         private static void SetTab(Button button, bool selected) { button.Background = selected ? Brush(255, 245, 245, 247) : Brush(31, 255, 255, 255); button.Foreground = selected ? Brush(255, 17, 18, 22) : Brush(242, 255, 255, 255); }

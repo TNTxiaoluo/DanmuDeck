@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -171,8 +172,8 @@ namespace BiliXbox
                 new KeyValuePair<Button, int>(PausedTabCollection, PausedCollectionTab), new KeyValuePair<Button, int>(PausedTabRelated, PausedRelatedTab) })
             {
                 bool selected = pair.Value == _pausedTab;
-                pair.Key.Background = new SolidColorBrush(selected ? Color.FromArgb(255, 245, 245, 247) : Color.FromArgb(31, 255, 255, 255));
-                pair.Key.Foreground = new SolidColorBrush(selected ? Color.FromArgb(255, 17, 18, 22) : Color.FromArgb(242, 255, 255, 255));
+                pair.Key.Background = AppTheme.Brush(selected ? Color.FromArgb(255, 245, 245, 247) : Color.FromArgb(31, 255, 255, 255));
+                pair.Key.Foreground = AppTheme.Brush(selected ? Color.FromArgb(255, 17, 18, 22) : Color.FromArgb(242, 255, 255, 255));
             }
         }
 

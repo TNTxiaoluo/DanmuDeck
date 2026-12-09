@@ -308,7 +308,7 @@ namespace BiliXbox.Controls
 
         private static TextBlock Text(string text, double size, bool bold = false)
             => new TextBlock { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Brush(255, 242, 242, 247) };
-        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => AppTheme.Brush(a, r, g, b);
         private static SolidColorBrush Secondary() => Brush(255, 142, 142, 147);
     }
 }

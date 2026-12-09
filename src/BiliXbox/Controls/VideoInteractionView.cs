@@ -281,7 +281,7 @@ namespace BiliXbox.Controls
             => new TextBlock { Text = value, FontSize = size, FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
                 Foreground = Brush(242, 255, 255, 255) };
         private static SolidColorBrush Brush(byte alpha, byte red, byte green, byte blue)
-            => new SolidColorBrush(Color.FromArgb(alpha, red, green, blue));
+            => AppTheme.Brush(alpha, red, green, blue);
         private async void Run(Func<Task> operation)
         {
             long generation = _session.Generation;

@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -47,7 +48,7 @@ namespace BiliXbox.Controls
             PrimaryButtonText = primaryButtonText;
             CloseButtonText = "取消";
             DefaultButton = ContentDialogButton.Primary;
-            RequestedTheme = ElementTheme.Dark;
+            RequestedTheme = AppTheme.ElementTheme;
             Resources["ContentDialogMaxWidth"] = 780d;
             RequiresPointer = RequiresPointer.Never;
             XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;

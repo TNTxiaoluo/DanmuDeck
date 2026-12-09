@@ -23,7 +23,7 @@ namespace BiliXbox
             // system gamepad mouse, which PointerCursor = null cannot disable.
             StartupDiagnostics.Mark("设置启动指针模式");
             RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
-            RequestedTheme = ApplicationTheme.Dark;
+            RequestedTheme = AppTheme.ApplicationTheme;
             Suspending += OnSuspending;
             Resuming += OnResuming;
         }

@@ -379,8 +379,6 @@ namespace BiliXbox
             }
         }
 
-        private Control[] HomeHeaderControls => new Control[] { LiveSectionButton, HomeButton, PopularSectionButton,
-            AnimationSectionButton, FilmSectionButton, HeaderSearchButton, HomeHistoryButton, HomeFavoritesButton, HomeActivityButton, AccountButton, HelpButton };
         private Control[] HomeSearchControls => new Control[] { FilmGenreButton };
         private Control[] HomeContentHeaderControls => SearchModes.Visibility == Visibility.Visible ? HomeModeControls
             : AvailableGamepadHomeControls(HomeSearchControls).Count > 0 ? HomeSearchControls : HomeHeaderControls;

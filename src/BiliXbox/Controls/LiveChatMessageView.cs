@@ -34,7 +34,7 @@ namespace BiliXbox.Controls
                 ? message.UserName + " 赠送 " + message.GiftName + " × " + message.GiftCount : message.Text ?? "";
             var parts = LiveEmoteContent.Split(content, message.Emotes);
             if (parts.Count == 0) return new TextBlock { Text = message.Kind == LiveChatMessageKind.Gift ? content : prefix + content,
-                FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Colors.White) };
+                FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = AppTheme.Brush(Windows.UI.Colors.White) };
             var merged = new List<CommentContentPart> { new CommentContentPart { Text = prefix } };
             merged.AddRange(parts);
             return Build(merged, 16, 430, 0xFFFFFF, true, 8);

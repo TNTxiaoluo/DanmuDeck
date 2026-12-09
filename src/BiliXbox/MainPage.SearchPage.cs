@@ -295,9 +295,9 @@ namespace BiliXbox
             await SearchAsync();
 
             TextBlock Header(string text) => new TextBlock { Text = text, FontSize = 20, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
-                Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF2, 0xF2, 0xF7)), Margin = new Thickness(0, 0, 0, 4) };
+                Foreground = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7), Margin = new Thickness(0, 0, 0, 4) };
             TextBlock Notice(string text) => new TextBlock { Text = text, FontSize = 16, Opacity = 0.7, TextWrapping = TextWrapping.Wrap,
-                Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF2, 0xF2, 0xF7)) };
+                Foreground = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7) };
         }
     }
 }

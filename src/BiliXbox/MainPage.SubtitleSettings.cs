@@ -171,6 +171,6 @@ namespace BiliXbox
         private static TextBlock PanelText(string text, double size, double opacity, bool bold = false, Thickness margin = default(Thickness))
             => new TextBlock { Text = text, FontSize = size, Opacity = opacity, TextWrapping = TextWrapping.Wrap, Margin = margin,
                 FontWeight = bold ? Windows.UI.Text.FontWeights.SemiBold : Windows.UI.Text.FontWeights.Normal,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 0xF2, 0xF2, 0xF7)) };
+                Foreground = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7) };
     }
 }

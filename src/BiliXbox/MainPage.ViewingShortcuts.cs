@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using BiliXbox.Controls;
 using Windows.Gaming.Input;
@@ -222,7 +223,7 @@ namespace BiliXbox
             catch (Exception ex) { SetStatus("快捷操作失败：" + Friendly(ex)); }
         }
         private void Watch_SizeChanged(object sender, SizeChangedEventArgs args) { ApplyCommentLayout(); RecordUiDisplayDiagnostic(); }
-        private void RefreshFeed_GotFocus(object sender, RoutedEventArgs args) => RefreshFeedFocus.BorderBrush = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.White);
+        private void RefreshFeed_GotFocus(object sender, RoutedEventArgs args) => RefreshFeedFocus.BorderBrush = AppTheme.Brush(Windows.UI.Colors.White);
         private void RefreshFeed_LostFocus(object sender, RoutedEventArgs args) => RefreshFeedFocus.BorderBrush = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Transparent);
     }
 }

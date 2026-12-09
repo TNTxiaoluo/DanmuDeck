@@ -219,7 +219,7 @@ namespace BiliXbox
             var dialog = new ContentDialog
             {
                 Title = "退出登录", Content = "退出此设备的 Bilibili 账号？",
-                PrimaryButtonText = "退出登录", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close,
+                PrimaryButtonText = "退出登录", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close, RequestedTheme = AppTheme.ElementTheme,
                 RequiresPointer = RequiresPointer.Never,
                 XYFocusKeyboardNavigation = Windows.UI.Xaml.Input.XYFocusKeyboardNavigationMode.Enabled
             };

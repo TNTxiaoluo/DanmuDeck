@@ -76,7 +76,7 @@ namespace BiliXbox
             ResetTemporaryPlaybackSpeed();
             var rows = new StackPanel { Spacing = 6 }; Button selected = null;
             var dialog = new ContentDialog { Title = "播放倍速", Content = rows, CloseButtonText = "返回",
-                RequestedTheme = ElementTheme.Dark, DefaultButton = ContentDialogButton.Close, RequiresPointer = RequiresPointer.Never };
+                RequestedTheme = AppTheme.ElementTheme, DefaultButton = ContentDialogButton.Close, RequiresPointer = RequiresPointer.Never };
             foreach (var rate in PlaybackSpeedState.Rates)
             {
                 var button = new Button { Content = (rate == _playbackSpeed.Selected ? "✓  " : "") + RateText(rate),

@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -236,8 +237,8 @@ namespace BiliXbox
             {
                 var control = SectionButtons[index];
                 bool selected = !_feedNavigation.IsSearch && (int)_feedNavigation.Section == index;
-                control.Background = new SolidColorBrush(selected ? Color.FromArgb(255, 242, 242, 247) : Color.FromArgb(31, 255, 255, 255));
-                control.Foreground = new SolidColorBrush(selected ? Color.FromArgb(255, 13, 13, 16) : Color.FromArgb(242, 255, 255, 255));
+                control.Background = AppTheme.Brush(selected ? Color.FromArgb(255, 242, 242, 247) : Color.FromArgb(31, 255, 255, 255));
+                control.Foreground = AppTheme.Brush(selected ? Color.FromArgb(255, 13, 13, 16) : Color.FromArgb(242, 255, 255, 255));
                 AutomationProperties.SetHelpText(control, selected ? "当前分区" : "切换分区");
             }
         }

@@ -25,8 +25,8 @@ namespace BiliXbox
     {
         private MessageUnread _messageUnread;
         private DateTimeOffset _messageUnreadCheckedAt = DateTimeOffset.MinValue;
-        private static readonly SolidColorBrush MessageText = new SolidColorBrush(Color.FromArgb(255, 0xF2, 0xF2, 0xF7));
-        private static readonly SolidColorBrush MessageSecondary = new SolidColorBrush(Color.FromArgb(170, 0xF2, 0xF2, 0xF7));
+        private static readonly SolidColorBrush MessageText = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7);
+        private static readonly SolidColorBrush MessageSecondary = AppTheme.Brush(170, 0xF2, 0xF2, 0xF7);
         private IReadOnlyDictionary<string, LiveEmote> _messageEmotes;
         private IReadOnlyList<PrivateSession> _lastPrivateSessions;
         private DateTimeOffset _lastPrivateSessionsAt;
@@ -594,7 +594,7 @@ namespace BiliXbox
                 else bubble.Children.Add(RichMessageText(message.Text, emotes, 19, 860, message.Emotes));
                 var border = new Border
                 {
-                    Background = new SolidColorBrush(mine ? Color.FromArgb(90, 251, 114, 153) : Color.FromArgb(40, 255, 255, 255)),
+                    Background = AppTheme.Brush(mine ? Color.FromArgb(90, 251, 114, 153) : Color.FromArgb(40, 255, 255, 255)),
                     CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 10, 16, 12), MaxWidth = 900, Child = bubble
                 };
                 var face = new AvatarView { Width = 44, Height = 44, VerticalAlignment = VerticalAlignment.Top, Url = mine ? myAvatar : avatar ?? "" };

@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Threading.Tasks;
 using BiliXbox.Controls;
@@ -38,8 +39,8 @@ namespace BiliXbox
                     DefaultButton = ContentDialogButton.None,
                     PrimaryButtonStyle = buttonStyle,
                     CloseButtonStyle = buttonStyle,
-                    Background = new SolidColorBrush(Color.FromArgb(250, 22, 23, 29)),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(38, 255, 255, 255)),
+                    Background = AppTheme.Brush(250, 22, 23, 29),
+                    BorderBrush = AppTheme.Brush(38, 255, 255, 255),
                     CornerRadius = new CornerRadius(24)
                 };
                 dialog.Resources["ContentDialogMaxWidth"] = 568d;

@@ -23,7 +23,7 @@ namespace BiliXbox
             StopSectionMotion();
             int generation = _sectionMotionGeneration;
             _pendingSection = target;
-            _sectionMotionDirection = Math.Sign((int)target - (int)_feedNavigation.Section);
+            _sectionMotionDirection = Math.Sign(SectionOrder(target) - SectionOrder(_feedNavigation.Section));
             var owner = _sectionMotionCts = new CancellationTokenSource();
             var token = owner.Token;
             try

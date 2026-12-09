@@ -31,16 +31,16 @@ namespace BiliXbox
             layout.Children.Add(new TextBlock
             {
                 Text = "弹幕舱 - 播放诊断", FontSize = 18,
-                FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Colors.White)
+                FontWeight = FontWeights.SemiBold, Foreground = AppTheme.Brush(Windows.UI.Colors.White)
             });
             layout.Children.Add(_diagnosticText = new TextBlock
             {
                 FontSize = 14, LineHeight = 20, TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.FromArgb(219, 242, 242, 247))
+                Foreground = AppTheme.Brush(219, 242, 242, 247)
             });
             PlaybackDiagnosticHost.Content = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(32, 255, 255, 255)),
+                Background = AppTheme.Brush(32, 255, 255, 255),
                 Padding = new Thickness(14), CornerRadius = new CornerRadius(14), Child = layout
             };
             PlaybackDiagnosticHost.Visibility = Visibility.Visible;

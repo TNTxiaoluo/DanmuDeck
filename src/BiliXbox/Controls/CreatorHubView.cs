@@ -816,7 +816,7 @@ namespace BiliXbox.Controls
         private static string Friendly(Exception ex) => (ex?.Message ?? "未知错误").Replace("\r", " ").Replace("\n", " ");
         private static void Cancel(ref CancellationTokenSource source) { var previous = source; source = null; if (previous != null) { previous.Cancel(); previous.Dispose(); } }
         private static string Shorten(string text, int count) => string.IsNullOrEmpty(text) || text.Length <= count ? text ?? "" : text.Substring(0, count) + "…";
-        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => AppTheme.Brush(a, r, g, b);
         private static SolidColorBrush CardBrush() => Brush(255, 28, 28, 30);
         private static SolidColorBrush SecondaryBrush() => Brush(255, 142, 142, 147);
         private static SolidColorBrush SubtleBorderBrush() => Brush(22, 255, 255, 255);

@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,7 +29,7 @@ namespace BiliXbox
             {
                 var label = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = button.Foreground };
                 button.Content = label;
-                button.GotFocus += (s, e) => label.Foreground = (Brush)Application.Current.Resources["TvFocusForegroundBrush"];
+                button.GotFocus += (s, e) => label.Foreground = (Brush)AppTheme.Resource("TvFocusForegroundBrush");
                 button.LostFocus += (s, e) => label.Foreground = button.Foreground;
                 Windows.UI.Xaml.Automation.AutomationProperties.SetName(button, text);
             }

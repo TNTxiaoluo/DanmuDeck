@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -49,8 +50,8 @@ namespace BiliXbox
             if (filter.Duration > 0) parts.Add(SearchDurations.First(item => item.Key == filter.Duration).Value);
             SearchFilterLabel.Text = parts.Count == 0 ? "筛选" : string.Join(" · ", parts);
             bool on = parts.Count > 0;
-            SearchFilterButton.Background = new SolidColorBrush(on ? Color.FromArgb(255, 251, 114, 153) : Color.FromArgb(255, 37, 41, 56));
-            SearchFilterButton.Foreground = new SolidColorBrush(on ? Color.FromArgb(255, 17, 19, 29) : Colors.White);
+            SearchFilterButton.Background = AppTheme.Brush(on ? Color.FromArgb(255, 251, 114, 153) : Color.FromArgb(255, 37, 41, 56));
+            SearchFilterButton.Foreground = AppTheme.Brush(on ? Color.FromArgb(255, 17, 19, 29) : Colors.White);
         }
 
         private async Task ShowSearchFilterAsync()
@@ -78,7 +79,7 @@ namespace BiliXbox
             void Section(string title)
             {
                 panel.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
-                    Foreground = new SolidColorBrush(Color.FromArgb(255, 0xF2, 0xF2, 0xF7)), Margin = new Thickness(0, rows.Count == 0 ? 0 : 12, 0, 2) });
+                    Foreground = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7), Margin = new Thickness(0, rows.Count == 0 ? 0 : 12, 0, 2) });
             }
             void Option(string label, Func<VideoSearchFilter, bool> selected, Func<VideoSearchFilter, VideoSearchFilter> apply)
             {
@@ -96,7 +97,7 @@ namespace BiliXbox
             Section("内容时长");
             foreach (var duration in SearchDurations) { var key = duration.Key; Option(duration.Value, f => f.Duration == key, f => f.With(duration: key)); }
             panel.Children.Add(new TextBlock { Text = "音画质量：B 站搜索接口没有提供这个筛选项，暂不支持。", FontSize = 14, Opacity = 0.7,
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Foreground = new SolidColorBrush(Color.FromArgb(255, 0xF2, 0xF2, 0xF7)) });
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Foreground = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7) });
             var reset = CreateTvPanelRow("恢复默认", () => Apply(VideoSearchFilter.Default));
             reset.HorizontalAlignment = HorizontalAlignment.Stretch; panel.Children.Add(reset); rows.Add(reset);
             foreach (var update in updates) update();
@@ -109,7 +110,7 @@ namespace BiliXbox
         {
             if (_disposed || _dialogOpen || item == null || item.ArticleId <= 0) return;
             var body = new StackPanel { Spacing = 14, MaxWidth = 1040, HorizontalAlignment = HorizontalAlignment.Center };
-            var light = new SolidColorBrush(Color.FromArgb(255, 0xF2, 0xF2, 0xF7));
+            var light = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7);
             var status = new TextBlock { Text = "正在读取图文…", FontSize = 18, Foreground = light, TextWrapping = TextWrapping.Wrap };
             body.Children.Add(new TextBlock { Text = item.Title, FontSize = 28, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
                 Foreground = light, TextWrapping = TextWrapping.Wrap });

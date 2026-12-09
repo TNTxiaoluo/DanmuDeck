@@ -36,10 +36,10 @@ namespace BiliXbox
         private async void StepHomeSection(int step)
         {
             if (_disposed || _dialogOpen || _inputPaneVisible || IsNativeGamepadEditorActive || !IsSectionBrowseSurface) return;
-            int current = (int)(_pendingSection ?? _feedNavigation.Section);
-            int next = Math.Max(0, Math.Min(SectionButtons.Length - 1, current + Math.Sign(step)));
-            if (next == current && !_feedNavigation.IsSearch) return;
-            try { await SelectSectionAsync((HomeSection)next); }
+            var current = _pendingSection ?? _feedNavigation.Section;
+            var next = AdjacentSection(current, step);
+            if (next == null || next == current && !_feedNavigation.IsSearch) return;
+            try { await SelectSectionAsync(next.Value); }
             catch (Exception ex) { if (!_disposed) SetStatus("分区加载失败：" + Friendly(ex)); }
         }
 

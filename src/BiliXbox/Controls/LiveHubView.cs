@@ -105,7 +105,7 @@ namespace BiliXbox.Controls
             pager.Children.Add(_previous); pager.Children.Add(_pageText); pager.Children.Add(_next); Add(_browse, pager, 3, 0);
             _root.Children.Add(_browse);
 
-            _watch = new Grid { Background = Brush(255, 0, 0, 0), Visibility = Visibility.Collapsed };
+            _watch = new Grid { Background = new SolidColorBrush(Colors.Black), Visibility = Visibility.Collapsed };
             _surface = new MediaPlayerElement { AreTransportControlsEnabled = false, Stretch = Stretch.Uniform, IsTabStop = false };
             AutomationProperties.SetAutomationId(_surface, "LivePlayer");
             _watch.Children.Add(_surface);
@@ -117,9 +117,9 @@ namespace BiliXbox.Controls
             _chrome.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _chrome.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _chrome.Background = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1),
-                GradientStops = { new GradientStop { Color = Color.FromArgb(190, 0, 0, 0), Offset = 0 },
-                    new GradientStop { Color = Colors.Transparent, Offset = .3 }, new GradientStop { Color = Colors.Transparent, Offset = .65 },
-                    new GradientStop { Color = Color.FromArgb(220, 0, 0, 0), Offset = 1 } } };
+                GradientStops = { AppTheme.Stop(Color.FromArgb(190, 0, 0, 0), 0),
+                    AppTheme.Stop(Colors.Transparent, .3), AppTheme.Stop(Colors.Transparent, .65),
+                    AppTheme.Stop(Color.FromArgb(220, 0, 0, 0), 1) } };
             var header = new Grid { ColumnSpacing = 18 };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -283,7 +283,7 @@ namespace BiliXbox.Controls
         }
         private static TextBlock Text(string text, double size, bool strong = false) => new TextBlock { Text = text ?? "", FontSize = size,
             FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Brush(242, 255, 255, 255) };
-        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => AppTheme.Brush(a, r, g, b);
         private static void Add(Grid grid, FrameworkElement child, int row, int col) { Grid.SetRow(child, row); Grid.SetColumn(child, col); grid.Children.Add(child); }
         private static void Cancel(ref CancellationTokenSource source) { var old = source; source = null; if (old != null) { try { old.Cancel(); } finally { old.Dispose(); } } }
         private static string Friendly(Exception exception) => string.IsNullOrWhiteSpace(exception.Message) ? "请求未完成，请稍后重试。" : exception.Message;

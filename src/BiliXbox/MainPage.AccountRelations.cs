@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -57,7 +58,7 @@ namespace BiliXbox
             var rows = new System.Collections.Generic.List<Button>();
             var list = new StackPanel { Spacing = 8 };
             var notice = new TextBlock { Text = "正在读取" + title + "…", FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap,
-                Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF2, 0xF2, 0xF7)) };
+                Foreground = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7) };
             list.Children.Add(notice);
             Models.CreatorProfile chosen = null;
             Button more = null;

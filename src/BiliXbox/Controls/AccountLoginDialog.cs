@@ -56,6 +56,7 @@ namespace BiliXbox.Controls
             Resources["ContentDialogMaxWidth"] = 1060d;
             Resources["ContentDialogMinWidth"] = 480d;
             Resources["ContentDialogMaxHeight"] = Math.Max(360, Window.Current.Bounds.Height - 28);
+            RequestedTheme = AppTheme.ElementTheme;
             Background = Brush(250, 22, 23, 29);
             Foreground = Brush(255, 242, 242, 247);
             BorderBrush = Brush(36, 255, 255, 255);
@@ -72,7 +73,7 @@ namespace BiliXbox.Controls
             _qrImage = new Image { Width = 176, Height = 176, Stretch = Stretch.Uniform };
             AutomationProperties.SetAutomationId(_qrImage, "AccountLoginQrImage");
             AutomationProperties.SetName(_qrImage, "使用哔哩哔哩手机 App 扫描此二维码");
-            left.Children.Add(new Border { Child = _qrImage, Background = Brush(255, 255, 255, 255), Padding = new Thickness(12), CornerRadius = new CornerRadius(16), HorizontalAlignment = HorizontalAlignment.Center });
+            left.Children.Add(new Border { Child = _qrImage, Background = new SolidColorBrush(Windows.UI.Colors.White), Padding = new Thickness(12), CornerRadius = new CornerRadius(16), HorizontalAlignment = HorizontalAlignment.Center });
             _qrHint = Label("正在获取二维码…", 15); _qrHint.MaxWidth = 270; _qrHint.TextAlignment = TextAlignment.Center; left.Children.Add(_qrHint);
             _refreshQr = Button("刷新二维码", "AccountLoginRefreshQr", () => RunQrAsync()); left.Children.Add(_refreshQr);
             var qrGuide = Label("打开哔哩哔哩手机 App\n扫一扫并确认登录", 13); qrGuide.TextAlignment = TextAlignment.Center; qrGuide.Foreground = Brush(153, 242, 242, 247); left.Children.Add(qrGuide);
@@ -181,6 +182,6 @@ namespace BiliXbox.Controls
             AutomationProperties.SetAutomationId(button, id); button.Click += async (s, e) => await action(); return button;
         }
         private static TextBlock Label(string text, double size, bool bold = false) => new TextBlock { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap, Foreground = Brush(242, 242, 242, 247) };
-        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => AppTheme.Brush(a, r, g, b);
     }
 }

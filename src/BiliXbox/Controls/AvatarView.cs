@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using Windows.UI;
 using Windows.UI.Xaml;
@@ -20,8 +21,8 @@ namespace BiliXbox.Controls
         public AvatarView()
         {
             Width = Height = 36;
-            Children.Add(new Ellipse { Fill = new SolidColorBrush(Color.FromArgb(255, 49, 55, 69)) });
-            _placeholder = new FontIcon { Glyph = "\uE77B", FontSize = 20, Foreground = new SolidColorBrush(Colors.LightGray) };
+            Children.Add(new Ellipse { Fill = AppTheme.Brush(255, 49, 55, 69) });
+            _placeholder = new FontIcon { Glyph = "\uE77B", FontSize = 20, Foreground = AppTheme.Brush(Windows.UI.Colors.LightGray) };
             Children.Add(_placeholder);
             _picture = new Ellipse();
             Children.Add(_picture);

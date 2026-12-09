@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -386,6 +387,6 @@ namespace BiliXbox.Controls
         }
 
         private static SolidColorBrush Brush(byte alpha, byte red, byte green, byte blue)
-            => new SolidColorBrush(Color.FromArgb(alpha, red, green, blue));
+            => AppTheme.Brush(alpha, red, green, blue);
     }
 }

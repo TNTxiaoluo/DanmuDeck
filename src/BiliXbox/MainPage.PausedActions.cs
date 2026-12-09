@@ -58,10 +58,10 @@ namespace BiliXbox
         private void ApplyPausedActionState()
         {
             var state = _pausedInteraction;
-            PausedLikeIcon.Foreground = new SolidColorBrush(state?.IsLiked == true ? ActionActive : ActionIdle);
-            var coin = new SolidColorBrush(state != null && state.Coins > 0 ? ActionActive : ActionIdle);
+            PausedLikeIcon.Foreground = AppTheme.Brush(state?.IsLiked == true ? ActionActive : ActionIdle);
+            var coin = AppTheme.Brush(state != null && state.Coins > 0 ? ActionActive : ActionIdle);
             PausedCoinIcon.BorderBrush = coin; PausedCoinGlyph.Foreground = coin;
-            PausedFavoriteIcon.Foreground = new SolidColorBrush(state?.IsFavorited == true ? ActionActive : ActionIdle);
+            PausedFavoriteIcon.Foreground = AppTheme.Brush(state?.IsFavorited == true ? ActionActive : ActionIdle);
         }
 
         private int FocusedPausedAction() => Array.IndexOf(PausedActionButtons, FocusManager.GetFocusedElement() as Button);
@@ -215,7 +215,7 @@ namespace BiliXbox
             if (given >= 2) { PausedRecommendationNotice.Text = "这个视频已经投过 2 个硬币了。"; return; }
             int chosen = 0;
             var rows = new StackPanel { Spacing = 8, MinWidth = 360 };
-            var dialog = new ContentDialog { Title = "投币", Content = rows, CloseButtonText = "取消", RequestedTheme = ElementTheme.Dark,
+            var dialog = new ContentDialog { Title = "投币", Content = rows, CloseButtonText = "取消", RequestedTheme = AppTheme.ElementTheme,
                 DefaultButton = ContentDialogButton.Close, RequiresPointer = RequiresPointer.Never };
             Button first = null;
             for (int count = 1; count <= 2 - given; ++count)
@@ -261,7 +261,7 @@ namespace BiliXbox
             var original = new HashSet<long>(selected);
             var rows = new StackPanel { Spacing = 6, MinWidth = 460 };
             var dialog = new ContentDialog { Title = "收藏到", Content = new ScrollViewer { Content = rows, MaxHeight = 520 },
-                PrimaryButtonText = "确定", CloseButtonText = "取消", RequestedTheme = ElementTheme.Dark,
+                PrimaryButtonText = "确定", CloseButtonText = "取消", RequestedTheme = AppTheme.ElementTheme,
                 DefaultButton = ContentDialogButton.Primary, RequiresPointer = RequiresPointer.Never };
             Button first = null;
             foreach (var folder in folders)
@@ -317,7 +317,7 @@ namespace BiliXbox
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 520
                 },
                 PrimaryButtonText = "扫码授权", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary,
-                RequestedTheme = ElementTheme.Dark, RequiresPointer = RequiresPointer.Never
+                RequestedTheme = AppTheme.ElementTheme, RequiresPointer = RequiresPointer.Never
             };
             dialog.PrimaryButtonClick += (s, e) => accepted = true;
             await ShowPausedDialogAsync(dialog);

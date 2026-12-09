@@ -1,3 +1,4 @@
+using BiliXbox.Services;
 using System;
 using System.Diagnostics;
 using BiliXbox.Models;
@@ -29,7 +30,7 @@ namespace BiliXbox.Controls
             if (item == null) throw new ArgumentNullException(nameof(item));
             Title = "评论全文";
             AutomationProperties.SetAutomationId(this, "CommentReaderDialog");
-            RequestedTheme = ElementTheme.Dark;
+            RequestedTheme = AppTheme.ElementTheme;
             RequiresPointer = RequiresPointer.Never;
             XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;
             Resources["ContentDialogMaxWidth"] = 760d;
