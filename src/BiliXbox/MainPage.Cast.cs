@@ -168,10 +168,10 @@ namespace BiliXbox
             if (_dialogOpen) { SetStatus("收到投屏，请先关闭当前对话框。"); return; }
             string title = p.Value<string>("title") ?? "";
             long room = CastNumber(p, "roomId", "room_id");
-            long epid = CastNumber(p, "epId", "epid", "ep_id");
+            long epid = CastNumber(p, "epId", "epid", "ep_id", "eid");
             long aid = CastNumber(p, "aid", "avid");
             long cid = CastNumber(p, "cid");
-            double seek = Math.Max(0, Math.Min(604800, p.Value<double?>("seekTs") ?? 0));
+            double seek = Math.Max(0, Math.Min(604800, p.Value<double?>("seekTs") ?? p.Value<double?>("sk") ?? 0));
             PlaybackDiagnosticsLog.Record("cast-play room=" + room + " ep=" + epid + " aid=" + aid + " cid=" + cid + " seek=" + seek.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
             if (room > 0)
             {

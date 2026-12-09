@@ -39,7 +39,7 @@ namespace BiliXbox.Services
         private const string ServerHeader = "Linux/3.0.0, UPnP/1.0, Platinum/1.0.5.13";
         private const string NvaService = "urn:app-bilibili-com:service:NirvanaControl:3";
         private const string EnabledKey = "castReceiverEnabled";
-        private const string UuidKey = "castReceiverUuid";
+        private const string UuidKey = "castReceiverTvUuid";
 
         internal static bool Enabled
         {
@@ -77,6 +77,7 @@ namespace BiliXbox.Services
         private bool _disposed;
         // Plain DLNA: the URI set by SetAVTransportURI waits for Play.
         private string _pendingUri, _pendingTitle;
+        private JObject _pendingContent;
 
         internal CastReceiver(Func<CastCommand, Task<JObject>> command, Func<CastStatus> status)
         {
@@ -338,7 +339,9 @@ namespace BiliXbox.Services
             if (method == "GET" || method == "HEAD")
             {
                 if (route == "/description.xml") xml = DescriptionXml();
-                else if (route == "/dlna/NirvanaControl.xml") xml = Scpd(new[] { "GetAppInfo" });
+                else if (route == "/dlna/NirvanaControl.xml")
+                    xml = Scpd(new[] { "GetAppInfo|>PackageName>AppKey>Signature>CurrentSignedIn", "SetDanmakuSwitch|DesiredSwitch", "GetPlayInfo|Params>Content",
+                        "GetAccountInfo|>VipInfo", "SwitchQuality|Qn", "Play", "Pause", "Stop", "Seek|Target", "SetSpeed|Speed" });
                 else if (route == "/dlna/AVTransport.xml")
                     xml = Scpd(new[] { "SetAVTransportURI", "GetTransportInfo", "GetPositionInfo", "GetMediaInfo", "Play", "Pause", "Stop", "Seek" });
                 else if (route == "/dlna/RenderingControl.xml") xml = Scpd(new[] { "GetVolume", "SetVolume", "GetMute", "SetMute" });
@@ -382,8 +385,26 @@ namespace BiliXbox.Services
 
         private static string Scpd(IEnumerable<string> actions)
             => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>"
-               + string.Concat(actions.Select(action => "<action><name>" + action + "</name><argumentList></argumentList></action>"))
-               + "</actionList><serviceStateTable></serviceStateTable></scpd>";
+               + string.Concat(actions.Select(ScpdAction))
+               + "</actionList><serviceStateTable><stateVariable sendEvents=\"no\"><name>A_ARG_TYPE_String</name><dataType>string</dataType></stateVariable></serviceStateTable></scpd>";
+
+        // "Name|in1,in2>out1>out2": NirvanaControl's argument lists are what mark a Bilibili receiver.
+        private static string ScpdAction(string spec)
+        {
+            var parts = spec.Split('|');
+            var args = new StringBuilder();
+            if (parts.Length > 1)
+            {
+                var halves = parts[1].Split(new[] { '>' }, 2);
+                foreach (var name in halves[0].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) args.Append(ScpdArgument(name, "in"));
+                if (halves.Length > 1)
+                    foreach (var name in halves[1].Split(new[] { '>' }, StringSplitOptions.RemoveEmptyEntries)) args.Append(ScpdArgument(name, "out"));
+            }
+            return "<action><name>" + parts[0] + "</name><argumentList>" + args + "</argumentList></action>";
+        }
+
+        private static string ScpdArgument(string name, string direction)
+            => "<argument><name>" + name + "</name><direction>" + direction + "</direction><relatedStateVariable>A_ARG_TYPE_String</relatedStateVariable></argument>";
 
         private async Task<string> SoapAsync(string route, string soapAction, string body)
         {
@@ -404,8 +425,8 @@ namespace BiliXbox.Services
                     _pendingUri = WebUtility.HtmlDecode(XmlValue(body, "CurrentURI"));
                     string meta = WebUtility.HtmlDecode(XmlValue(body, "CurrentURIMetaData"));
                     _pendingTitle = WebUtility.HtmlDecode(XmlValue(meta, "dc:title"));
-                    PlaybackDiagnosticsLog.Record("cast-dlna-uri host=" + SafeHost(_pendingUri) + " nvaExt=" + (NvaExtContent(_pendingUri) != null)
-                        + " meta=" + System.Text.RegularExpressions.Regex.Replace(meta.Length > 700 ? meta.Substring(0, 700) : meta, @"\s+", " "));
+                    _pendingContent = NvaExtContent(_pendingUri) ?? NvaContent(NvaExt.Decode(WebUtility.HtmlDecode(XmlValue(meta, "upnp:longDescription"))));
+                    PlaybackDiagnosticsLog.Record("cast-dlna-uri host=" + SafeHost(_pendingUri) + " identity=" + DescribeContent(_pendingContent));
                     // Most senders follow with Play; some never do.
                     var uri = _pendingUri; var title = _pendingTitle;
                     var ignored = Task.Delay(1500).ContinueWith(_ => { if (_pendingUri == uri) StartPendingUri(title); });
@@ -415,10 +436,25 @@ namespace BiliXbox.Services
                     else await RunCommandAsync("Resume", new JObject());
                     break;
                 case "Pause": await RunCommandAsync("Pause", new JObject()); break;
+                case "SetDanmakuSwitch":
+                    string desired = XmlValue(body, "DesiredSwitch").ToLowerInvariant();
+                    await RunCommandAsync("SwitchDanmaku", new JObject { ["open"] = desired == "1" || desired == "true" || desired == "on" || desired == "open" });
+                    break;
+                case "SetSpeed":
+                    double rate;
+                    if (double.TryParse(XmlValue(body, "Speed"), NumberStyles.Float, CultureInfo.InvariantCulture, out rate) && rate > 0)
+                        await RunCommandAsync("SwitchSpeed", new JObject { ["speed"] = rate });
+                    break;
+                case "GetAccountInfo": result = "<VipInfo>0</VipInfo>"; break;
+                case "GetPlayInfo": result = "<Content></Content>"; break;
                 case "Stop": await RunCommandAsync("Stop", new JObject()); break;
                 case "Seek":
                     TimeSpan target;
-                    if (TimeSpan.TryParse(XmlValue(body, "Target"), CultureInfo.InvariantCulture, out target))
+                    double targetSeconds;
+                    string targetText = XmlValue(body, "Target");
+                    if (double.TryParse(targetText, NumberStyles.Float, CultureInfo.InvariantCulture, out targetSeconds))
+                        await RunCommandAsync("Seek", new JObject { ["seekTs"] = (long)Math.Max(0, targetSeconds) });
+                    else if (TimeSpan.TryParse(targetText, CultureInfo.InvariantCulture, out target))
                         await RunCommandAsync("Seek", new JObject { ["seekTs"] = (long)target.TotalSeconds });
                     break;
                 case "GetTransportInfo":
@@ -437,7 +473,7 @@ namespace BiliXbox.Services
                 case "GetMute": result = "<CurrentMute>0</CurrentMute>"; break;
                 case "GetProtocolInfo": result = "<Source></Source><Sink>http-get:*:*:*</Sink>"; break;
                 case "GetCurrentConnectionIDs": result = "<ConnectionIDs>0</ConnectionIDs>"; break;
-                case "GetAppInfo": result = "<PackageName>DanmuDeck</PackageName><AppKey></AppKey><Signature></Signature><CurrentSignedIn>0</CurrentSignedIn>"; break;
+                case "GetAppInfo": result = "<PackageName>com.xiaodianshi.tv.yst</PackageName><AppKey></AppKey><Signature></Signature><CurrentSignedIn>0</CurrentSignedIn>"; break;
             }
             return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
                 + "<s:Body><u:" + action + "Response xmlns:u=\"" + serviceType + "\">" + result + "</u:" + action + "Response></s:Body></s:Envelope>";
@@ -446,9 +482,10 @@ namespace BiliXbox.Services
         private void StartPendingUri(string title)
         {
             string uri = _pendingUri;
+            var content = _pendingContent;
             _pendingUri = null;
+            _pendingContent = null;
             if (string.IsNullOrWhiteSpace(uri)) return;
-            var content = NvaExtContent(uri);
             if (content != null)
             {
                 if (content["title"] == null && !string.IsNullOrWhiteSpace(title)) content["title"] = title;
@@ -465,12 +502,35 @@ namespace BiliXbox.Services
         {
             try
             {
-                var match = Regex.Match(url ?? "", @"[?&]nva_ext=([^&#]+)");
+                var match = Regex.Match(url ?? "", @"[?&](?:_nva_ext_|nva_ext)=([^&#]+)");
                 if (!match.Success) return null;
-                var ext = JObject.Parse(Uri.UnescapeDataString(match.Groups[1].Value.Replace('+', ' ')));
-                return ext["content"] as JObject;
+                return NvaContent(NvaExt.Decode(Uri.UnescapeDataString(match.Groups[1].Value.Replace('+', ' '))));
             }
             catch (Exception) { return null; }
+        }
+
+        // The identity sits in "content" (or at the top level of older payloads).
+        private static JObject NvaContent(JObject ext)
+        {
+            if (ext == null) return null;
+            var content = ext["content"] as JObject ?? ext;
+            foreach (var key in new[] { "aid", "avid", "epid", "epId", "ep_id", "eid", "roomId", "room_id" })
+            {
+                long value;
+                var token = content[key];
+                if (token != null && long.TryParse(token.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value > 0) return content;
+            }
+            return null;
+        }
+
+        // Ids only: the payload also carries the phone's access key.
+        private static string DescribeContent(JObject content)
+        {
+            if (content == null) return "none";
+            var parts = new List<string>();
+            foreach (var key in new[] { "aid", "cid", "epid", "epId", "eid", "seasonId", "season_id", "roomId", "seekTs", "sk", "desc" })
+                if (content[key] != null && content[key].Type != JTokenType.Object && content[key].Type != JTokenType.Array) parts.Add(key + "=" + content[key]);
+            return parts.Count == 0 ? "fields=" + string.Join(",", content.Properties().Select(item => item.Name)) : string.Join(" ", parts);
         }
 
         private static string XmlValue(string xml, string name)
@@ -755,5 +815,92 @@ namespace BiliXbox.Services
         internal double Position { get; set; }
         internal double Duration { get; set; }
         internal int Volume { get; set; } = 50;
+    }
+
+    // The phone's "_nva_ext_" payload (in the URI query or the DIDL longDescription):
+    // AES-128-CBC with a fixed key/IV over deflated JSON, base64url-encoded; older
+    // clients send hex without deflate, or plain JSON. Protocol facts from public
+    // analyses (xfangfang's NVA notes, DanmuTV); implementation is our own.
+    internal static class NvaExt
+    {
+        private const string Key = "1pzhA828t4i.6Oq@";
+
+        internal static JObject Decode(string value)
+        {
+            try
+            {
+                string text = (value ?? "").Trim();
+                if (text.Length == 0) return null;
+                if (text.IndexOf('%') >= 0) text = Uri.UnescapeDataString(text);
+                if (text.StartsWith("{", StringComparison.Ordinal)) return JObject.Parse(text);
+                foreach (var cipher in new[] { Base64Url(text), Hex(text) })
+                {
+                    var plain = Decrypt(cipher);
+                    if (plain == null) continue;
+                    foreach (var candidate in new[] { Inflate(plain), plain })
+                        if (candidate != null && candidate.Length > 0 && candidate[0] == (byte)'{')
+                            return JObject.Parse(Encoding.UTF8.GetString(candidate, 0, candidate.Length));
+                }
+            }
+            catch (Exception) { }
+            return null;
+        }
+
+        private static byte[] Base64Url(string text)
+        {
+            try
+            {
+                var s = new StringBuilder(text.Length + 3);
+                foreach (char c in text) if (!char.IsWhiteSpace(c)) s.Append(c == '-' ? '+' : c == '_' ? '/' : c);
+                while (s.Length % 4 != 0) s.Append('=');
+                return Convert.FromBase64String(s.ToString());
+            }
+            catch (Exception) { return null; }
+        }
+
+        private static byte[] Hex(string text)
+        {
+            if (text.Length % 2 != 0) return null;
+            var bytes = new byte[text.Length / 2];
+            for (int i = 0; i < bytes.Length; ++i)
+                if (!byte.TryParse(text.Substring(i * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out bytes[i])) return null;
+            return bytes;
+        }
+
+        private static byte[] Decrypt(byte[] cipher)
+        {
+            if (cipher == null || cipher.Length == 0 || cipher.Length % 16 != 0) return null;
+            try
+            {
+                var provider = Windows.Security.Cryptography.Core.SymmetricKeyAlgorithmProvider.OpenAlgorithm(
+                    Windows.Security.Cryptography.Core.SymmetricAlgorithmNames.AesCbcPkcs7);
+                var keyBuffer = Windows.Security.Cryptography.CryptographicBuffer.ConvertStringToBinary(Key, Windows.Security.Cryptography.BinaryStringEncoding.Utf8);
+                var key = provider.CreateSymmetricKey(keyBuffer);
+                var plain = Windows.Security.Cryptography.Core.CryptographicEngine.Decrypt(key,
+                    Windows.Security.Cryptography.CryptographicBuffer.CreateFromByteArray(cipher), keyBuffer);
+                byte[] bytes;
+                Windows.Security.Cryptography.CryptographicBuffer.CopyToByteArray(plain, out bytes);
+                return bytes;
+            }
+            catch (Exception) { return null; }
+        }
+
+        // Raw deflate, or zlib-wrapped (0x78 header).
+        private static byte[] Inflate(byte[] data)
+        {
+            if (data == null || data.Length < 2) return null;
+            int offset = data[0] == 0x78 && (data[0] * 256 + data[1]) % 31 == 0 ? 2 : 0;
+            try
+            {
+                using (var input = new MemoryStream(data, offset, data.Length - offset))
+                using (var deflate = new System.IO.Compression.DeflateStream(input, System.IO.Compression.CompressionMode.Decompress))
+                using (var output = new MemoryStream())
+                {
+                    deflate.CopyTo(output);
+                    return output.ToArray();
+                }
+            }
+            catch (Exception) { return null; }
+        }
     }
 }
