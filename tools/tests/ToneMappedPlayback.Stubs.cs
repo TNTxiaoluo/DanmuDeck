@@ -172,10 +172,9 @@ namespace BiliXbox.ToneMappedPlaybackTests
             using(var api=new BilibiliClient())
             {
                 await Login(api);var result=await api.GetPlaybackAsync(Video,80);
-                var mapped=result.AvailableQualities.Single(item=>item.Id==120);
-                Check(result.QualityId==80&&!result.UsesSdrToneMapping&&mapped.IsAvailable&&mapped.IsVisible
-                    &&mapped.HasPlaybackSource&&!mapped.IsProbe&&mapped.RequiresPremium&&mapped.Label.Contains("色调映射"),
-                    "default1080 menu synthesizes the actual mapped4K variant even when accept_quality omits120");
+                Check(result.QualityId==80&&!result.UsesSdrToneMapping
+                    &&result.AvailableQualities.All(item=>item.Id!=120),
+                    "default1080 menu does not synthesize a mapped4K variant when no4K track is returned");
             }
             foreach(bool unknown in new[]{false,true})
             {

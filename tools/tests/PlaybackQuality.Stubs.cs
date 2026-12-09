@@ -105,11 +105,21 @@ namespace BiliXbox.PlaybackQualityTests
             ((JArray)data["support_formats"]).Insert(0, new JObject { ["quality"] = 125, ["new_description"] = "HDR10" });
             return response;
         }
+        private static JObject AdvertisedHdrWithTracks(JObject response)
+        {
+            AdvertisedHdr(response);
+            var video = (JArray)response["data"]["dash"]["video"];
+            video.Add(Track(120, "hvc1.2.4.L153.B0"));
+            var hdr = Track(125, "hvc1.2.4.L153.B0");
+            hdr["width"] = 1920; hdr["height"] = 1080;
+            video.Add(hdr);
+            return response;
+        }
         private static async Task RunCapabilityFiltering()
         {
             foreach (string state in new[] { "unsupported", "maybe", "exception", "decode-only", "4k-sdr", "1080-hdr" })
             {
-                Stub(AdvertisedHdr(Dash(80)), logged: true, premium: true);
+                Stub(AdvertisedHdrWithTracks(Dash(80)), logged: true, premium: true);
                 Windows.Media.Protection.ProtectionCapabilities.Query = (content, key) =>
                 {
                     if (state == "exception") throw new InvalidOperationException("unavailable display");
@@ -127,9 +137,9 @@ namespace BiliXbox.PlaybackQualityTests
                     var hdr = info.AvailableQualities.First(item => item.Id == 125);
                     bool unknown = state == "maybe" || state == "exception";
                     Check(uhd.IsVisible && uhd.IsAvailable == (state == "4k-sdr") && uhd.IsCapabilityPending == unknown,
-                        "advertised-only 4K is independently filtered before its track is returned: " + state);
+                        "returned 4K tier is independently gated by device capability: " + state);
                     Check(hdr.IsVisible && hdr.IsAvailable == (state == "1080-hdr") && hdr.IsCapabilityPending == unknown,
-                        "advertised-only HDR is independently filtered before its track is returned: " + state);
+                        "returned HDR tier is independently gated by HDR capability: " + state);
                     Check(info.QualityId == 80 && info.VideoWidth == 1920 && !info.IsHdr10,
                         "capability checks never relabel the actual SDR1080 source: " + state);
                 }
@@ -235,6 +245,9 @@ namespace BiliXbox.PlaybackQualityTests
         {
             var response = AdvertisedHdr(Dash(120, 80));
             response["data"]["dash"]["video"][0]["codecs"] = "hvc1.2.4.L153.B0";
+            var extraHdrTrack = Track(125, "hvc1.2.4.L153.B0");
+            extraHdrTrack["width"] = 3840; extraHdrTrack["height"] = 2160;
+            ((JArray)response["data"]["dash"]["video"]).Add(extraHdrTrack);
             Stub(response, logged: true, premium: true);
             Windows.System.Profile.AnalyticsInfo.VersionInfo.DeviceFamily = "Windows.Xbox";
             var sdr4k = new Windows.Graphics.Display.Core.HdmiDisplayMode
@@ -467,11 +480,14 @@ namespace BiliXbox.PlaybackQualityTests
             using (var client = new BilibiliClient())
             {
                 await Login(client); var info = await client.GetPlaybackAsync(Video, 120);
-                Check(info.QualityId == 80 && info.AvailableQualities.First(item => item.Id == 120).IsAvailable, "no fabricated4K and advertised tier remains requestable after actual1080 downgrade");
-                Check(info.AvailableQualities.First(item => item.Id == 120).IsProbe && !info.AvailableQualities.First(item => item.Id == 120).HasPlaybackSource,
-                    "missing returned track means fetch-on-selection, not an invented account ban");
-                Check(info.QualityNotice.Contains("Source tier 120") && info.QualityNotice.Contains("Source tier 80") && info.ServerQualityId == 64,
-                    "downgrade notice separates requested, actual selected and advisory server quality");
+                Check(info.QualityId == 80 && info.AvailableQualities.All(item => item.Id != 120),
+                    "no fabricated 4K and an unreturned advertised tier is not shown after actual1080 downgrade");
+                Check(info.AvailableQualities.All(item => !item.IsProbe),
+                    "unreturned tiers no longer appear as fetch-on-selection probes");
+                Check(info.QualityFailure == PlaybackQualityFailure.ServerNotReturned
+                    && info.QualityNotice.Length == 0
+                    && info.ServerQualityId == 64 && info.Quality.Contains("Source tier 80"),
+                    "unreturned requested tier is an ordinary fallback without a downgrade notice");
             }
             var hevc = Dash(120, 80);
             hevc["data"]["dash"]["video"][0]["codecs"] = "hvc1.2.4.L153.B0";
@@ -500,8 +516,9 @@ namespace BiliXbox.PlaybackQualityTests
                 Check(options.First(item => item.Id == 64).IsAvailable && options.First(item => item.Id == 64).HasPlaybackSource,
                     "an undocumented numeric reason cannot disable a real compatible returned tier");
             }
-            // A real entitlement may only return the selected qn. The catalogue
-            // cannot decide availability before that signed qn is requested.
+            // A real entitlement may only return the selected qn. Under the
+            // returned-track contract, an omitted tier is not shown until its
+            // own signed request actually returns a track.
             Stub((request, token) =>
             {
                 var qn = int.Parse(request.RequestUri.Query.TrimStart('?').Split('&').Select(pair => pair.Split(new[] { '=' }, 2)).First(pair => pair[0] == "qn")[1]);
@@ -517,12 +534,12 @@ namespace BiliXbox.PlaybackQualityTests
                 await Login(client);
                 Check(client.CurrentUser.IsPremium, "active premium detected from actual nav nested vip.status contract");
                 var initial = await client.GetPlaybackAsync(Video);
-                var option = initial.AvailableQualities.First(item => item.Id == 120);
-                Check(option.IsAvailable && option.IsProbe && !option.HasPlaybackSource,
-                    "premium4K with numeric reason but no initial track remains selectable for its own signed request");
+                Check(initial.AvailableQualities.All(item => item.Id != 120),
+                    "premium4K omitted from the initial response is not shown as a blind probe");
                 var uhd = await client.GetPlaybackAsync(Video, 120);
-                Check(uhd.QualityId == 120 && LastRequestedQuality == 120 && uhd.AvailableQualities.First(item => item.Id == 120).HasPlaybackSource,
-                    "request-on-selection obtains genuine4K that default1080 response omitted");
+                Check(uhd.QualityId == 120 && LastRequestedQuality == 120
+                    && uhd.AvailableQualities.Any(item => item.Id == 120 && item.HasPlaybackSource),
+                    "an explicit 4K request obtains genuine4K that default1080 response omitted");
                 var hfr = await client.GetPlaybackAsync(Video, 116);
                 Check(hfr.QualityId == 116 && LastRequestedQuality == 116, "1080P60 has a distinct qn116 request and real track");
             }
@@ -745,7 +762,9 @@ namespace BiliXbox.PlaybackQualityTests
                 var info = await client.GetPlaybackAsync(Video);
                 Check(info.QualityId == 64 && info.DashManifest.Length == 0 && info.ContentType == "video/mp4", "anonymous genuine720 fallback preserves old working resolution");
                 Check(info.BackupUrls.Count == 1 && info.BackupUrls[0].StartsWith("https://", StringComparison.Ordinal), "fallback backup URI validation");
-                Check(info.AvailableQualities.Any(item => item.Id == 80 && !item.IsAvailable && item.RequiresLogin) && info.AvailableQualities.Any(item => item.Id == 64 && item.IsAvailable), "1080 visible with login reason and actual720 usable");
+                Check(info.AvailableQualities.All(item => item.Id != 80)
+                    && info.AvailableQualities.Any(item => item.Id == 64 && item.IsAvailable),
+                    "unreturned 1080 is not invented and actual720 from MP4 compatibility source is usable");
                 Check(PlaybackRequests == 2, "one DASH request and one justified MP4 request");
             }
             Stub(Dash(32, 16));

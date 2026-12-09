@@ -200,9 +200,11 @@ namespace BiliXbox.AccountLibraryTests
             Stub(request =>
             {
                 var response = Playback(); var data = response["result"];
-                ((JArray)data["dash"]["video"]).RemoveAt(0);
                 ((JArray)data["accept_quality"]).Insert(0, 125);
                 ((JArray)data["accept_description"]).Insert(0, "HDR10");
+                var hdr = Track(125, "hvc1.2.4.L153.B0");
+                hdr["width"] = 1920; hdr["height"] = 1080;
+                ((JArray)data["dash"]["video"]).Add(hdr);
                 return response;
             });
             Windows.Media.Protection.ProtectionCapabilities.Query = (content, key) => Windows.Media.Protection.ProtectionCapabilityResult.Maybe;

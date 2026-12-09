@@ -250,7 +250,7 @@ namespace BiliXbox
                     : mediaMode ? "没有找到相关剧集，请尝试其他关键词。"
                     : articleMode ? "没有找到相关图文，请尝试其他关键词。"
                     : !videoFilter.IsDefault ? "当前筛选条件下没有视频，可在「筛选」里放宽条件。"
-                    : "没有找到相关视频。试试其他关键词，或输入 BV 号。";
+                    : "没有找到相关视频。试试其他关键词，或输入 bv / av / ep / ss / md 号。";
                 int count = userMode ? users.Count : items.Count;
                 EmptyState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 SetStatus(userMode ? "已找到 " + count + " 位用户" + (total > 0 ? " · 共 " + total + " 位" : "")
@@ -332,14 +332,64 @@ namespace BiliXbox
             string dolbyVisionTest;
             if (TryParseDolbyVisionTest(query, out dolbyVisionTest)) { await ShowDolbyVisionTestAsync(dolbyVisionTest); return; }
             if (TrySetDolbyVisionHlgTarget(query)) return;
-            var match = Regex.Match(query, @"BV[0-9A-Za-z]{10}", RegexOptions.IgnoreCase);
-            if (match.Success && mode == FeedSearchMode.Videos) { await OpenVideoAsync("BV" + match.Value.Substring(2)); return; }
+            if (await TryOpenBiliIdAsync(query, mode == FeedSearchMode.Videos)) return;
             SearchHistoryStore.Record(query);
             if (!string.Equals(query, _feedNavigation.Keyword, StringComparison.Ordinal)) _videoSearchFilter = VideoSearchFilter.Default;
             _feedNavigation.Search(query, mode);
             if (_watching || HomeView.Visibility != Visibility.Visible) GoHome();
             SearchQueryLabel.Text = query;
             await LoadFeedAsync();
+        }
+
+        // Returns false to fall back to an ordinary keyword search: no id in
+        // the query, or the id could not be resolved (nonexistent, API error).
+        private async Task<bool> TryOpenBiliIdAsync(string query, bool videoMode)
+        {
+            string kind, bvid;
+            long id;
+            if (!SearchIdParser.TryParse(query, videoMode, out kind, out bvid, out id)) return false;
+
+            SetStatus("正在打开 " + (bvid ?? kind + id) + "…");
+            AccountLibraryItem episode = null;
+            AccountLibraryItem season = null;
+            try
+            {
+                if (bvid == null && kind == "av") bvid = await _api.ResolveBvidAsync(id);
+                else if (kind == "ep")
+                {
+                    var detail = await _api.GetPublicSeasonDetailAsync(0, id);
+                    episode = detail.Episodes.FirstOrDefault(item => item.EpisodeId == id);
+                    if (episode == null && detail.Episodes.Count == 1) episode = detail.Episodes[0];
+                    if (episode == null) return false;
+                }
+                else if (kind == "ss" || kind == "md")
+                {
+                    long seasonId = kind == "md" ? await _api.ResolveSeasonIdByMediaIdAsync(id) : id;
+                    var detail = await _api.GetPublicSeasonDetailAsync(seasonId);
+                    if (detail.Episodes.Count == 0) return false;
+                    season = new AccountLibraryItem
+                    {
+                        Key = "season:" + seasonId, IsSeason = true, SeasonId = seasonId,
+                        Title = detail.Title, CoverUrl = detail.CoverUrl
+                    };
+                }
+                if (bvid == null && episode == null && season == null) return false;
+            }
+            catch (OperationCanceledException) { return true; }
+            catch (Exception) { return _disposed; }
+
+            try
+            {
+                if (episode != null) await PlaySelectedEpisodeAsync(episode);
+                else if (season != null) await ShowEpisodeChoicesAsync(season);
+                else await OpenVideoAsync(bvid);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                if (!_disposed) SetStatus("打开失败：" + Friendly(ex));
+            }
+            return true;
         }
 
         private async Task OpenVideoAsync(string bvid, string title = null, CreatorPlaybackBookmark bookmark = null)
