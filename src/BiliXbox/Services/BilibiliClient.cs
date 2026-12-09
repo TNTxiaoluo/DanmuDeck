@@ -603,7 +603,10 @@ namespace BiliXbox.Services
             if ((quality == 120 || quality == 127) && !capabilities.Allowed.Any(track => EffectivePlaybackQuality(track) == quality
                     && track.Annotation<SdrToneMappedPlaybackTrack>() == null)
                 && !capabilities.DisplayBlocked.Contains(quality)
-                && rawVideos.Any(track => Number(track, "id") == quality)
+                && (rawVideos.Any(track => Number(track, "id") == quality)
+                    // 8K is served only as AV1, so the AVC/HEVC request never
+                    // returns its track; the advertised tier is enough to probe.
+                    || (quality == 127 && AdvertisesQuality(data, 127)))
                 && await Task.Run(() => PlaybackCodecSupport.CanDecodeHardware("av01", quality == 127 ? 7680 : 3840,
                     quality == 127 ? 4320 : 2160, 30, 20000000, 8), ct))
             {
@@ -1154,6 +1157,9 @@ namespace BiliXbox.Services
             PublishPlaybackDiagnostic(report.ToString());
         }
 
+        private static bool AdvertisesQuality(JToken data, int quality)
+            => (data?["accept_quality"] as JArray ?? new JArray()).Any(value => value.ToString() == Invariant(quality));
+
         private static void AppendPlaybackTrackDiagnostic(System.Text.StringBuilder report, JToken data, PlaybackTrackCapabilities capabilities)
         {
             var raw = data["dash"]?["video"] as JArray ?? new JArray();
@@ -1579,6 +1585,9 @@ namespace BiliXbox.Services
             }
             if (accepted.Count == 0 && dashQualities != null)
                 accepted.AddRange(dashQualities.Where(id => id > 0).Distinct());
+            // 8K exists only as AV1, which the AVC/HEVC request never returns:
+            // keep the advertised tier so it can still be requested on demand.
+            if (!accepted.Contains(127) && AdvertisesQuality(data, 127)) accepted.Add(127);
             accepted.Sort((a, b) => b.CompareTo(a));
             var formats = data["support_formats"] as JArray ?? new JArray();
             var result = new List<PlaybackQuality>();
