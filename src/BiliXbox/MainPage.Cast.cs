@@ -70,7 +70,11 @@ namespace BiliXbox
                     {
                         State = state == MediaPlaybackState.Playing ? 4 : state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering ? 3 : 5,
                         Position = session.Position.TotalSeconds, Duration = session.NaturalDuration.TotalSeconds,
-                        Volume = (int)Math.Round((direct ?? _media).Volume * 100)
+                        Volume = (int)Math.Round((direct ?? _media).Volume * 100),
+                        Speed = direct == null ? _playbackSpeed.Selected : (double?)null,
+                        Danmaku = direct == null ? _danmakuShownForCast : (bool?)null,
+                        Quality = direct == null ? CastQualityInfo() : null,
+                        Episode = direct == null ? CastEpisodeInfo() : null
                     };
                 }
                 int live = LiveHub.CastPlayState();
@@ -78,6 +82,48 @@ namespace BiliXbox
             }
             catch (Exception) { }
             return new CastStatus { State = 7 };
+        }
+
+        private volatile bool _danmakuShownForCast = true;
+        private long _castContentType = 1, _castSeasonId;
+
+        // OnQnSwitch payload: the qualities the real player can switch to now.
+        // Read on the cast timer thread: plain fields only, no UI elements.
+        private JObject CastQualityInfo()
+        {
+            var playback = _playback;
+            if (playback == null || playback.QualityId <= 0) return null;
+            bool loggedIn = _api.IsLoggedIn, premium = _api.CurrentUser?.IsPremium == true;
+            var list = new JArray();
+            foreach (var option in playback.AvailableQualities)
+            {
+                if (option == null || !option.IsVisible || !option.IsAvailable) continue;
+                if (PlaybackQualityEntitlement.Badge(option, loggedIn, premium).Length > 0) continue;
+                list.Add(new JObject
+                {
+                    ["description"] = option.Label, ["displayDesc"] = option.Label, ["needLogin"] = option.RequiresLogin,
+                    ["needVip"] = option.RequiresPremium, ["quality"] = option.Id, ["superscript"] = ""
+                });
+            }
+            if (list.Count == 0) return null;
+            return new JObject { ["curQn"] = playback.QualityId, ["supportQnList"] = list, ["userDesireQn"] = playback.QualityId };
+        }
+
+        private JObject CastEpisodeInfo()
+        {
+            var video = _video;
+            if (video == null || _currentCid <= 0) return null;
+            var episode = _playingEpisodeItem;
+            return new JObject
+            {
+                ["playItem"] = new JObject
+                {
+                    ["aid"] = video.Aid, ["cid"] = _currentCid, ["contentType"] = _castContentType,
+                    ["epId"] = episode?.EpisodeId ?? 0, ["seasonId"] = episode?.SeasonId ?? _castSeasonId
+                },
+                ["qnDesc"] = CastQualityInfo(),
+                ["title"] = video.Title ?? ""
+            };
         }
 
         private async Task<JObject> HandleCastCommandAsync(CastCommand command)
@@ -148,6 +194,10 @@ namespace BiliXbox
                     if (_directCastPlayer != null) _directCastPlayer.Volume = volume / 100.0;
                     else if (_watching) { _media.IsMuted = false; VolumeSlider.Value = volume; UpdateVolumeLabel(); }
                     break;
+                case "SwitchQn":
+                    int qn = (int)CastNumber(p, "qn", "quality");
+                    if (qn > 0 && RemoteMediaSurface) await SelectQualityAsync(qn);
+                    return null;
                 case "SwitchSpeed":
                     double speed = p.Value<double?>("speed") ?? p.Value<double?>("userDesireSpeed") ?? 1;
                     try { _playbackSpeed.Select(speed); ApplyPlaybackSpeed(); }
@@ -172,6 +222,8 @@ namespace BiliXbox
             long aid = CastNumber(p, "aid", "avid");
             long cid = CastNumber(p, "cid");
             double seek = Math.Max(0, Math.Min(604800, p.Value<double?>("seekTs") ?? p.Value<double?>("sk") ?? 0));
+            _castContentType = Math.Max(1, CastNumber(p, "contentType"));
+            _castSeasonId = CastNumber(p, "seasonId", "season_id");
             PlaybackDiagnosticsLog.Record("cast-play room=" + room + " ep=" + epid + " aid=" + aid + " cid=" + cid + " seek=" + seek.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
             if (room > 0)
             {

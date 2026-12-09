@@ -1720,8 +1720,13 @@ namespace BiliXbox
         }
         private async void Quality_Click(object sender, RoutedEventArgs e)
         {
-            if (IgnorePlayerClick() || _video == null || _watchCts == null) return;
-            int quality = Convert.ToInt32(((Button)sender).Tag, System.Globalization.CultureInfo.InvariantCulture);
+            if (IgnorePlayerClick()) return;
+            await SelectQualityAsync(Convert.ToInt32(((Button)sender).Tag, System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        private async Task SelectQualityAsync(int quality)
+        {
+            if (_video == null || _watchCts == null) return;
             var option = _playback?.AvailableQualities.FirstOrDefault(item => item.Id == quality);
             if (option == null || !option.IsAvailable || PlaybackQualityEntitlement.Badge(option, _api.IsLoggedIn,
                 _api.CurrentUser?.IsPremium == true).Length > 0) return;

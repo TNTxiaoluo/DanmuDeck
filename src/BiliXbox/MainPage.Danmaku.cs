@@ -38,6 +38,7 @@ namespace BiliXbox
         private void ApplyDanmakuEnabled(bool enabled)
         {
             DanmakuToggle.IsChecked = enabled;
+            _danmakuShownForCast = enabled;
             Danmaku.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
             DanmakuToggle.Content = enabled ? "弹幕 开" : "弹幕 关";
         }

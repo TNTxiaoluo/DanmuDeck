@@ -596,6 +596,7 @@ namespace BiliXbox.Services
             {
                 case "Play":
                     _lastState = -1;
+                    ResetExtras();
                     Broadcast("OnPlayState", new JObject { ["playState"] = 3 });
                     await RunCommandAsync("Play", parameters);
                     break;
@@ -607,6 +608,10 @@ namespace BiliXbox.Services
                         string url = parameters?.Value<string>("url") ?? "";
                         if (url.Length > 0) await RunCommandAsync("PlayDirectUrl", new JObject { ["url"] = url, ["title"] = parameters?.Value<string>("title") ?? "" });
                     }
+                    break;
+                case "SwitchQn":
+                    await RunCommandAsync("SwitchQn", parameters);
+                    ResetExtras();
                     break;
                 case "Pause": case "Resume": case "Stop": case "Seek": case "SwitchDanmaku": case "SetVolume": case "SwitchSpeed":
                     var reply = await RunCommandAsync(method, parameters);
@@ -657,7 +662,47 @@ namespace BiliXbox.Services
                 Broadcast("OnPlayState", new JObject { ["playState"] = status.State });
             }
             if (status.State == 4 || status.State == 5)
+            {
                 Broadcast("OnProgress", new JObject { ["duration"] = (long)Math.Max(0, status.Duration), ["position"] = (long)Math.Max(0, status.Position) });
+                BroadcastExtras(status, false);
+            }
+        }
+
+        private string _sentQuality, _sentEpisode;
+        private double? _sentSpeed;
+        private bool? _sentDanmaku;
+
+        private void ResetExtras()
+        {
+            _sentQuality = _sentEpisode = null;
+            _sentSpeed = null;
+            _sentDanmaku = null;
+        }
+
+        // Sent whenever they change on either side (phone command or Xbox UI),
+        // so the phone's speed / quality / danmaku controls stay in sync.
+        private void BroadcastExtras(CastStatus status, bool force)
+        {
+            if (status.Episode != null)
+            {
+                string episode = status.Episode.ToString(Formatting.None);
+                if (force || episode != _sentEpisode) { _sentEpisode = episode; Broadcast("OnEpisodeSwitch", status.Episode); }
+            }
+            if (status.Quality != null)
+            {
+                string quality = status.Quality.ToString(Formatting.None);
+                if (force || quality != _sentQuality) { _sentQuality = quality; Broadcast("OnQnSwitch", status.Quality); }
+            }
+            if (status.Speed.HasValue && (force || status.Speed != _sentSpeed))
+            {
+                _sentSpeed = status.Speed;
+                Broadcast("SpeedChanged", new JObject { ["currSpeed"] = status.Speed.Value, ["supportSpeedList"] = new JArray(0.5, 0.75, 1.0, 1.25, 1.5, 2.0) });
+            }
+            if (status.Danmaku.HasValue && (force || status.Danmaku != _sentDanmaku))
+            {
+                _sentDanmaku = status.Danmaku;
+                Broadcast("OnDanmakuSwitch", new JObject { ["open"] = status.Danmaku.Value });
+            }
         }
 
         // ------------------------------------------------------------ helpers
@@ -828,6 +873,12 @@ namespace BiliXbox.Services
         internal double Position { get; set; }
         internal double Duration { get; set; }
         internal int Volume { get; set; } = 50;
+        // Official-cast extras the phone needs before it enables its speed,
+        // quality and danmaku controls (null when not known).
+        internal double? Speed { get; set; }
+        internal bool? Danmaku { get; set; }
+        internal JObject Quality { get; set; }
+        internal JObject Episode { get; set; }
     }
 
     // The phone's "_nva_ext_" payload (in the URI query or the DIDL longDescription):
