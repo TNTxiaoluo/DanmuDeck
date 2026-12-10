@@ -175,6 +175,7 @@ namespace BiliXbox
             if (_liveVisible && !_feedNavigation.IsSearch) { await LoadLiveSectionAsync(); return; }
             CaptureVisibleHomeFeedPosition();
             EnsureHomeFeedAccount(refreshRecommendations);
+            if (refreshRecommendations) _desktopFeedSkip.Clear();
             Cancel(ref _feedCts);
             var owner = _feedCts = new CancellationTokenSource();
             var token = owner.Token;
@@ -249,6 +250,12 @@ namespace BiliXbox
                 }
                 token.ThrowIfCancellationRequested();
                 if (_feedCts != owner || !_feedNavigation.IsCurrent(request) || accountMid != CurrentAccountMid) return;
+                if (!userMode && IsDesktop)
+                {
+                    items = await FillDesktopFeedRowsAsync(request, items, hasMore, videoFilter, token);
+                    token.ThrowIfCancellationRequested();
+                    if (_feedCts != owner || !_feedNavigation.IsCurrent(request) || accountMid != CurrentAccountMid) return;
+                }
                 foreach (var item in items) Videos.Add(item);
                 foreach (var user in users) Users.Add(user);
                 _hasNextFeed = hasMore;
