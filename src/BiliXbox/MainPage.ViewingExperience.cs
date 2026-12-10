@@ -32,12 +32,12 @@ namespace BiliXbox
             var values = ApplicationData.Current.LocalSettings.Values;
             // Continue through 分 P / 合集 unless the viewer chose otherwise.
             _endMode = VideoEndMode.NextPart;
-            int mode; if (int.TryParse(values["videoEndMode"] as string, out mode) && mode >= 0 && mode <= 2) _endMode = (VideoEndMode)mode;
+            int mode; if (int.TryParse(values["videoEndMode"] as string, out mode) && mode >= 0 && mode <= 3) _endMode = (VideoEndMode)mode;
             _backgroundAudio = values["backgroundAudio"] as bool? == true;
             _splitComments = values["splitComments"] as bool? == true;
             AddExperienceButton("播放结束", () => {
-                _endMode = (VideoEndMode)(((int)_endMode + 1) % 3);
-                values["videoEndMode"] = ((int)_endMode).ToString(); UpdateExperienceButtons();
+                SetEndMode(_endMode == VideoEndMode.NextPart ? VideoEndMode.ListLoop : _endMode == VideoEndMode.ListLoop ? VideoEndMode.Loop
+                    : _endMode == VideoEndMode.Loop ? VideoEndMode.Stop : VideoEndMode.NextPart);
             });
             InitializeAutoNext();
             InitializeSeasonProgress();
@@ -84,7 +84,7 @@ namespace BiliXbox
         }
         private void UpdateExperienceButtons()
         {
-            ((Button)_experienceOptions[0]).Content = "播放结束：" + (_endMode == VideoEndMode.Stop ? "暂停，不循环" : _endMode == VideoEndMode.NextPart ? "连续播放分 P / 合集 / 剧集" : "循环当前视频");
+            ((Button)_experienceOptions[0]).Content = "播放结束：" + EndModeText;
             ((Button)_experienceOptions[1]).Content = "播完自动播放推荐视频：" + (_autoPlayRecommended ? "开" : "关");
             ((Button)_experienceOptions[2]).Content = "后台音频：" + (_backgroundAudio ? "开" : "关");
             ((Button)_experienceOptions[3]).Content = "评论布局：" + (_splitComments ? "视频与评论并排" : "默认悬浮");
@@ -110,7 +110,7 @@ namespace BiliXbox
         private async Task<bool> AdvanceAfterEndAsync(object source)
         {
             if (_endMode == VideoEndMode.Loop) { await LoadPartAsync(_currentCid); return true; }
-            if (_endMode == VideoEndMode.NextPart)
+            if (ContinuesList)
             {
                 if (_playingEpisodeItem != null && !_episodeChoices.Any(item => item.EpisodeId == _playingEpisodeItem.EpisodeId))
                 {
@@ -123,6 +123,9 @@ namespace BiliXbox
                 {
                     int index = _episodeChoices.ToList().FindIndex(item => item.EpisodeId == _playingEpisodeItem.EpisodeId);
                     if (index >= 0 && index + 1 < _episodeChoices.Count) { await PlaySelectedEpisodeAsync(_episodeChoices[index + 1]); return true; }
+                    // 列表循环: after the last episode, back to the first playable one.
+                    var first = _endMode == VideoEndMode.ListLoop ? _episodeChoices.FirstOrDefault(item => item.IsPlayable) : null;
+                    if (first != null) { await PlaySelectedEpisodeAsync(first); return true; }
                 }
                 else if (_video != null)
                 {
@@ -135,6 +138,13 @@ namespace BiliXbox
                         var collection = _video.CollectionEpisodes;
                         var next = NextCollectionEpisode(collection);
                         if (next != null) { await PlayCollectionEpisodeAsync(next, collection); return true; }
+                    }
+                    if (_endMode == VideoEndMode.ListLoop)
+                    {
+                        // A 稍后再看 queue that has been watched through stops here;
+                        // anything else (a single video, its 分 P) starts over.
+                        if (LibraryPlaylistActive && _libraryPlaylist.Kind == Controls.LibraryPlaylistKind.WatchLater) return false;
+                        if (_video.Parts.Count > 0) { await LoadPartAsync(_video.Parts[0].Cid); return true; }
                     }
                 }
             }
@@ -153,7 +163,7 @@ namespace BiliXbox
             if (_video == null || collection == null || collection.Count == 0) return null;
             var order = collection.Where(episode => !string.IsNullOrEmpty(episode.Bvid)).Select(episode => episode.Bvid).Distinct().ToList();
             if (order.Count == 0) return null;
-            string next = _listOrder.Next("collection:" + order[0] + ":" + order.Count, order, _video.Bvid);
+            string next = _listOrder.Next("collection:" + order[0] + ":" + order.Count, order, _video.Bvid, _endMode == VideoEndMode.ListLoop);
             return next == null ? null : collection.FirstOrDefault(episode => episode.Bvid == next);
         }
 

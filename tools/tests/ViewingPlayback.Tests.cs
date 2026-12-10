@@ -16,6 +16,9 @@ namespace BiliXbox
         private long selectedCid, selectedEpisode;
         private readonly PlaylistOrder _listOrder = new PlaylistOrder(new Random(7));
         private bool LibraryPlaylistActive, recommendation;
+        private bool ContinuesList => _endMode == VideoEndMode.NextPart || _endMode == VideoEndMode.ListLoop;
+        private sealed class PlaylistStub { public LibraryPlaylistKind Kind = LibraryPlaylistKind.Favorites; }
+        private readonly PlaylistStub _libraryPlaylist = new PlaylistStub();
         private string libraryNext, recommended;
         private Task<bool> TryAdvanceLibraryPlaylistAsync(object source)
         { if (libraryNext == null) return Task.FromResult(false); openedBvid = libraryNext; return Task.FromResult(true); }
@@ -71,8 +74,14 @@ namespace BiliXbox
             page.openedBvid = null;
             page._video.Bvid = "next";
             Check(!await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == null, "Last collection entry stops without wrapping");
+            page._endMode = VideoEndMode.ListLoop;
+            Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == "before", "List loop returns to the first collection entry");
+            page.openedBvid = null; page._endMode = VideoEndMode.NextPart;
             page.recommendation = true; page.recommended = "related";
             Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == "related", "Recommendation follows only after the collection ends");
+            page.openedBvid = null; page._endMode = VideoEndMode.ListLoop;
+            Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == "before", "List loop never hands over to a recommendation");
+            page._endMode = VideoEndMode.NextPart;
             page.recommendation = false; page.openedBvid = null; page._video.Bvid = "fixture"; page._currentCid = 20;
             page.LibraryPlaylistActive = true; page.libraryNext = "fav2";
             Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == "fav2", "Favorites queue replaces the video's own collection");
@@ -100,6 +109,9 @@ namespace BiliXbox
             Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.selectedEpisode == 101, "Next episode resolves full season before advancing");
             page._playingEpisodeItem = b;
             Check(!await page.AdvanceAfterEndAsync(page._media.Source), "Final episode stops");
+            page._endMode = VideoEndMode.ListLoop; page.selectedEpisode = 0;
+            Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.selectedEpisode == a.EpisodeId, "List loop goes from the final episode back to the first");
+            page._endMode = VideoEndMode.NextPart;
             page = new MainPage { _video = new VideoDetail { Bvid = "first" } };
             page.CreatorHub.ContinuousPlayback = true; page.CreatorHub.Next = new VideoItem { Bvid = "second" };
             Check(!await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == null, "Uploader playlist cannot leak into ordinary playback");

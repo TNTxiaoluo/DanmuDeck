@@ -118,6 +118,12 @@ namespace BiliXbox
                 case VirtualKey.Up:
                 case VirtualKey.Down:
                     if (!hidden) return false;
+                    // Windows PC: ↓ opens the 简介 / 选集 / 推荐 panel like the controller.
+                    if (IsDesktop && key == VirtualKey.Down)
+                    {
+                        if (!repeat && CanOpenPausedRecommendations) _ = OpenPausedRecommendationsAsync();
+                        return true;
+                    }
                     _media.IsMuted = false;
                     VolumeSlider.Value = Math.Max(0, Math.Min(100, VolumeSlider.Value + (key == VirtualKey.Up ? 5 : -5)));
                     ShowControls(); UpdateVolumeLabel();

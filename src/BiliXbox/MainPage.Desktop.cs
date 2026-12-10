@@ -42,6 +42,12 @@ namespace BiliXbox
             FillGridColumns(VideoGrid, 224);
             FillGridColumns(UserGrid, 282);
             ApplyDesktopHints();
+            DesktopMoreButton.Visibility = Visibility.Visible;
+        }
+
+        private void DesktopMore_Click(object sender, RoutedEventArgs args)
+        {
+            if (CanOpenPausedRecommendations) _ = OpenPausedRecommendationsAsync();
         }
 
         private void DisposeDesktop()
@@ -226,6 +232,6 @@ namespace BiliXbox
             }
         }
 
-        private const string DesktopPlayerHint = "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏";
+        private const string DesktopPlayerHint = "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    ↓ 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏";
     }
 }

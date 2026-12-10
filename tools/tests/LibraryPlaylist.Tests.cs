@@ -15,6 +15,7 @@ namespace BiliXbox.Controls
             var order = new PlaylistOrder();
             Check(order.Next(list.Key, list.Order("a"), "a") == "b", "Sequential next");
             Check(order.Next(list.Key, list.Order("b"), "b") == null, "Loaded part ends at the last entry");
+            Check(order.Next(list.Key, list.Order("b"), "b", true) == "a", "List loop wraps to the first entry");
             list.Append(new Models.AccountLibraryPage { Items = new[] { Item("b"), Item("c") }, HasMore = false, NextPage = 3, Total = 5 });
             Check(!list.HasMore && list.Order("b").SequenceEqual(new[] { "a", "b", "c" }), "Next page appends without duplicates");
             Check(order.Next(list.Key, list.Order("b"), "b") == "c", "Queue continues into the next page");
@@ -40,8 +41,9 @@ namespace BiliXbox.Controls
             }
             Check(seen.Distinct().Count() == 4 && !seen.Contains("p2"), "A round never repeats");
             Check(shuffle.RoundExhausted("k", all, current), "Round exhausted after every entry");
-            string again = shuffle.Next("k", all, current);
-            Check(again != null && again != current, "A new round starts after the last entry");
+            Check(shuffle.Next("k", all, current) == null, "Without list loop a shuffle round ends");
+            string again = shuffle.Next("k", all, current, true);
+            Check(again != null && again != current, "List loop reshuffles a new round after the last entry");
             shuffle.Shuffle = false;
             Check(shuffle.Next("k", all, "p3") == "p4", "Switching back to sequential keeps the playing entry");
             return "PASS: " + checks + " favorites / 稍后再看 queue and shuffle assertions.";

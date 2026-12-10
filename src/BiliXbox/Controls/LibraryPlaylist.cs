@@ -88,13 +88,16 @@ namespace BiliXbox.Controls
 
         public bool Shuffle { get; set; }
 
-        public string Next(string key, IReadOnlyList<string> order, string current)
+        // wrap (列表循环): after the last entry comes the first again, and a
+        // finished shuffle round is shuffled anew. Without it the list ends.
+        public string Next(string key, IReadOnlyList<string> order, string current, bool wrap = false)
         {
             if (order == null || order.Count == 0 || string.IsNullOrEmpty(current)) return null;
             if (!Shuffle)
             {
                 int index = IndexOf(order, current);
-                return index >= 0 && index + 1 < order.Count ? order[index + 1] : null;
+                if (index >= 0 && index + 1 < order.Count) return order[index + 1];
+                return wrap && index >= 0 && order.Count > 1 ? order[0] : null;
             }
             if (IndexOf(order, current) < 0) return null;
             if (_key != key) { _key = key; _played.Clear(); _pickFor = _pick = null; }
@@ -103,6 +106,7 @@ namespace BiliXbox.Controls
             var candidates = order.Where(bvid => bvid != current && !_played.Contains(bvid)).Distinct(StringComparer.Ordinal).ToList();
             if (candidates.Count == 0)
             {
+                if (!wrap) { _pickFor = _pick = null; return null; }
                 _played.Clear(); _played.Add(current);
                 candidates = order.Where(bvid => bvid != current).Distinct(StringComparer.Ordinal).ToList();
             }

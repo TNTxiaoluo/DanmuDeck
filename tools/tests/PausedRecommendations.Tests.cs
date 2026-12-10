@@ -24,6 +24,7 @@ namespace BiliXbox
         private int _orderToggles;
         private void UpdatePausedOrderButton() { }
         private void TogglePausedOrder() { ++_orderToggles; }
+        private void TogglePausedLoop() { }
         private void ExtendPausedLibraryEntries(int index) { }
         private SeasonDetail _pausedSeason;
         private IReadOnlyList<AccountLibraryItem> _episodeChoices;
@@ -105,7 +106,7 @@ namespace BiliXbox
         private int FocusedPausedTag() => -1;
         private void FocusPausedTag(int index) { }
         private Task SearchPausedTagAsync(string tag) => Task.CompletedTask;
-        private readonly Button PausedRecommendationRefresh = new Button(), PausedRecommendationClose = new Button(), PlayPauseButton = new Button(), PausedOrderButton = new Button { Visibility = Visibility.Collapsed };
+        private readonly Button PausedRecommendationRefresh = new Button(), PausedRecommendationClose = new Button(), PlayPauseButton = new Button(), PausedOrderButton = new Button { Visibility = Visibility.Collapsed }, PausedLoopButton = new Button { Visibility = Visibility.Collapsed };
         private readonly Input _playerInput = new Input();
         private readonly Button[] PlayerButtons = { new Button() };
         /* CAN_OPEN */

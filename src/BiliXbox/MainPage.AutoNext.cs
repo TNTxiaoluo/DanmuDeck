@@ -93,7 +93,7 @@ namespace BiliXbox
                 catch (Exception ex) { SetStatus(list.Label + "后续内容未能加载：" + Friendly(ex)); return false; }
                 if (_media.Source != source || !_watching || !ReferenceEquals(list, _libraryPlaylist)) return true;
             }
-            var next = list.Find(_listOrder.Next(list.Key, list.Order(current), current));
+            var next = list.Find(_listOrder.Next(list.Key, list.Order(current), current, _endMode == VideoEndMode.ListLoop));
             if (next == null) return false;
             await OpenLibraryPlaylistItemAsync(next);
             return true;
@@ -103,13 +103,14 @@ namespace BiliXbox
         {
             var list = _libraryPlaylist; string current = _video.Bvid;
             pending = LibraryPlaylistNeedsMore(list, current);
-            return pending ? null : list.Find(_listOrder.Next(list.Key, list.Order(current), current));
+            return pending ? null : list.Find(_listOrder.Next(list.Key, list.Order(current), current, _endMode == VideoEndMode.ListLoop));
         }
 
         // 稍后再看: a video that played to its end (last 分 P) leaves the list.
         private void NoteVideoFinished()
         {
-            if (!LibraryPlaylistActive || _libraryPlaylist.Kind != LibraryPlaylistKind.WatchLater) return;
+            // A looping video has not been watched through yet.
+            if (_endMode == VideoEndMode.Loop || !LibraryPlaylistActive || _libraryPlaylist.Kind != LibraryPlaylistKind.WatchLater) return;
             int part = _video.Parts.ToList().FindIndex(entry => entry.Cid == _currentCid);
             if (part >= 0 && part + 1 < _video.Parts.Count) return;
             var list = _libraryPlaylist; var item = list.Find(_video.Bvid);
@@ -126,7 +127,7 @@ namespace BiliXbox
             catch (Exception ex) { Services.PlaybackDiagnosticsLog.Record("watchlater-remove-failed aid=" + item.Aid + " " + ex.GetType().Name + ": " + ex.Message); }
         }
 
-        private bool RecommendationApplies => _autoPlayRecommended && _endMode != VideoEndMode.Loop && _playingEpisodeItem == null
+        private bool RecommendationApplies => _autoPlayRecommended && _endMode != VideoEndMode.Loop && _endMode != VideoEndMode.ListLoop && _playingEpisodeItem == null
             && _video != null && !_playbackIsPreview && !_liveVisible;
 
         // First related video (the same list as the 相关推荐 page), fetched once per video.
@@ -175,12 +176,14 @@ namespace BiliXbox
         {
             title = null;
             if (_video == null || _endMode == VideoEndMode.Loop) return false;
-            if (_endMode == VideoEndMode.NextPart)
+            if (ContinuesList)
             {
                 if (_playingEpisodeItem != null)
                 {
                     int index = _episodeChoices.ToList().FindIndex(item => item.EpisodeId == _playingEpisodeItem.EpisodeId);
                     if (index >= 0 && index + 1 < _episodeChoices.Count) { title = _episodeChoices[index + 1].Title; return true; }
+                    var first = _endMode == VideoEndMode.ListLoop ? _episodeChoices.FirstOrDefault(item => item.IsPlayable) : null;
+                    if (first != null) { title = first.Title; return true; }
                     return false;
                 }
                 int part = _video.Parts.ToList().FindIndex(entry => entry.Cid == _currentCid);
@@ -245,6 +248,9 @@ namespace BiliXbox
             bool season = _playingEpisodeItem != null && _pausedSeason != null && _pausedSeason.Episodes.Count > 1;
             bool visible = _pausedRecommendationsVisible && _pausedTab == PausedCollectionTab && _pausedHasCollection && (CurrentListSupportsShuffle || season);
             PausedOrderButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            PausedLoopButton.Visibility = _pausedRecommendationsVisible && _pausedTab == PausedCollectionTab && _pausedHasCollection
+                ? Visibility.Visible : Visibility.Collapsed;
+            PausedLoopButton.Content = LoopButtonText;
             PausedOrderButton.Content = season ? (_episodesDescending ? "倒序" : "正序") : _listOrder.Shuffle ? "随机播放" : "顺序播放";
         }
 
@@ -264,6 +270,32 @@ namespace BiliXbox
             UpdatePausedOrderButton();
             SetStatus(_listOrder.Shuffle ? "列表随机播放：本轮不重复" : "列表顺序播放");
         }
+
+        // 连续播放 and 列表循环 both move on through 分 P, 合集, lists and episodes.
+        private bool ContinuesList => _endMode == VideoEndMode.NextPart || _endMode == VideoEndMode.ListLoop;
+
+        private string EndModeText => _endMode == VideoEndMode.Stop ? "播完停止" : _endMode == VideoEndMode.NextPart ? "连续播放分 P / 合集 / 剧集"
+            : _endMode == VideoEndMode.ListLoop ? "列表循环（播完最后一个回到第一个）" : "单个视频循环";
+
+        private void SetEndMode(VideoEndMode mode)
+        {
+            _endMode = mode;
+            ApplicationData.Current.LocalSettings.Values["videoEndMode"] = ((int)mode).ToString();
+            UpdateExperienceButtons();
+        }
+
+        // 循环: 关 → 列表循环 → 单个循环 → 关. The same value as 播放设置's 播放结束.
+        private void TogglePausedLoop()
+        {
+            SetEndMode(_endMode == VideoEndMode.ListLoop ? VideoEndMode.Loop
+                : _endMode == VideoEndMode.Loop ? VideoEndMode.NextPart : VideoEndMode.ListLoop);
+            UpdatePausedOrderButton();
+            SetStatus("播放结束：" + EndModeText);
+        }
+
+        private string LoopButtonText => _endMode == VideoEndMode.ListLoop ? "列表循环" : _endMode == VideoEndMode.Loop ? "单个循环" : "循环：关";
+
+        private void PausedLoop_Click(object sender, RoutedEventArgs args) { if (!IgnorePlayerClick()) TogglePausedLoop(); }
 
         private void PausedOrder_Click(object sender, RoutedEventArgs args) { if (!IgnorePlayerClick()) TogglePausedOrder(); }
 
