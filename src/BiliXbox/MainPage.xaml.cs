@@ -166,6 +166,7 @@ namespace BiliXbox
             if (_feedNavigation.Home != HomeSection.Recommendations) await SelectSectionAsync(_feedNavigation.Home);
             else await LoadFeedAsync();
             RestoreHomeGamepadFocus();
+            await ShowReleaseNotesOnceAsync();
         }
 
         private async Task LoadFeedAsync(bool refreshRecommendations = false)
@@ -2170,11 +2171,26 @@ namespace BiliXbox
             catch (Exception ex) { SetStatus("打开官网失败：" + Friendly(ex)); }
         }
 
-        // Top-bar 更新日志: store update notes (newest first), then the version
-        // and the controller help that used to be here.
-        private async void Help_Click(object sender, RoutedEventArgs e)
+        private const string ReleaseNotesShownKey = "releaseNotesShownPackage";
+
+        // 更新日志 pops up once on the first launch of each installed package
+        // version (first install or after an update); there is no button.
+        private async Task ShowReleaseNotesOnceAsync()
         {
-            if (_disposed || _dialogOpen || IgnorePlayerClick()) return;
+            var settings = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+            string current = AppVersionInfo.PackageVersion;
+            if (settings.TryGetValue(ReleaseNotesShownKey, out var shown) && shown as string == current) return;
+            // Something else (e.g. a phone cast) took the screen: try next launch.
+            if (_disposed || _dialogOpen || WatchView.Visibility == Visibility.Visible) return;
+            settings[ReleaseNotesShownKey] = current;
+            await ShowReleaseNotesAsync();
+            if (!_disposed && WatchView.Visibility != Visibility.Visible) RestoreHomeGamepadFocus();
+        }
+
+        // Store update notes (newest first), then the version and the
+        // controller help.
+        private async Task ShowReleaseNotesAsync()
+        {
             var light = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7);
             var body = new StackPanel { Spacing = 10, MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Center };
             void Heading(string text, double top) => body.Children.Add(new TextBlock { Text = text, FontSize = 26, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
@@ -2204,7 +2220,7 @@ namespace BiliXbox
                 if (FocusManager.GetFocusedElement() != TvPanelCloseButton) FocusGamepadControl(TvPanelCloseButton);
                 return true;
             };
-            try { await ShowTvPanelAsync("更新日志 · ↑↓ / 右摇杆滚动 · B 返回", body, new List<Button>()); }
+            try { await ShowTvPanelAsync("更新日志 · ↑↓ / 右摇杆滚动 · B 关闭", body, new List<Button>()); }
             catch (Exception ex) { SetStatus("更新日志未能打开：" + Friendly(ex)); }
             finally
             {

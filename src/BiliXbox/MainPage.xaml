@@ -26,7 +26,6 @@
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
         <Button x:Name="HeaderSearchButton" Content="搜索" Click="SearchFocus_Click" Padding="16,10" />
         <Button x:Name="AccountButton" Content="扫码登录" Click="Account_Click" Padding="16,10" Background="#FB7299" Foreground="#0D0D10" FontWeight="SemiBold" />
-        <Button x:Name="HelpButton" Content="更新日志" Click="Help_Click" Padding="16,10" AutomationProperties.Name="更新日志和手柄操作" />
       </StackPanel>
     </Grid>
 

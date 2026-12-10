@@ -36,7 +36,7 @@ namespace BiliXbox
         }
 
         private Control[] HomeHeaderControls => _navTabs.Select(entry => (Control)NavTabButton(entry.Tab))
-            .Concat(new Control[] { HeaderSearchButton, AccountButton, HelpButton }).ToArray();
+            .Concat(new Control[] { HeaderSearchButton, AccountButton }).ToArray();
 
         private List<HomeSection> VisibleSections => _navTabs.Where(entry => entry.IsSection && entry.Visible)
             .Select(entry => (HomeSection)(int)entry.Tab).ToList();

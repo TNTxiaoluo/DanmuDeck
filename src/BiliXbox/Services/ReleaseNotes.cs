@@ -1,6 +1,6 @@
 ﻿namespace BiliXbox.Services
 {
-    // Store update notes shown by the top-bar 更新日志 button (newest first),
+    // Store update notes shown in the 更新日志 popup (newest first; once per installed version),
     // copied from the 商店更新日志 section of docs/RELEASE-NOTES-<version>.md.
     // Add the new version here with every Store release.
     internal static class ReleaseNotes
@@ -19,7 +19,7 @@
                 "离线缓存会自动选用更快的下载线路，还可以选择 HEVC、AV1 或 AVC 编码，节省存储空间。",
                 "直播更流畅，自动选用更快的线路，可单独调节直播音量，按 LB + X 重新加载直播间。",
                 "修复宽幅 1080P 视频降到 720P、部分电视播放 4K 视频时画面闪烁，以及部分账号无法扫码登录的问题。",
-                "顶栏新增“更新日志”，可查看历次更新内容。",
+                "首次安装或每次更新后，第一次打开会弹出一次更新日志。",
                 "新增截图：按手柄 View 键截图，播放时连同弹幕一起保存，用手机扫码即可下载到手机。",
                 "新增手机投屏：在手机哔哩哔哩 App 播放页点“投屏”并选择“我的小电视”，即可在 Xbox 上播放视频、番剧和直播，手机可暂停、拖动进度、切换清晰度和开关弹幕。",
                 "新增浅色主题和跟随系统，顶部导航栏可以调整顺序和隐藏，设置页可预览效果。首页按 LB + ↑ 直接打开历史记录。",
