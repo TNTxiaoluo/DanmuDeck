@@ -103,6 +103,7 @@ namespace BiliXbox
         // once Enter or a controls row is entered, arrows move between buttons.
         private bool HandlePlayerKeyboard(KeyRoutedEventArgs args)
         {
+            if (HandleDesktopPanelKey(args)) return true;
             if (!IsKeyboardOrigin(args) || IsEditingText() || _playerUi.Drawer != PlayerDrawer.None || _pausedRecommendationsVisible) return false;
             var key = args.Key;
             bool repeat = args.KeyStatus.WasKeyDown;

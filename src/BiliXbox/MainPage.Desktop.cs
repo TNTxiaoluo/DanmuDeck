@@ -42,12 +42,31 @@ namespace BiliXbox
             FillGridColumns(VideoGrid, 224);
             FillGridColumns(UserGrid, 282);
             ApplyDesktopHints();
-            DesktopMoreButton.Visibility = Visibility.Visible;
         }
 
-        private void DesktopMore_Click(object sender, RoutedEventArgs args)
+        // Shift pressed and released on its own opens the 简介 / 选集 / 推荐
+        // panel (like the controller's down key) and closes it again. Any other
+        // key pressed while Shift is held makes it an ordinary combination.
+        private bool _shiftAlone;
+
+        private static bool IsShiftKey(VirtualKey key) => key == VirtualKey.Shift || key == VirtualKey.LeftShift || key == VirtualKey.RightShift;
+
+        private bool HandleDesktopPanelKey(KeyRoutedEventArgs args)
         {
-            if (CanOpenPausedRecommendations) _ = OpenPausedRecommendationsAsync();
+            if (!IsDesktop || !IsKeyboardOrigin(args)) return false;
+            if (!IsShiftKey(args.Key)) { _shiftAlone = false; return false; }
+            if (!args.KeyStatus.WasKeyDown) _shiftAlone = true;
+            return true;
+        }
+
+        private bool HandleDesktopPanelKeyUp(KeyRoutedEventArgs args)
+        {
+            if (!IsDesktop || !IsKeyboardOrigin(args) || !IsShiftKey(args.Key)) return false;
+            bool alone = _shiftAlone; _shiftAlone = false;
+            if (!alone || IsEditingText() || _dialogOpen || _playerUi.Drawer != PlayerDrawer.None) return true;
+            if (_pausedRecommendationsVisible) ClosePausedRecommendations();
+            else if (CanOpenPausedRecommendations) _ = OpenPausedRecommendationsAsync();
+            return true;
         }
 
         private void DisposeDesktop()
@@ -199,6 +218,7 @@ namespace BiliXbox
 
         private bool HandleDesktopPlayerKeyUp(KeyRoutedEventArgs args)
         {
+            if (HandleDesktopPanelKeyUp(args)) return true;
             if (!IsDesktop || !IsKeyboardOrigin(args) || args.Key != VirtualKey.Right) return false;
             return HandleDesktopRightKeyUp();
         }
@@ -232,6 +252,6 @@ namespace BiliXbox
             }
         }
 
-        private const string DesktopPlayerHint = "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    ↓ 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏";
+        private const string DesktopPlayerHint = "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    Shift 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏";
     }
 }

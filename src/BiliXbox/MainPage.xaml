@@ -189,7 +189,6 @@
               <Button x:Name="QualityButton" Content="画质 / 分 P" Click="Settings_Click" CornerRadius="26" Padding="14,10" />
               <Button x:Name="SubtitleButton" Content="字幕" Click="Subtitle_Click" CornerRadius="26" Padding="14,10" />
               <Button x:Name="RetryPlaybackButton" Content="重试" Click="RetryPlayback_Click" CornerRadius="26" Padding="14,10" />
-              <Button x:Name="DesktopMoreButton" Content="简介 / 选集 / 推荐" Click="DesktopMore_Click" CornerRadius="26" Padding="14,10" Visibility="Collapsed" AutomationProperties.Name="打开简介、选集和推荐" />
               <Button x:Name="HidePlayerControlsButton" Content="&#xE70D;" FontFamily="Segoe MDL2 Assets" Click="HideControls_Click" CornerRadius="26" Padding="14,10" AutomationProperties.Name="隐藏播放控件" />
             </StackPanel>
           </Grid>
