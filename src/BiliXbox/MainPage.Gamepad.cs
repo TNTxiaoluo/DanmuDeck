@@ -697,7 +697,6 @@ namespace BiliXbox
                 else if (control == HomeHistoryButton) HomeHistory_Click(control, args);
                 else if (control == HomeActivityButton) HomeActivity_Click(control, args);
                 else if (control == HomeFavoritesButton) HomeFavorites_Click(control, args);
-                else if (control == HelpButton) Help_Click(control, args);
                 else if (control == SearchVideosButton) SearchVideos_Click(control, args);
                 else if (control == SearchAnimeButton) SearchAnime_Click(control, args);
                 else if (control == SearchFilmButton) SearchFilm_Click(control, args);

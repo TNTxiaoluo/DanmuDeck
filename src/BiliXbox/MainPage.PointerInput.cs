@@ -31,6 +31,7 @@ namespace BiliXbox
         {
             if (_disposed || args.CurrentPoint.PointerDevice.PointerDeviceType != PointerDeviceType.Mouse) return;
             EnterPointerMode();
+            FollowPointerFocus(args.CurrentPoint.Position);
             if (_watching && !_creatorVisible && !_libraryVisible && !_dialogOpen)
             {
                 var now = DateTimeOffset.UtcNow;
@@ -102,12 +103,14 @@ namespace BiliXbox
         // once Enter or a controls row is entered, arrows move between buttons.
         private bool HandlePlayerKeyboard(KeyRoutedEventArgs args)
         {
+            if (HandleDesktopPanelKey(args)) return true;
             if (!IsKeyboardOrigin(args) || IsEditingText() || _playerUi.Drawer != PlayerDrawer.None || _pausedRecommendationsVisible) return false;
             var key = args.Key;
             bool repeat = args.KeyStatus.WasKeyDown;
             LogKeyboard(key);
             ExitPointerMode();
             bool hidden = _playerInput.Mode == PlayerInputMode.Playback;
+            if (IsDesktop && key == VirtualKey.Right && hidden && !_adjustingVolume) return HandleDesktopRightKeyDown(repeat);
             switch (key)
             {
                 case VirtualKey.Space:
@@ -116,6 +119,12 @@ namespace BiliXbox
                 case VirtualKey.Up:
                 case VirtualKey.Down:
                     if (!hidden) return false;
+                    // Windows PC: ↓ opens the 简介 / 选集 / 推荐 panel like the controller.
+                    if (IsDesktop && key == VirtualKey.Down)
+                    {
+                        if (!repeat && CanOpenPausedRecommendations) _ = OpenPausedRecommendationsAsync();
+                        return true;
+                    }
                     _media.IsMuted = false;
                     VolumeSlider.Value = Math.Max(0, Math.Min(100, VolumeSlider.Value + (key == VirtualKey.Up ? 5 : -5)));
                     ShowControls(); UpdateVolumeLabel();

@@ -57,5 +57,8 @@ namespace BiliXbox.Models
         public long? Danmakus { get; set; }
         // Other seasons of the same series (第一季 / 第二季 / 剧场版…), this one included.
         public IReadOnlyList<AccountLibraryItem> Seasons { get; set; } = Array.Empty<AccountLibraryItem>();
+        // The signed-in account's last episode in this season (user_status.progress).
+        public long ResumeEpisodeId { get; set; }
+        public double ResumeSeconds { get; set; }
     }
 }

@@ -26,7 +26,6 @@
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
         <Button x:Name="HeaderSearchButton" Content="搜索" Click="SearchFocus_Click" Padding="16,10" />
         <Button x:Name="AccountButton" Content="扫码登录" Click="Account_Click" Padding="16,10" Background="#FB7299" Foreground="#0D0D10" FontWeight="SemiBold" />
-        <Button x:Name="HelpButton" Content="更新日志" Click="Help_Click" Padding="16,10" AutomationProperties.Name="更新日志和手柄操作" />
       </StackPanel>
     </Grid>
 
@@ -198,6 +197,8 @@
       </Grid>
       </ContentControl>
       <Border x:Name="SubtitleLayer" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="32,0,32,100" Background="#BB000000" CornerRadius="8" Padding="16,8"><Grid x:Name="SubtitleTextHost"><TextBlock x:Name="SubtitleText" TextWrapping="Wrap" TextAlignment="Center" FontSize="25" Foreground="White" MaxWidth="960" /></Grid></Border>
+      <Border x:Name="AutoNextNotice" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="40,0,0,40" MaxWidth="440" Background="#CC000000" CornerRadius="8" Padding="16,10"><StackPanel Spacing="2"><TextBlock x:Name="AutoNextHeading" Text="即将播放下一条视频" FontSize="18" FontWeight="SemiBold" Foreground="White" /><TextBlock x:Name="AutoNextTitle" FontSize="15" Foreground="#DDFFFFFF" TextTrimming="CharacterEllipsis" MaxLines="1" Visibility="Collapsed" /><TextBlock Text="按 B 取消" FontSize="13" Foreground="#99FFFFFF" /></StackPanel></Border>
+      <Border x:Name="PlayerToast" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,96,0,0" Background="#CC000000" CornerRadius="8" Padding="18,8"><TextBlock x:Name="PlayerToastText" FontSize="18" FontWeight="SemiBold" Foreground="White" /></Border>
       <Grid x:Name="DrawerBackdrop" Background="{ThemeResource ThB80000000}" Visibility="Collapsed" Tapped="DrawerBackdrop_Tapped" />
       <Grid x:Name="PausedRecommendationsPanel" Height="600" VerticalAlignment="Bottom" Background="{ThemeResource ThBF50D0D10}" Padding="26,14" Visibility="Collapsed">
         <Grid.Resources>
@@ -216,6 +217,8 @@
             <TextBlock Text="RB" FontSize="15" Foreground="{ThemeResource ThB77FFFFFF}" VerticalAlignment="Center" Margin="4,0,0,0" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <Button x:Name="PausedOrderButton" Content="顺序播放" Click="PausedOrder_Click" Visibility="Collapsed" />
+            <Button x:Name="PausedLoopButton" Content="循环：关" Click="PausedLoop_Click" Visibility="Collapsed" />
             <Button x:Name="PausedRecommendationRefresh" Content="刷新" Click="RefreshPausedRecommendations_Click" />
             <Button x:Name="PausedRecommendationClose" Content="返回视频" Click="ClosePausedRecommendations_Click" />
           </StackPanel>

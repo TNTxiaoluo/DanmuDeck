@@ -62,14 +62,16 @@ namespace BiliXbox
             if (_pausedHasCollection)
                 foreach (var episode in _pausedEpisodes) PausedCollectionGrid.Items.Add(episode);
             PausedTabCollection.Visibility = _pausedHasCollection ? Visibility.Visible : Visibility.Collapsed;
-            PausedTabCollection.Content = _playingEpisodeItem != null ? "选集" : PausedCollectionIsSeason() ? "合集" : "分 P";
+            PausedTabCollection.Content = _playingEpisodeItem != null ? "选集" : LibraryPlaylistActive ? _libraryPlaylist.Label
+                : PausedCollectionIsSeason() ? "合集" : "分 P";
             PausedCollectionTitle.Text = _pausedHasCollection ? PausedCollectionHeading(index) : "";
             if (index >= 0) _pausedCollectionIndex = index;
             PreparePausedIntro();
             return index;
         }
 
-        private List<CollectionEpisode> PausedEpisodeEntries() => _playingEpisodeItem != null ? SeasonEntries(_pausedSeason) : PlaybackEpisodeList.Build(_video);
+        private List<CollectionEpisode> PausedEpisodeEntries() => _playingEpisodeItem != null ? SeasonEntries(_pausedSeason)
+            : LibraryPlaylistActive ? _libraryPlaylist.BuildEntries(_video) : PlaybackEpisodeList.Build(_video);
         private bool PausedCollectionIsSeason() => PlaybackEpisodeList.InCollection(_video);
 
         private string PausedCollectionHeading(int index)
@@ -78,6 +80,13 @@ namespace BiliXbox
             var entry = _pausedEpisodes[index];
             int parts = _video?.Parts?.Count ?? 0;
             string part = entry.Page > 0 ? "P" + entry.Page + " / 共 " + parts + " P" : "";
+            if (LibraryPlaylistActive)
+            {
+                var order = _libraryPlaylist.Order(_video.Bvid);
+                string name = _libraryPlaylist.Kind == LibraryPlaylistKind.WatchLater ? "稍后再看" : "收藏夹「" + _libraryPlaylist.Title + "」";
+                string count = _libraryPlaylist.HasMore ? "已加载 " + order.Count + " 条" : "共 " + order.Count + " 条";
+                return name + " 第 " + (order.IndexOf(_video.Bvid) + 1) + " 条 · " + count + (part.Length > 0 ? " · " + part : "");
+            }
             if (!PausedCollectionIsSeason()) return "当前 " + part;
             var collection = _video.CollectionEpisodes;
             int episode = collection.ToList().FindIndex(item => item.Bvid == _video.Bvid);
@@ -153,6 +162,7 @@ namespace BiliXbox
             if (seasonRows) PausedCollectionGrid.Visibility = Visibility.Collapsed;
             PausedRecommendationGrid.Visibility = tab == PausedRelatedTab ? Visibility.Visible : Visibility.Collapsed;
             StylePausedTabs();
+            UpdatePausedOrderButton();
             if (PausedRecommendationGrid.Items.Count > 0 || !_pausedRecommendationsLoading) PausedRecommendationNotice.Text = PausedHint();
             if (!focusContent) { _pausedFocusGrid = null; return; }
             if (tab == PausedIntroTab)
@@ -208,7 +218,7 @@ namespace BiliXbox
         {
             var current = FocusManager.GetFocusedElement() as Control;
             return current == PausedTabIntro || current == PausedTabCollection || current == PausedTabRelated
-                || current == PausedRecommendationRefresh || current == PausedRecommendationClose;
+                || current == PausedOrderButton || current == PausedLoopButton || current == PausedRecommendationRefresh || current == PausedRecommendationClose;
         }
 
         // Right stick on the 简介 page scrolls a long description.
@@ -225,6 +235,7 @@ namespace BiliXbox
             ++_pausedRecommendationFocus;
             Cancel(ref _pausedRecommendationsCts);
             PausedRecommendationsPanel.Visibility = Visibility.Collapsed;
+            PausedOrderButton.Visibility = PausedLoopButton.Visibility = Visibility.Collapsed;
             PausedCollectionGrid.Items.Clear();
             _pausedFocusGrid = null;
             _pausedCollectionIndex = -1;
@@ -284,6 +295,8 @@ namespace BiliXbox
                 return;
             }
             ClosePausedRecommendations(false, true);
+            var queued = LibraryPlaylistActive ? _libraryPlaylist.Find(episode.Bvid) : null;
+            if (queued != null) { await OpenLibraryPlaylistItemAsync(queued); return; }
             await PlayCollectionEpisodeAsync(episode, collection);
         }
 
@@ -309,6 +322,8 @@ namespace BiliXbox
                 var current = FocusManager.GetFocusedElement() as Control;
                 var header = new List<Control>();
                 foreach (int tab in PausedTabs()) header.Add(PausedTabButton(tab));
+                if (PausedOrderButton.Visibility == Visibility.Visible) header.Add(PausedOrderButton);
+                if (PausedLoopButton.Visibility == Visibility.Visible) header.Add(PausedLoopButton);
                 header.Add(PausedRecommendationRefresh); header.Add(PausedRecommendationClose);
                 int headerIndex = header.IndexOf(current);
                 int tag = FocusedPausedTag();
@@ -407,6 +422,8 @@ namespace BiliXbox
                 else if (focused == PausedTabCollection) ShowPausedTab(PausedCollectionTab, true);
                 else if (focused == PausedTabRelated) ShowPausedTab(PausedRelatedTab, true);
                 else if (focused == PausedRecommendationClose) ClosePausedRecommendations();
+                else if (focused == PausedOrderButton) TogglePausedOrder();
+                else if (focused == PausedLoopButton) TogglePausedLoop();
                 else if (focused == PausedRecommendationRefresh)
                 { if (PausedRecommendationRefresh.IsEnabled) _ = OpenPausedRecommendationsAsync(true); }
                 else if (_seasonGrids.Contains(_pausedFocusGrid)) _ = OpenSeasonCellAsync(_seasonGrids.IndexOf(_pausedFocusGrid), _seasonCol);
@@ -432,7 +449,7 @@ namespace BiliXbox
             if (!_pausedRecommendationsVisible || index < 0 || index >= grid.Items.Count) return;
             int generation = ++_pausedRecommendationFocus;
             _pausedFocusGrid = grid;
-            if (grid == PausedCollectionGrid) _pausedCollectionIndex = index;
+            if (grid == PausedCollectionGrid) { _pausedCollectionIndex = index; ExtendPausedLibraryEntries(index); }
             else if (grid == PausedRecommendationGrid) _pausedRecommendationIndex = index;
             else { _seasonRow = _seasonGrids.IndexOf(grid); _seasonCol = index; ScrollSeasonRowIntoView(_seasonRow); }
             object item = grid.Items[index];

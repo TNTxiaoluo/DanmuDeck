@@ -59,7 +59,7 @@ namespace BiliXbox
                 if (current)
                 {
                     _seasonRow = _seasonGrids.Count - 1;
-                    _seasonCol = Math.Max(0, playing.Episodes.ToList().FindIndex(item => item.EpisodeId == _playingEpisodeItem?.EpisodeId));
+                    _seasonCol = Math.Max(0, InEpisodeOrder(playing.Episodes).ToList().FindIndex(item => item.EpisodeId == _playingEpisodeItem?.EpisodeId));
                 }
             }
             _ = LoadSeasonRowsAsync(version);
@@ -88,7 +88,7 @@ namespace BiliXbox
             catch (Exception) { /* Layout may be changing while the panel closes. */ }
         }
 
-        private static void FillSeasonRow(GridView grid, AccountSeasonDetail season)
+        private void FillSeasonRow(GridView grid, AccountSeasonDetail season)
         {
             grid.Items.Clear();
             foreach (var entry in SeasonEntries(season)) grid.Items.Add(entry);
@@ -193,11 +193,11 @@ namespace BiliXbox
             else StylePausedTabs();
         }
 
-        private static List<CollectionEpisode> SeasonEntries(AccountSeasonDetail season)
+        private List<CollectionEpisode> SeasonEntries(AccountSeasonDetail season)
         {
             var list = new List<CollectionEpisode>();
             if (season == null) return list;
-            foreach (var episode in season.Episodes)
+            foreach (var episode in InEpisodeOrder(season.Episodes))
                 list.Add(new CollectionEpisode
                 {
                     Episode = episode, Bvid = episode.Bvid, Aid = episode.Aid, Cid = episode.Cid, Title = episode.Title,
@@ -249,12 +249,15 @@ namespace BiliXbox
             try
             {
                 var season = await _api.GetPublicSeasonDetailAsync(series.SeasonId, 0, _watchCts?.Token ?? default(System.Threading.CancellationToken));
-                var first = season.Episodes.FirstOrDefault(item => item.IsPlayable);
+                double seconds;
+                var resume = SeasonResume(season, out seconds);
+                var first = resume ?? season.Episodes.FirstOrDefault(item => item.IsPlayable);
                 if (first == null) { SetStatus("这部作品暂时没有可播放的分集。"); return; }
                 _episodeChoices = season.Episodes;
                 _playingSeason = _pausedSeason = season;
                 _videoReturnsToCreator = _videoReturnsToLibrary = false;
-                await PlaySelectedEpisodeAsync(first);
+                if (resume != null) SetStatus(ResumeLabel(season, resume, seconds));
+                await PlaySelectedEpisodeAsync(first, TimeSpan.FromSeconds(resume != null ? seconds : 0));
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { if (!_disposed) SetStatus("打开推荐失败：" + Friendly(ex)); }

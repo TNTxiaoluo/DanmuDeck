@@ -7,7 +7,7 @@ namespace BiliXbox.Models
         public long Mid { get; set; }
         public bool HasUpdate { get; set; }
     }
-    public enum VideoEndMode { Stop, NextPart, Loop }
+    public enum VideoEndMode { Stop, NextPart, Loop, ListLoop }
     public sealed class SubtitleTrack
     {
         public string Language { get; set; } = "";

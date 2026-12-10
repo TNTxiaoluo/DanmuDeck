@@ -114,7 +114,7 @@ namespace BiliXbox
         private readonly LiveNavigationView LiveHub = new LiveNavigationView();
         private readonly Button LiveSectionButton = new Button { Tag = "Live" }, HomeButton = new Button(), PopularSectionButton = new Button { Tag = "Popular" },
             AnimationSectionButton = new Button { Tag = "Animation" }, FilmSectionButton = new Button { Tag = "Film" }, FilmGenreButton = new Button(),
-            HeaderSearchButton = new Button(), AccountButton = new Button(), HelpButton = new Button();
+            HeaderSearchButton = new Button(), AccountButton = new Button();
         private readonly FeedNavigationState _feedNavigation = new FeedNavigationState();
         private readonly TextBox SearchInput = new TextBox();
         private readonly TextBlock SearchQueryLabel = new TextBlock();
@@ -142,7 +142,7 @@ namespace BiliXbox
         private string _status = "";
         private Func<Task> _login = () => Task.CompletedTask;
         private Func<Task> _inline = () => Task.CompletedTask;
-        private Control[] HomeHeaderControls => new Control[] { LiveSectionButton, HomeButton, PopularSectionButton, AnimationSectionButton, FilmSectionButton, HeaderSearchButton, AccountButton, HelpButton };
+        private Control[] HomeHeaderControls => new Control[] { LiveSectionButton, HomeButton, PopularSectionButton, AnimationSectionButton, FilmSectionButton, HeaderSearchButton, AccountButton };
         private bool IgnorePlayerClick() { return _ignore; }
         private void ClearAccountLibraryNavigation() { _libraryClears++; }
         private void ClearCreatorNavigation() { _creatorClears++; }
@@ -261,8 +261,8 @@ namespace BiliXbox
             check(page.DispatchLiveSectionKey(VirtualKey.Right, false) && ReferenceEquals(FocusManager.Current, page.HomeButton), "Header right navigates to recommendation");
             page.DispatchLiveSectionKey(VirtualKey.Left, false); page.DispatchLiveSectionKey(VirtualKey.Left, false);
             check(ReferenceEquals(FocusManager.Current, page.LiveSectionButton), "Header left clamps at first tab");
-            FocusManager.Current = page.HelpButton; page.DispatchLiveSectionKey(VirtualKey.Right, false);
-            check(ReferenceEquals(FocusManager.Current, page.HelpButton), "Header right clamps at last action");
+            FocusManager.Current = page.AccountButton; page.DispatchLiveSectionKey(VirtualKey.Right, false);
+            check(ReferenceEquals(FocusManager.Current, page.AccountButton), "Header right clamps at last action");
             page.DispatchLiveSectionKey(VirtualKey.Down, false);
             check(ReferenceEquals(FocusManager.Current, page.LiveHub), "Header down enters current live focus");
             page.DispatchLiveSectionKey(VirtualKey.Right, false);

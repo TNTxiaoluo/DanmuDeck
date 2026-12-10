@@ -412,6 +412,7 @@ namespace BiliXbox
             AccountLibrary.Visibility = Visibility.Collapsed;
             _videoReturnsToCreator = false;
             _videoReturnsToLibrary = true;
+            _libraryPlaylist = null;
         }
 
         // Opens the video paused with its comments drawer on the comment's thread.

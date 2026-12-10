@@ -102,6 +102,7 @@ namespace BiliXbox
             StartRemoteBridge();
             InitializeRemoteMedia();
             InitializePointerInput();
+            InitializeDesktop();
             ApplySubtitleStyle();
             InitializeVideoInteractions();
             AppTheme.Apply(this);
@@ -166,6 +167,7 @@ namespace BiliXbox
             if (_feedNavigation.Home != HomeSection.Recommendations) await SelectSectionAsync(_feedNavigation.Home);
             else await LoadFeedAsync();
             RestoreHomeGamepadFocus();
+            await ShowReleaseNotesOnceAsync();
         }
 
         private async Task LoadFeedAsync(bool refreshRecommendations = false)
@@ -173,6 +175,7 @@ namespace BiliXbox
             if (_liveVisible && !_feedNavigation.IsSearch) { await LoadLiveSectionAsync(); return; }
             CaptureVisibleHomeFeedPosition();
             EnsureHomeFeedAccount(refreshRecommendations);
+            if (refreshRecommendations) _desktopFeedSkip.Clear();
             Cancel(ref _feedCts);
             var owner = _feedCts = new CancellationTokenSource();
             var token = owner.Token;
@@ -247,6 +250,12 @@ namespace BiliXbox
                 }
                 token.ThrowIfCancellationRequested();
                 if (_feedCts != owner || !_feedNavigation.IsCurrent(request) || accountMid != CurrentAccountMid) return;
+                if (!userMode && IsDesktop)
+                {
+                    items = await FillDesktopFeedRowsAsync(request, items, hasMore, videoFilter, token);
+                    token.ThrowIfCancellationRequested();
+                    if (_feedCts != owner || !_feedNavigation.IsCurrent(request) || accountMid != CurrentAccountMid) return;
+                }
                 foreach (var item in items) Videos.Add(item);
                 foreach (var user in users) Users.Add(user);
                 _hasNextFeed = hasMore;
@@ -463,7 +472,7 @@ namespace BiliXbox
             PlaybackError.Text = "";
             ErrorPanel.Visibility = Visibility.Collapsed;
             OfficialVideoButton.Visibility = Visibility.Collapsed;
-            HidePreviewPaywall();
+            HidePreviewPaywall(); HideAutoNextNotice();
             _sourceLoading = true;
             UpdatePlaybackUi();
             CommentInput.IsEnabled = SendCommentButton.IsEnabled = false;
@@ -581,7 +590,7 @@ namespace BiliXbox
             PlaybackError.Text = "";
             ErrorPanel.Visibility = Visibility.Collapsed;
             OfficialVideoButton.Visibility = Visibility.Collapsed;
-            HidePreviewPaywall();
+            HidePreviewPaywall(); HideAutoNextNotice();
             _sourceLoading = true;
             var downloadSpeed = _activeDownloadSpeed = new DownloadSpeedMeter();
             UpdatePlaybackUi();
@@ -1206,7 +1215,10 @@ namespace BiliXbox
                     }
                     await FlushPlaybackHistoryAsync(true);
                     if (_disposed || !_watching || source != _media.Source) return;
-                    if (await AdvanceAfterEndAsync(source)) return;
+                    NoteVideoFinished();
+                    HideAutoNextNotice();
+                    // B during the "即将播放下一条视频" notice keeps this video on screen.
+                    if (!ReferenceEquals(_autoNextCancelledSource, source) && await AdvanceAfterEndAsync(source)) return;
                     _wantsPlayback = _resumeAfterOpen = false;
                     _sessionBuffering = false;
                     _media.Pause();
@@ -1310,6 +1322,8 @@ namespace BiliXbox
             }
             bool playing = session.PlaybackState == MediaPlaybackState.Playing;
             TimeLabel.Text = (previewing ? MediaTimeFormatter.Format(SeekSlider.Value) : FormatTime(session.Position)) + " / " + FormatTime(session.NaturalDuration);
+            UpdateAutoNextNotice(session, duration, playing && !previewing);
+            RecordSeasonProgress(session, duration, playing && !previewing);
             if (_playerUi.CanAutoHide(DateTimeOffset.UtcNow, playing, _adjustingVolume || _dialogOpen || _inputPaneVisible || previewing || PlayerBusy.IsActive || ErrorPanel.Visibility == Visibility.Visible)) HideControls();
         }
 
@@ -1533,6 +1547,7 @@ namespace BiliXbox
         private void Watch_PreviewKeyUp(object sender, KeyRoutedEventArgs args)
         {
             if (_dialogOpen || _inputPaneVisible || IsNativeGamepadEditorActive) return;
+            if (HandleDesktopPlayerKeyUp(args)) { args.Handled = true; return; }
             if (GamepadKeyRouting.IsNavigationEvent(args)) { args.Handled = true; return; }
             if (!PlayerConfirmKey(args.Key)) return;
             bool handled = _playerInput.ConfirmHeld;
@@ -1558,7 +1573,7 @@ namespace BiliXbox
         private void UpdatePlayerInputHint()
         {
             PlayerSurface.IsTabStop = false;
-            PlayerInputHint.Text = _playerInput.Mode == PlayerInputMode.Playback
+            PlayerInputHint.Text = IsDesktop ? DesktopPlayerHint : _playerInput.Mode == PlayerInputMode.Playback
                 ? "A 播放 / 暂停    左摇杆 / 方向键选择    B 返回    X 发弹幕    Y 搜索    View 截图"
                 : "左摇杆 / 方向键选择 · A 确认    ↑ 进度条 / 顶栏    ↓ 返回    B 隐藏 / 返回    View 截图";
         }
@@ -2036,6 +2051,7 @@ namespace BiliXbox
             if (_playerUi.Drawer == PlayerDrawer.Comments && _viewingReplies) { ReturnToMainComments(); return true; }
             if (_playerUi.Drawer == PlayerDrawer.Interactions && InteractionSide.Back()) return true;
             if (_playerUi.Drawer != PlayerDrawer.None) { CloseDrawer(); return true; }
+            if (CancelAutoNextNotice()) return true;
             var action = _playerUi.Back(now);
             if (action == PlayerBackAction.LeaveVideo)
             {
@@ -2170,11 +2186,26 @@ namespace BiliXbox
             catch (Exception ex) { SetStatus("打开官网失败：" + Friendly(ex)); }
         }
 
-        // Top-bar 更新日志: store update notes (newest first), then the version
-        // and the controller help that used to be here.
-        private async void Help_Click(object sender, RoutedEventArgs e)
+        private const string ReleaseNotesShownKey = "releaseNotesShownPackage";
+
+        // 更新日志 pops up once on the first launch of each installed package
+        // version (first install or after an update); there is no button.
+        private async Task ShowReleaseNotesOnceAsync()
         {
-            if (_disposed || _dialogOpen || IgnorePlayerClick()) return;
+            var settings = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+            string current = AppVersionInfo.PackageVersion;
+            if (settings.TryGetValue(ReleaseNotesShownKey, out var shown) && shown as string == current) return;
+            // Something else (e.g. a phone cast) took the screen: try next launch.
+            if (_disposed || _dialogOpen || WatchView.Visibility == Visibility.Visible) return;
+            settings[ReleaseNotesShownKey] = current;
+            await ShowReleaseNotesAsync();
+            if (!_disposed && WatchView.Visibility != Visibility.Visible) RestoreHomeGamepadFocus();
+        }
+
+        // Store update notes (newest first), then the version and the
+        // controller help.
+        private async Task ShowReleaseNotesAsync()
+        {
             var light = AppTheme.Brush(255, 0xF2, 0xF2, 0xF7);
             var body = new StackPanel { Spacing = 10, MaxWidth = 1100, HorizontalAlignment = HorizontalAlignment.Center };
             void Heading(string text, double top) => body.Children.Add(new TextBlock { Text = text, FontSize = 26, FontWeight = Windows.UI.Text.FontWeights.SemiBold,
@@ -2204,7 +2235,7 @@ namespace BiliXbox
                 if (FocusManager.GetFocusedElement() != TvPanelCloseButton) FocusGamepadControl(TvPanelCloseButton);
                 return true;
             };
-            try { await ShowTvPanelAsync("更新日志 · ↑↓ / 右摇杆滚动 · B 返回", body, new List<Button>()); }
+            try { await ShowTvPanelAsync("更新日志 · ↑↓ / 右摇杆滚动 · B 关闭", body, new List<Button>()); }
             catch (Exception ex) { SetStatus("更新日志未能打开：" + Friendly(ex)); }
             finally
             {
@@ -2263,6 +2294,7 @@ namespace BiliXbox
             Cancel(ref _qualityCts);
             Cancel(ref _feedCts); Cancel(ref _watchCts); Cancel(ref _partCts); Cancel(ref _replyCts);
             DisposeViewingExperience();
+            DisposeDesktop();
             ClosePausedRecommendations(false, true);
             Window.Current.CoreWindow.KeyDown -= Core_KeyDown;
             Window.Current.CoreWindow.KeyUp -= Core_KeyUp;
