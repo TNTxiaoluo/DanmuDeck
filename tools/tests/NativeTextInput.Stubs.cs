@@ -348,3 +348,7 @@ namespace BiliXbox.NativeTextInputTests
         }
     }
 }
+namespace BiliXbox.Services
+{
+    internal static class AppTheme { public static Windows.UI.Xaml.ElementTheme ElementTheme => Windows.UI.Xaml.ElementTheme.Dark; }
+}

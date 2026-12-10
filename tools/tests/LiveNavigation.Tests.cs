@@ -84,6 +84,7 @@ namespace BiliXbox
         public event EventHandler PlaybackChanged;
         public Func<TextBox, string, int, Task<bool>> RequestTextInputAsync;
         public bool IsEditing, IsPlayingRoom;
+        public Func<bool, int, int, Task<bool>> HdrDisplayRequested { get; set; }
         public int Initializes, Shows, Stops, Restores, Navigations, Confirms, Activations, Writes;
         public bool NavigateResult = true;
         public PlayerDirection Direction;
@@ -100,6 +101,15 @@ namespace BiliXbox
     }
     public sealed partial class MainPage
     {
+        // TEST ONLY: live HDR output switching is device behavior, outside navigation.
+        private System.Threading.Tasks.Task ResetPlaybackDisplayAsync(bool force = false) => System.Threading.Tasks.Task.CompletedTask;
+        private sealed class FakePlaybackDisplay
+        {
+            public string Diagnostic = "", FailureReason = "";
+            public System.Threading.Tasks.Task<bool> PrepareAsync(BiliXbox.Models.PlaybackInfo info, System.Threading.CancellationToken token) => System.Threading.Tasks.Task.FromResult(false);
+        }
+        private readonly FakePlaybackDisplay PlaybackDisplay = new FakePlaybackDisplay();
+        private static class PlaybackDiagnosticsLog { public static void Record(string line) { } }
         private readonly object _api = new object();
         private readonly LiveNavigationView LiveHub = new LiveNavigationView();
         private readonly Button LiveSectionButton = new Button { Tag = "Live" }, HomeButton = new Button(), PopularSectionButton = new Button { Tag = "Popular" },
@@ -320,3 +330,4 @@ namespace BiliXbox
         public static async Task Run() { await MainPage.RunTests(); Console.WriteLine("PASS: " + _count + " production live section, focus dispatch, async ownership, inline input, and lifecycle assertions. External XAML/network substitutes; no writes."); }
     }
 }
+namespace BiliXbox.Services { internal static class AppTheme { public static Windows.UI.Xaml.Media.SolidColorBrush Brush(Windows.UI.Color dark) => new Windows.UI.Xaml.Media.SolidColorBrush(dark); } }

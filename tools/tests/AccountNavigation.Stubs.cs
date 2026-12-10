@@ -4,6 +4,7 @@ namespace Windows.UI.Xaml
 {
     public sealed class RoutedEventArgs : EventArgs { }
     public enum Visibility { Visible, Collapsed }
+    public enum ElementTheme { Default, Light, Dark }
     public struct Thickness
     {
         public double Left, Top, Right, Bottom;
@@ -33,6 +34,7 @@ namespace Windows.UI.Xaml.Controls
         public string CloseButtonText { get; set; }
         public ContentDialogButton DefaultButton { get; set; }
         public RequiresPointer RequiresPointer { get; set; }
+        public ElementTheme RequestedTheme { get; set; }
         public Input.XYFocusKeyboardNavigationMode XYFocusKeyboardNavigation { get; set; }
         public static Func<ContentDialog, Task<ContentDialogResult>> ShowHandler;
         public static int ShowCount;
@@ -218,4 +220,8 @@ namespace BiliXbox
         private void SetStatus(string text) { Status = text; }
         private static string Friendly(Exception error) => error.Message;
     }
+}
+namespace BiliXbox.Services
+{
+    internal static class AppTheme { public static Windows.UI.Xaml.ElementTheme ElementTheme => Windows.UI.Xaml.ElementTheme.Dark; }
 }

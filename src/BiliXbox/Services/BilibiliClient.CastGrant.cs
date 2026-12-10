@@ -56,6 +56,8 @@ namespace BiliXbox.Services
 
         public bool HasCastGrantFor(long cid, long episodeId) => MatchingCastGrant(cid, episodeId) != null;
 
+        partial void InitializeCastGrant() => CastPlaybackSource = TryCastPlaybackJsonAsync;
+
         // Returns the TV playurl response shaped like the web one ({code, data}),
         // or null when the phone grant does not apply or the request fails, so
         // the caller keeps using the console's own account. A failed grant never

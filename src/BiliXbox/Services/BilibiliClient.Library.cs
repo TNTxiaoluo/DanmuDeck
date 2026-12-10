@@ -245,7 +245,7 @@ namespace BiliXbox.Services
             if (!Enum.IsDefined(typeof(PlaybackAudioMode), audioMode)) throw new ArgumentOutOfRangeException(nameof(audioMode));
             // A phone cast grant plays with the phone account's rights; the
             // console does not need to be signed in for it.
-            var granted = await TryCastPlaybackJsonAsync(0, episodeId, Invariant(quality), "2000", ct);
+            var granted = CastPlaybackSource == null ? null : await CastPlaybackSource(0, episodeId, Invariant(quality), "2000", ct);
             long owner = granted != null ? 0 : RequireLibraryAccount();
             // PGC rights are evaluated by the official episode endpoint. Never
             // replace a rejected episode with its UGC BV playback endpoint.
@@ -458,10 +458,6 @@ namespace BiliXbox.Services
                 + " fields=" + string.Join(";", keys.Select(name => name + "=" + ClipText(data[name]?.ToString(Newtonsoft.Json.Formatting.None) ?? "", 160)));
         }
 
-        private static string ClipText(string value, int length) => value.Length <= length ? value : value.Substring(0, length) + "…";
-
-        // Test builds: describe the DRM fields of an episode flagged is_drm in logs and errors.
-        internal static bool DrmDiagnosticsEnabled { get; set; }
         // Checks the head of each candidate track; Item1 is true only when every track is proven unencrypted.
         internal static Func<JToken, CancellationToken, Task<Tuple<bool, string>>> DrmMediaProbe { get; set; }
 

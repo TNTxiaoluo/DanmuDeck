@@ -42,6 +42,6 @@ Add-Type -TypeDefinition $taskHarness.Replace('/* METHODS */',$taskMethods) -Com
 foreach($taskKey in @('TvCardItemStyle','TvDynamicItemStyle')){
     $taskStyle=$taskXaml.SelectNodes("//*[local-name()='Style']")|Where-Object {$_.GetAttribute('Key','http://schemas.microsoft.com/winfx/2006/xaml') -eq $taskKey}
     $taskRing=$taskStyle.SelectSingleNode(".//*[@Tag='TvFocusRing']")
-    if(-not $taskRing -or $taskRing.BorderBrush -ne 'White' -or [double]$taskRing.BorderThickness -lt 3){throw "$taskKey lacks a visible white focus border"}
+    if(-not $taskRing -or ($taskRing.BorderBrush -ne 'White' -and $taskRing.BorderBrush -ne '{ThemeResource ThBFFFFFFFF}') -or [double]$taskRing.BorderThickness -lt 3){throw "$taskKey lacks a visible white focus border"}
 }
 'PASS: both production card templates contain white focus borders independent of composition shadows. Native rendering still requires Xbox validation.'

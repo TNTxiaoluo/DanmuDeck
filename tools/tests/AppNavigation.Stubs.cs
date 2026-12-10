@@ -180,3 +180,8 @@ namespace BiliXbox
         }
     }
 }
+namespace BiliXbox.Services
+{
+    // TEST ONLY: the app theme follows the saved choice; tests use the dark default.
+    internal static class AppTheme { public static Windows.UI.Xaml.ApplicationTheme ApplicationTheme => Windows.UI.Xaml.ApplicationTheme.Dark; }
+}

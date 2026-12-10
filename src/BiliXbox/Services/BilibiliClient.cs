@@ -82,6 +82,7 @@ namespace BiliXbox.Services
             _http.DefaultRequestHeaders.Referer = new Uri(Referer);
             _http.DefaultRequestHeaders.TryAppendWithoutValidation("Accept", "application/json, text/plain, */*");
             InitializeWebFingerprint();
+            InitializeCastGrant();
         }
 
         // Implemented in BilibiliClient.OfflineProfile.cs (app LocalSettings).
@@ -91,6 +92,13 @@ namespace BiliXbox.Services
         // set by BilibiliClient.WebFingerprint.cs in the app build.
         private Func<CancellationToken, Task> WebFingerprint { get; set; }
         partial void InitializeWebFingerprint();
+        // Test builds add DRM / HDR stream details to playback diagnostics.
+        internal static bool DrmDiagnosticsEnabled { get; set; }
+        private static string ClipText(string value, int length) => value.Length <= length ? value : value.Substring(0, length) + "…";
+        // Phone-account cast playback (BilibiliClient.CastGrant.cs in the app
+        // build): returns a TV playurl response, or null to use this account.
+        private Func<long, long, string, string, CancellationToken, Task<JObject>> CastPlaybackSource { get; set; }
+        partial void InitializeCastGrant();
 
         public async Task InitializeAsync()
         {
@@ -1134,7 +1142,7 @@ namespace BiliXbox.Services
             long grantCid;
             if (long.TryParse(parameters.TryGetValue("cid", out var cidText) ? cidText : "", NumberStyles.Integer, CultureInfo.InvariantCulture, out grantCid))
             {
-                var granted = await TryCastPlaybackJsonAsync(grantCid, 0, parameters["qn"], parameters["fnval"], ct);
+                var granted = CastPlaybackSource == null ? null : await CastPlaybackSource(grantCid, 0, parameters["qn"], parameters["fnval"], ct);
                 if (granted != null) return granted;
             }
             try

@@ -1,7 +1,7 @@
-namespace Windows.System { public enum VirtualKey { X, Control, GamepadX, GamepadY, GamepadLeftShoulder } }
+namespace Windows.System { public enum VirtualKey { X, Control, GamepadX, GamepadY, GamepadLeftShoulder, GamepadDPadUp, NavigationUp, Up, GamepadLeftThumbstickUp } }
 namespace Windows.Gaming.Input {
-    [Flags] public enum GamepadButtons { None=0, X=1, Y=2, LeftShoulder=4 }
-    public struct GamepadReading { public GamepadButtons Buttons; }
+    [Flags] public enum GamepadButtons { None=0, X=1, Y=2, LeftShoulder=4, DPadUp=8 }
+    public struct GamepadReading { public GamepadButtons Buttons; public double LeftThumbstickY; }
     public sealed class Gamepad { public GamepadReading Reading; public GamepadReading GetCurrentReading()=>Reading; }
 }
 namespace BiliXbox {
@@ -17,7 +17,10 @@ namespace BiliXbox {
         }
         private readonly FakeHub AccountLibrary=new FakeHub(),CreatorHub=new FakeHub();
         private bool TryOpenCommentComposer(bool reply){if(reply)replies++;return true;}
-        private bool _virtualLb,_rawLb,_lbChordUsed,_accountChordUsed;
+        private bool _virtualLb,_rawLb,_lbChordUsed,_accountChordUsed,_historyChordUsed;
+        private int histories;
+        private void RunHistoryChord(){if(_historyChordUsed||!IsSectionBrowseSurface)return;_historyChordUsed=true;++histories;}
+        private bool IsHistoryChordUp(GamepadReading reading)=>IsSectionBrowseSurface&&((reading.Buttons&GamepadButtons.DPadUp)!=0||reading.LeftThumbstickY>.6);
         private Gamepad _activeGamepad;
         private readonly ShoulderChordState _viewingChord=new ShoulderChordState();
         private DateTimeOffset _lastViewingChord=DateTimeOffset.MinValue;
@@ -50,6 +53,10 @@ namespace BiliXbox {
             Check(page.steps==0&&page.seeks==0,"LB+Y release never changes section or seeks");
             page=new MainPage();page.HandleViewingChord(VirtualKey.GamepadLeftShoulder,false);page.ReleaseViewingChord(VirtualKey.GamepadLeftShoulder);
             Check(page.steps==1&&page.refreshes==0,"standalone LB still selects previous section");
+            page=new MainPage();page.HandleViewingChord(VirtualKey.GamepadLeftShoulder,false);
+            Check(page.HandleViewingChord(VirtualKey.GamepadDPadUp,false)&&page.histories==1&&page.refreshes==0,"LB+Up opens history on browse surfaces");
+            page.ReleaseViewingChord(VirtualKey.GamepadLeftShoulder);
+            Check(page.steps==0&&page.seeks==0,"LB+Up release never changes section or seeks");
             page=new MainPage();Check(!page.HandleViewingChord(VirtualKey.GamepadY,false),"standalone Y remains available to search");
             page=new MainPage();page.IsSectionBrowseSurface=false;page.HandleViewingChord(VirtualKey.GamepadLeftShoulder,false);
             Check(!page.HandleViewingChord(VirtualKey.GamepadX,false),"LB+X outside browse retains comment/danmaku behavior");
