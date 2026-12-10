@@ -151,6 +151,9 @@ namespace BiliXbox
         private readonly FrameworkElement HomeActivityButton = new FrameworkElement();
         private FrameworkElement _homeFeedFocusAnchor;
         private bool IgnorePlayerClick() => false;
+        // Favorites / 稍后再看 continuous playback (MainPage.AutoNext.cs); navigation does not depend on it.
+        private object _libraryPlaylist;
+        private void BeginLibraryPlaylist(AccountLibraryItem item) { _libraryPlaylist = item; }
         private Task ShowLoginAsync() => Task.CompletedTask;
         private Task ShowNetworkSettingsAsync() => Task.CompletedTask;
         private void CaptureVisibleHomeFeedPosition() { }
