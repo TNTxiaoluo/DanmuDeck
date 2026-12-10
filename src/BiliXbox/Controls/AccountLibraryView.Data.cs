@@ -31,6 +31,17 @@ namespace BiliXbox.Controls
             OpenSection(LibraryPane.Activity);
         }
 
+        // The open favorites folder or 稍后再看 as a play queue (every loaded page), else null.
+        public LibraryPlaylist CurrentPlaylist()
+        {
+            if (!HasAccount || _state.Pages.Count == 0) return null;
+            if (_state.Pane == LibraryPane.Favorites && _state.FolderId > 0)
+                return new LibraryPlaylist(LibraryPlaylistKind.Favorites, _state.FolderId, _state.Title, _accountMid, _state.Pages);
+            if (_state.Pane == LibraryPane.WatchLater)
+                return new LibraryPlaylist(LibraryPlaylistKind.WatchLater, 0, _state.Title, _accountMid, _state.Pages);
+            return null;
+        }
+
         private void OpenSection(LibraryPane pane)
         {
             if (!HasAccount) return;

@@ -143,6 +143,7 @@ namespace BiliXbox
             AccountLibrary.Visibility = Visibility.Collapsed;
             _videoReturnsToCreator = false;
             _videoReturnsToLibrary = true;
+            _libraryPlaylist = null;
             var bookmark = new CreatorPlaybackBookmark
             {
                 Bvid = entry.Bvid, Title = entry.Title, Cid = entry.Cid, Quality = entry.QualityId,

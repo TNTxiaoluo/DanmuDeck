@@ -38,6 +38,21 @@ namespace BiliXbox.Services
             EnsureLibraryAccount(account, ct);
             if (epoch != _loginSessionEpoch) throw new OperationCanceledException("登录会话已变更");
         }
+        // Removes one finished video from 稍后再看 (web: /x/v2/history/toview/del).
+        public async Task DeleteWatchLaterAsync(long aid, CancellationToken ct)
+        {
+            CheckId(aid, nameof(aid)); long account = RequireLibraryAccount();
+            long epoch = _loginSessionEpoch;
+            var sessionCookies = _cookies.CloneForLogin();
+            var form = new Dictionary<string,string> { ["aid"] = Invariant(aid), ["csrf"] = RequireSession() };
+            var request = new Windows.Web.Http.HttpRequestMessage(Windows.Web.Http.HttpMethod.Post, new Uri(Api + "/x/v2/history/toview/del"))
+                { Content = new Windows.Web.Http.HttpFormUrlEncodedContent(form) };
+            request.Headers.TryAppendWithoutValidation("Origin", "https://www.bilibili.com");
+            var root = await SendSessionJsonAsync(request, sessionCookies, ct);
+            int code = ResponseCode(root); if (code != 0) throw ApiError(code, Str(root, "message"));
+            EnsureLibraryAccount(account, ct);
+            if (epoch != _loginSessionEpoch) throw new OperationCanceledException("登录会话已变更");
+        }
         public async Task<AccountLibraryPage> GetWatchLaterAsync(int page = 1, CancellationToken ct = default(CancellationToken))
         {
             CheckPage(page); long account = RequireLibraryAccount();

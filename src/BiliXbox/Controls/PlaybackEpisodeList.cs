@@ -24,11 +24,11 @@ namespace BiliXbox.Controls
             {
                 foreach (var episode in video.CollectionEpisodes)
                 {
-                    if (episode.Bvid == video.Bvid && parts) result.AddRange(PartEntries(video));
+                    if (episode.Bvid == video.Bvid && parts) result.AddRange(Parts(video));
                     else result.Add(episode);
                 }
             }
-            else if (parts) result.AddRange(PartEntries(video));
+            else if (parts) result.AddRange(Parts(video));
             return result;
         }
 
@@ -46,7 +46,7 @@ namespace BiliXbox.Controls
             return fallback;
         }
 
-        private static IEnumerable<CollectionEpisode> PartEntries(VideoDetail video)
+        public static IEnumerable<CollectionEpisode> Parts(VideoDetail video)
         {
             foreach (var part in video.Parts)
             {

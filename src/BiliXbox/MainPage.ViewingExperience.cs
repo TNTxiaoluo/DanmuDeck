@@ -39,6 +39,10 @@ namespace BiliXbox
                 _endMode = (VideoEndMode)(((int)_endMode + 1) % 3);
                 values["videoEndMode"] = ((int)_endMode).ToString(); UpdateExperienceButtons();
             });
+            InitializeAutoNext();
+            AddExperienceButton("播完自动播放推荐", () => {
+                _autoPlayRecommended = !_autoPlayRecommended; values["autoPlayRecommended"] = _autoPlayRecommended; UpdateExperienceButtons();
+            });
             AddExperienceButton("后台音频", () => {
                 _backgroundAudio = !_backgroundAudio; values["backgroundAudio"] = _backgroundAudio; UpdateExperienceButtons();
             });
@@ -80,8 +84,9 @@ namespace BiliXbox
         private void UpdateExperienceButtons()
         {
             ((Button)_experienceOptions[0]).Content = "播放结束：" + (_endMode == VideoEndMode.Stop ? "暂停，不循环" : _endMode == VideoEndMode.NextPart ? "连续播放分 P / 合集 / 剧集" : "循环当前视频");
-            ((Button)_experienceOptions[1]).Content = "后台音频：" + (_backgroundAudio ? "开" : "关");
-            ((Button)_experienceOptions[2]).Content = "评论布局：" + (_splitComments ? "视频与评论并排" : "默认悬浮");
+            ((Button)_experienceOptions[1]).Content = "播完自动播放推荐视频：" + (_autoPlayRecommended ? "开" : "关");
+            ((Button)_experienceOptions[2]).Content = "后台音频：" + (_backgroundAudio ? "开" : "关");
+            ((Button)_experienceOptions[3]).Content = "评论布局：" + (_splitComments ? "视频与评论并排" : "默认悬浮");
             UpdateCurrentPartUi();
         }
         private void ApplyCommentLayout()
@@ -122,12 +127,13 @@ namespace BiliXbox
                 {
                     int index = _video.Parts.ToList().FindIndex(item => item.Cid == _currentCid);
                     if (index >= 0 && index + 1 < _video.Parts.Count) { await LoadPartAsync(_video.Parts[index + 1].Cid); return true; }
-                    var collection = _video.CollectionEpisodes;
-                    int episodeIndex = collection.ToList().FindIndex(episode => episode.Bvid == _video.Bvid);
-                    if (episodeIndex >= 0 && episodeIndex + 1 < collection.Count)
+                    // A favorites / 稍后再看 queue replaces the video's own 合集 once its 分 P are done.
+                    if (LibraryPlaylistActive) { if (await TryAdvanceLibraryPlaylistAsync(source)) return true; }
+                    else
                     {
-                        await PlayCollectionEpisodeAsync(collection[episodeIndex + 1], collection);
-                        return true;
+                        var collection = _video.CollectionEpisodes;
+                        var next = NextCollectionEpisode(collection);
+                        if (next != null) { await PlayCollectionEpisodeAsync(next, collection); return true; }
                     }
                 }
             }
@@ -137,7 +143,17 @@ namespace BiliXbox
                 if (_media.Source != source || !_watching || !_videoReturnsToCreator) return true;
                 if (video != null) { await OpenVideoAsync(video.Bvid, video.Title); return true; }
             }
-            return false;
+            return await TryAutoPlayRecommendationAsync(source);
+        }
+
+        // Next 合集 entry in the viewer's order (sequential, or shuffled without repeats).
+        private CollectionEpisode NextCollectionEpisode(IReadOnlyList<CollectionEpisode> collection)
+        {
+            if (_video == null || collection == null || collection.Count == 0) return null;
+            var order = collection.Where(episode => !string.IsNullOrEmpty(episode.Bvid)).Select(episode => episode.Bvid).Distinct().ToList();
+            if (order.Count == 0) return null;
+            string next = _listOrder.Next("collection:" + order[0] + ":" + order.Count, order, _video.Bvid);
+            return next == null ? null : collection.FirstOrDefault(episode => episode.Bvid == next);
         }
 
         private Task PlayCollectionEpisodeAsync(CollectionEpisode episode, IReadOnlyList<CollectionEpisode> collection)
@@ -154,7 +170,7 @@ namespace BiliXbox
             var part = hasParts ? _video.Parts.FirstOrDefault(item => item.Cid == _currentCid) : null;
             VideoPartTitle.Text = part == null ? "" : PartLabel(part);
             VideoPartTitle.Visibility = part == null ? Visibility.Collapsed : Visibility.Visible;
-            var button = (Button)_experienceOptions[3];
+            var button = (Button)_experienceOptions[4];
             button.Content = _playingEpisodeItem != null ? "选集" : "分 P";
             button.Visibility = hasParts || _playingEpisodeItem != null ? Visibility.Visible : Visibility.Collapsed;
         }

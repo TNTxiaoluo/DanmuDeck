@@ -14,6 +14,13 @@ namespace BiliXbox
         private readonly FakeApi _api = new FakeApi();
         private readonly FakeCreator CreatorHub = new FakeCreator();
         private long selectedCid, selectedEpisode;
+        private readonly PlaylistOrder _listOrder = new PlaylistOrder(new Random(7));
+        private bool LibraryPlaylistActive, recommendation;
+        private string libraryNext, recommended;
+        private Task<bool> TryAdvanceLibraryPlaylistAsync(object source)
+        { if (libraryNext == null) return Task.FromResult(false); openedBvid = libraryNext; return Task.FromResult(true); }
+        private Task<bool> TryAutoPlayRecommendationAsync(object source)
+        { if (!recommendation || _endMode == VideoEndMode.Loop || recommended == null) return Task.FromResult(false); openedBvid = recommended; return Task.FromResult(true); }
         private string openedBvid;
         private CreatorPlaybackBookmark openedBookmark;
         private sealed class CreatorPlaybackBookmark
@@ -64,6 +71,29 @@ namespace BiliXbox
             page.openedBvid = null;
             page._video.Bvid = "next";
             Check(!await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == null, "Last collection entry stops without wrapping");
+            page.recommendation = true; page.recommended = "related";
+            Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == "related", "Recommendation follows only after the collection ends");
+            page.recommendation = false; page.openedBvid = null; page._video.Bvid = "fixture"; page._currentCid = 20;
+            page.LibraryPlaylistActive = true; page.libraryNext = "fav2";
+            Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == "fav2", "Favorites queue replaces the video's own collection");
+            page.libraryNext = null; page.openedBvid = null;
+            Check(!await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == null, "Finished favorites queue does not fall back into the collection");
+            page._currentCid = 10; page.selectedCid = 0; page.libraryNext = "fav2";
+            Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.selectedCid == 20 && page.openedBvid == null, "Own parts play before the next favorite");
+            page.LibraryPlaylistActive = false; page.libraryNext = null; page._currentCid = 20; page.openedBvid = null;
+            page._listOrder.Shuffle = true;
+            var shuffled = new List<string>();
+            var big = Enumerable.Range(0, 6).Select(i => new CollectionEpisode { Bvid = "s" + i }).ToArray();
+            page._video.CollectionEpisodes = big; page._video.Bvid = "s0";
+            for (int i = 0; i < 5; ++i) { await page.AdvanceAfterEndAsync(page._media.Source); shuffled.Add(page.openedBvid); page._video.Bvid = page.openedBvid; }
+            Check(shuffled.Distinct().Count() == 5 && !shuffled.Contains("s0"), "Shuffled collection never repeats within a round: " + string.Join(",", shuffled));
+            page._listOrder.Shuffle = false;
+            page._endMode = VideoEndMode.Loop; page.recommendation = true; page.openedBvid = null; page.selectedCid = 0;
+            page._video = new VideoDetail { Bvid = "loop", Parts = new [] { new VideoPart { Cid = 5 } } }; page._currentCid = 5;
+            Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.selectedCid == 5 && page.openedBvid == null, "Loop wins over recommendation");
+            page._endMode = VideoEndMode.Stop;
+            Check(await page.AdvanceAfterEndAsync(page._media.Source) && page.openedBvid == "related", "Recommendation toggle works after a stopped video");
+            page._endMode = VideoEndMode.NextPart; page.recommendation = false;
             var a = new AccountLibraryItem { SeasonId = 5, EpisodeId = 100 };
             var b = new AccountLibraryItem { SeasonId = 5, EpisodeId = 101 };
             page._playingEpisodeItem = a; page._api.Detail = new AccountSeasonDetail { Episodes = new [] { a,b } };

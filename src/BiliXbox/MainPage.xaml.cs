@@ -464,7 +464,7 @@ namespace BiliXbox
             PlaybackError.Text = "";
             ErrorPanel.Visibility = Visibility.Collapsed;
             OfficialVideoButton.Visibility = Visibility.Collapsed;
-            HidePreviewPaywall();
+            HidePreviewPaywall(); HideAutoNextNotice();
             _sourceLoading = true;
             UpdatePlaybackUi();
             CommentInput.IsEnabled = SendCommentButton.IsEnabled = false;
@@ -582,7 +582,7 @@ namespace BiliXbox
             PlaybackError.Text = "";
             ErrorPanel.Visibility = Visibility.Collapsed;
             OfficialVideoButton.Visibility = Visibility.Collapsed;
-            HidePreviewPaywall();
+            HidePreviewPaywall(); HideAutoNextNotice();
             _sourceLoading = true;
             var downloadSpeed = _activeDownloadSpeed = new DownloadSpeedMeter();
             UpdatePlaybackUi();
@@ -1207,7 +1207,10 @@ namespace BiliXbox
                     }
                     await FlushPlaybackHistoryAsync(true);
                     if (_disposed || !_watching || source != _media.Source) return;
-                    if (await AdvanceAfterEndAsync(source)) return;
+                    NoteVideoFinished();
+                    HideAutoNextNotice();
+                    // B during the "即将播放下一条视频" notice keeps this video on screen.
+                    if (!ReferenceEquals(_autoNextCancelledSource, source) && await AdvanceAfterEndAsync(source)) return;
                     _wantsPlayback = _resumeAfterOpen = false;
                     _sessionBuffering = false;
                     _media.Pause();
@@ -1311,6 +1314,7 @@ namespace BiliXbox
             }
             bool playing = session.PlaybackState == MediaPlaybackState.Playing;
             TimeLabel.Text = (previewing ? MediaTimeFormatter.Format(SeekSlider.Value) : FormatTime(session.Position)) + " / " + FormatTime(session.NaturalDuration);
+            UpdateAutoNextNotice(session, duration, playing && !previewing);
             if (_playerUi.CanAutoHide(DateTimeOffset.UtcNow, playing, _adjustingVolume || _dialogOpen || _inputPaneVisible || previewing || PlayerBusy.IsActive || ErrorPanel.Visibility == Visibility.Visible)) HideControls();
         }
 
@@ -2037,6 +2041,7 @@ namespace BiliXbox
             if (_playerUi.Drawer == PlayerDrawer.Comments && _viewingReplies) { ReturnToMainComments(); return true; }
             if (_playerUi.Drawer == PlayerDrawer.Interactions && InteractionSide.Back()) return true;
             if (_playerUi.Drawer != PlayerDrawer.None) { CloseDrawer(); return true; }
+            if (CancelAutoNextNotice()) return true;
             var action = _playerUi.Back(now);
             if (action == PlayerBackAction.LeaveVideo)
             {

@@ -152,6 +152,7 @@ namespace BiliXbox
             AccountLibrary.Visibility = Visibility.Collapsed;
             _videoReturnsToCreator = false;
             _videoReturnsToLibrary = true;
+            BeginLibraryPlaylist(item);
             var bookmark = new CreatorPlaybackBookmark
             {
                 Bvid = item.Bvid, Title = item.Title, Cid = item.Cid,
@@ -207,6 +208,7 @@ namespace BiliXbox
             AccountLibrary.IsEnabled = true;
             _libraryVisible = _videoReturnsToLibrary = false;
             _libraryReturn = null;
+            _libraryPlaylist = null;
             AccountLibrary.StopRequests();
             AccountLibrary.Visibility = Visibility.Collapsed;
             if (clearAccount) { _libraryAccountMid = 0; AccountLibrary.ClearAccount(); }
