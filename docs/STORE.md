@@ -2,7 +2,7 @@
 
 开发测试签名和正式商店身份采用独立流程。开源代码不包含发布者的私钥、真实商店关联文件或既有商店上传包。
 
-本次准备送审版本为 `1.0.8`，包版本为 `1.0.8.0`。配套测试版显示 `1.0.8b`。 [1.0.8 发布说明](RELEASE-NOTES-1.0.8.md)
+本次准备送审版本为 `1.0.9`，包版本为 `1.0.9.0`。配套测试版显示 `1.0.9b`。 [1.0.9 发布说明](RELEASE-NOTES-1.0.9.md)
 
 ## 配置自己的产品身份
 
@@ -25,7 +25,7 @@ Copy-Item -LiteralPath tools/Package.StoreAssociation.example.xml -Destination t
 按 [BUILDING.md](BUILDING.md) 安装工具后执行：
 
 ```powershell
-pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Package.StoreAssociation.xml -Version 1.0.8.0 -Msix
+pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Package.StoreAssociation.xml -Version 1.0.9.0 -Msix
 ```
 
 工具使用微软 MSBuild 的 `StoreUpload` 模式，在隔离副本中覆盖商店身份、显示名称和版本，输出到 `artifacts/StoreUpload/`。指定 `-Msix` 时生成包含 `.msix` 和调试符号的 `.msixupload`。构建同时校验包身份、版本、品牌资源、符号及数据块。
@@ -33,6 +33,10 @@ pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Pa
 可用 `-PrepareOnly` 只生成构建计划，或用 `-Version` 指定本次包版本。版本采用 `Major.Minor.Build.0`；正式上传包的界面版本不带测试 `b` 后缀，后续开发测试交付则保留该后缀。字母后缀不写入 APPX/MSIX 的数字包版本。`-MSBuildPath` 可指定自己的 MSBuild，`-OutputDirectory` 必须位于项目工作区内。
 
 省略 `-Version` 时，脚本读取当前源码清单的正式版本基线。Store 上传构建不使用本机开发证书签名，签名由商店流程处理。脚本不执行上传或发布。开发者模式安装请使用 [BUILDING.md](BUILDING.md) 中的已签名测试包流程。
+
+## 局域网入站能力
+
+手机投屏（SSDP udp 1900、HTTP tcp 9958）和截图扫码下载网页需要接收局域网入站连接。清单同时声明 `privateNetworkClientServer` 和 `internetClientServer`：Xbox 零售模式下网络可能被归为公用网络，只有前者时手机无法发现设备、也打不开下载网页（开发者模式下网络隔离较宽松，不会暴露此问题）。
 
 ## Xbox HEVC / 4K / HDR10
 

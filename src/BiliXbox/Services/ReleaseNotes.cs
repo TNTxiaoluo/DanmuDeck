@@ -5,9 +5,13 @@
     // Add the new version here with every Store release.
     internal static class ReleaseNotes
     {
-        internal static readonly string[] Versions = { "1.0.8", "1.0.7", "1.0.6", "1.0.5", "1.0.4" };
+        internal static readonly string[] Versions = { "1.0.9", "1.0.8", "1.0.7", "1.0.6", "1.0.5", "1.0.4" };
         internal static readonly string[][] Items =
         {
+            new[]
+            {
+                "紧急修复：商店版在 Xbox 上手机投屏搜不到“我的小电视”、截图二维码网页打不开的问题。",
+            },
             new[]
             {
                 "新增手机投屏：在手机哔哩哔哩 App 播放页点“投屏”并选择“我的小电视”，即可在 Xbox 上播放视频、番剧和直播，手机可暂停、拖动进度、切换清晰度和开关弹幕。",

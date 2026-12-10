@@ -6,7 +6,7 @@
 
 官网：[danmudeck.com](https://danmudeck.com)（使用指南、更新日志和常见问题）
 
-项目独立于哔哩哔哩和微软。内部解决方案、程序集和命名空间保留 `BiliXbox`，应用显示名称为“弹幕舱”。本次准备提交 **1.0.8**，商店包版本为 `1.0.8.0`。配套测试版显示为 `1.0.8b`。 [1.0.8 发布说明](docs/RELEASE-NOTES-1.0.8.md)
+项目独立于哔哩哔哩和微软。内部解决方案、程序集和命名空间保留 `BiliXbox`，应用显示名称为“弹幕舱”。本次准备提交 **1.0.9**（紧急修复），商店包版本为 `1.0.9.0`。配套测试版显示为 `1.0.9b`。 [1.0.9 发布说明](docs/RELEASE-NOTES-1.0.9.md)
 
 除明确准备微软商店发布外，后续开发测试版本的界面版本号使用 `b` 后缀，例如 `1.0.3b`。APPX/MSIX 包清单继续使用四段数字版本；显示后缀与包版本是不同字段。
 
@@ -105,7 +105,7 @@ THIRD-PARTY-NOTICES.txt     第三方依赖声明
 pwsh -NoProfile -File tools/Package-Source.ps1
 ```
 
-导出脚本只收集公开源码和文档，校验文件哈希并生成独立清单。当前默认 ZIP 名称为 `DanmuCabin-1.0.8-source.zip`。ZIP 内的项目目录包含 `README.md`、`BiliXbox.sln`、`src/`、`tools/`、`docs/`、`.github/` 和 `.gitignore`。ZIP 可作为 GitHub Release 的源码附件。
+导出脚本只收集公开源码和文档，校验文件哈希并生成独立清单。当前默认 ZIP 名称为 `DanmuCabin-1.0.9-source.zip`。ZIP 内的项目目录包含 `README.md`、`BiliXbox.sln`、`src/`、`tools/`、`docs/`、`.github/` 和 `.gitignore`。ZIP 可作为 GitHub Release 的源码附件。
 
 源码包排除维护者的签名材料、账号数据、真实商店关联信息、构建产物及本机工具链；使用自己的证书和产品身份构建。构建与导出脚本不自动上传 GitHub 或提交商店。
 
