@@ -102,6 +102,7 @@ namespace BiliXbox
             StartRemoteBridge();
             InitializeRemoteMedia();
             InitializePointerInput();
+            InitializeDesktop();
             ApplySubtitleStyle();
             InitializeVideoInteractions();
             AppTheme.Apply(this);
@@ -1538,6 +1539,7 @@ namespace BiliXbox
         private void Watch_PreviewKeyUp(object sender, KeyRoutedEventArgs args)
         {
             if (_dialogOpen || _inputPaneVisible || IsNativeGamepadEditorActive) return;
+            if (HandleDesktopPlayerKeyUp(args)) { args.Handled = true; return; }
             if (GamepadKeyRouting.IsNavigationEvent(args)) { args.Handled = true; return; }
             if (!PlayerConfirmKey(args.Key)) return;
             bool handled = _playerInput.ConfirmHeld;
@@ -1563,7 +1565,7 @@ namespace BiliXbox
         private void UpdatePlayerInputHint()
         {
             PlayerSurface.IsTabStop = false;
-            PlayerInputHint.Text = _playerInput.Mode == PlayerInputMode.Playback
+            PlayerInputHint.Text = IsDesktop ? DesktopPlayerHint : _playerInput.Mode == PlayerInputMode.Playback
                 ? "A 播放 / 暂停    左摇杆 / 方向键选择    B 返回    X 发弹幕    Y 搜索    View 截图"
                 : "左摇杆 / 方向键选择 · A 确认    ↑ 进度条 / 顶栏    ↓ 返回    B 隐藏 / 返回    View 截图";
         }
@@ -2284,6 +2286,7 @@ namespace BiliXbox
             Cancel(ref _qualityCts);
             Cancel(ref _feedCts); Cancel(ref _watchCts); Cancel(ref _partCts); Cancel(ref _replyCts);
             DisposeViewingExperience();
+            DisposeDesktop();
             ClosePausedRecommendations(false, true);
             Window.Current.CoreWindow.KeyDown -= Core_KeyDown;
             Window.Current.CoreWindow.KeyUp -= Core_KeyUp;

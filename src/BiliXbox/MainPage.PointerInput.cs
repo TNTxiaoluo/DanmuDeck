@@ -31,6 +31,7 @@ namespace BiliXbox
         {
             if (_disposed || args.CurrentPoint.PointerDevice.PointerDeviceType != PointerDeviceType.Mouse) return;
             EnterPointerMode();
+            FollowPointerFocus(args.CurrentPoint.Position);
             if (_watching && !_creatorVisible && !_libraryVisible && !_dialogOpen)
             {
                 var now = DateTimeOffset.UtcNow;
@@ -108,6 +109,7 @@ namespace BiliXbox
             LogKeyboard(key);
             ExitPointerMode();
             bool hidden = _playerInput.Mode == PlayerInputMode.Playback;
+            if (IsDesktop && key == VirtualKey.Right && hidden && !_adjustingVolume) return HandleDesktopRightKeyDown(repeat);
             switch (key)
             {
                 case VirtualKey.Space:

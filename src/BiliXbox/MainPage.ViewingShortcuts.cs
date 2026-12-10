@@ -59,6 +59,14 @@ namespace BiliXbox
             if (Root == null || args.NewSize.Width <= 0 || args.NewSize.Height <= 0) return;
             // Use full-size XAML layout when the viewport can hold the TV
             // controls. The Viewbox only scales smaller effective viewports.
+            if (IsDesktop)
+            {
+                // Windows PC: fill the window in both directions (no black bars).
+                var size = DesktopRootSize(args.NewSize.Width, args.NewSize.Height);
+                Root.Width = size.Width; Root.Height = size.Height;
+                RecordUiDisplayDiagnostic();
+                return;
+            }
             double scale = Math.Max(1, Math.Min(args.NewSize.Width / 1280, args.NewSize.Height / 720));
             Root.Width = Math.Round(1280 * scale);
             Root.Height = Math.Round(720 * scale);
