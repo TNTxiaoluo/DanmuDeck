@@ -242,13 +242,23 @@ namespace BiliXbox
 
         private void UpdatePausedOrderButton()
         {
-            bool visible = _pausedRecommendationsVisible && _pausedTab == PausedCollectionTab && _pausedHasCollection && CurrentListSupportsShuffle;
+            bool season = _playingEpisodeItem != null && _pausedSeason != null && _pausedSeason.Episodes.Count > 1;
+            bool visible = _pausedRecommendationsVisible && _pausedTab == PausedCollectionTab && _pausedHasCollection && (CurrentListSupportsShuffle || season);
             PausedOrderButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            PausedOrderButton.Content = _listOrder.Shuffle ? "随机播放" : "顺序播放";
+            PausedOrderButton.Content = season ? (_episodesDescending ? "倒序" : "正序") : _listOrder.Shuffle ? "随机播放" : "顺序播放";
         }
 
         private void TogglePausedOrder()
         {
+            if (_playingEpisodeItem != null)
+            {
+                // Bangumi / film: switch the episode order and keep focus here.
+                ToggleEpisodeOrder();
+                RefreshPausedSeasonPanel(false);
+                UpdatePausedOrderButton();
+                PausedOrderButton.Focus(Windows.UI.Xaml.FocusState.Keyboard);
+                return;
+            }
             _listOrder.Shuffle = !_listOrder.Shuffle;
             ApplicationData.Current.LocalSettings.Values["listShuffle"] = _listOrder.Shuffle;
             UpdatePausedOrderButton();

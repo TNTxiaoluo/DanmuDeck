@@ -176,6 +176,7 @@ namespace BiliXbox.Services
                 Notice = episodes.Count == 0 ? "平台暂未提供可查看的分集。" : "" };
             try { FillSeasonIntro(detail, data); } catch (Exception ex) when (!(ex is OutOfMemoryException)) { /* The introduction is optional. */ }
             try { FillSeasonPayment(detail, data); } catch (Exception ex) when (!(ex is OutOfMemoryException)) { /* The price is optional. */ }
+            try { FillSeasonProgress(detail, data, owner); } catch (Exception ex) when (!(ex is OutOfMemoryException)) { /* Progress is optional. */ }
             return detail;
         }
 
@@ -192,6 +193,19 @@ namespace BiliXbox.Services
             if (decimal.TryParse(Str(payment, "vip_price"), NumberStyles.Number, CultureInfo.InvariantCulture, out price) && price > 0)
                 detail.PaymentVipPrice = price.ToString("0.##", CultureInfo.InvariantCulture);
             detail.PaymentAllowsBCoins = Number(payment["pay_type"], "forbid_bb") != 1;
+        }
+
+        // user_status.progress: the account's last episode (last_ep_id) and
+        // position in seconds (last_time). Only read for a signed-in account.
+        private static void FillSeasonProgress(AccountSeasonDetail detail, JToken data, long owner)
+        {
+            if (owner <= 0) return;
+            var progress = data["user_status"]?["progress"] as JObject;
+            if (progress == null) return;
+            long episode = Number(progress, "last_ep_id");
+            if (episode <= 0 || !detail.Episodes.Any(item => item.EpisodeId == episode)) return;
+            detail.ResumeEpisodeId = episode;
+            detail.ResumeSeconds = Math.Max(0, Math.Min(86400, Number(progress, "last_time")));
         }
 
         private static void FillSeasonIntro(AccountSeasonDetail detail, JToken data)

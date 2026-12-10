@@ -16,6 +16,15 @@ namespace BiliXbox
         private class AccountLibraryItem : VideoItem { public long EpisodeId, SeasonId; public bool IsPlayable = true, IsSeason; public string UnavailableReason = ""; }
         private sealed class SeasonDetail { public long SeasonId; public List<AccountLibraryItem> Episodes = new List<AccountLibraryItem>(); }
         private AccountLibraryItem _playingEpisodeItem;
+        // Favorites / 稍后再看 queue and order button (MainPage.AutoNext.cs).
+        private sealed class LibraryPlaylistStub { public string Label = "收藏夹"; public AccountLibraryItem Find(string bvid) => null; }
+        private Task OpenLibraryPlaylistItemAsync(AccountLibraryItem item) => Task.CompletedTask;
+        private LibraryPlaylistStub _libraryPlaylist;
+        private bool LibraryPlaylistActive => false;
+        private int _orderToggles;
+        private void UpdatePausedOrderButton() { }
+        private void TogglePausedOrder() { ++_orderToggles; }
+        private void ExtendPausedLibraryEntries(int index) { }
         private SeasonDetail _pausedSeason;
         private IReadOnlyList<AccountLibraryItem> _episodeChoices;
         private static List<CollectionEpisode> SeasonEntries(SeasonDetail season) => new List<CollectionEpisode>();
@@ -96,7 +105,7 @@ namespace BiliXbox
         private int FocusedPausedTag() => -1;
         private void FocusPausedTag(int index) { }
         private Task SearchPausedTagAsync(string tag) => Task.CompletedTask;
-        private readonly Button PausedRecommendationRefresh = new Button(), PausedRecommendationClose = new Button(), PlayPauseButton = new Button();
+        private readonly Button PausedRecommendationRefresh = new Button(), PausedRecommendationClose = new Button(), PlayPauseButton = new Button(), PausedOrderButton = new Button { Visibility = Visibility.Collapsed };
         private readonly Input _playerInput = new Input();
         private readonly Button[] PlayerButtons = { new Button() };
         /* CAN_OPEN */

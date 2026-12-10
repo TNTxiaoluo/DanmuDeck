@@ -40,6 +40,7 @@ namespace BiliXbox
                 values["videoEndMode"] = ((int)_endMode).ToString(); UpdateExperienceButtons();
             });
             InitializeAutoNext();
+            InitializeSeasonProgress();
             AddExperienceButton("播完自动播放推荐", () => {
                 _autoPlayRecommended = !_autoPlayRecommended; values["autoPlayRecommended"] = _autoPlayRecommended; UpdateExperienceButtons();
             });
@@ -217,6 +218,7 @@ namespace BiliXbox
             {
                 var closed = ShowTvPanelAsync("选集", panel, rows);
                 AccountLibraryItem selected = null;
+                TimeSpan selectedPosition = TimeSpan.Zero;
                 try
                 {
                     var request = season == null
@@ -227,38 +229,71 @@ namespace BiliXbox
                     if (closed.IsCompleted) return;
                     _episodeChoices = data.Episodes;
                     message.Text = "此内容暂无可用分集";
-                    Button initial = null;
-                    foreach (var item in data.Episodes)
+                    // Opened from outside the player: offer the episode watched
+                    // last, and focus it in the list whichever order is shown.
+                    double resumeSeconds = 0;
+                    var resume = season != null ? SeasonResume(data, out resumeSeconds) : null;
+                    long focusEpisode = season == null ? episode.EpisodeId : resume?.EpisodeId ?? 0;
+                    Button orderRow = null;
+                    Button BuildEpisodeRows()
                     {
-                        bool playing = item.EpisodeId == episode.EpisodeId && season == null;
-                        string label = (playing ? "✓  " : "") + item.Title;
-                        if (!item.IsPlayable) label += " · " + item.UnavailableReason;
-                        var row = CreateTvPanelRow(label, () =>
+                        rows.Clear(); panel.Children.Clear(); panel.Children.Add(message);
+                        Button initial = null;
+                        if (resume != null)
                         {
-                            selected = item;
-                            FinishTvPanel(true);
-                        }, wrap: true);
-                        row.IsEnabled = item.IsPlayable;
-                        rows.Add(row);
-                        panel.Children.Add(row);
-                        if (playing && row.IsEnabled) initial = row;
+                            var resumeRow = CreateTvPanelRow("▶  " + ResumeLabel(data, resume, resumeSeconds), () =>
+                            {
+                                selected = resume; selectedPosition = TimeSpan.FromSeconds(resumeSeconds);
+                                FinishTvPanel(true);
+                            }, wrap: true);
+                            rows.Add(resumeRow); panel.Children.Add(resumeRow); initial = resumeRow;
+                        }
+                        if (data.Episodes.Count > 1)
+                        {
+                            orderRow = CreateTvPanelRow(EpisodeOrderLabel + "（按 A 切换）", () =>
+                            {
+                                ToggleEpisodeOrder();
+                                BuildEpisodeRows();
+                                FocusGamepadControl(orderRow);
+                            });
+                            rows.Add(orderRow); panel.Children.Add(orderRow);
+                        }
+                        Button focusRow = null;
+                        foreach (var item in InEpisodeOrder(data.Episodes))
+                        {
+                            bool playing = item.EpisodeId == episode.EpisodeId && season == null;
+                            bool watched = resume != null && item.EpisodeId == resume.EpisodeId;
+                            string label = (playing ? "✓  " : watched ? "上次看到  " : "") + item.Title;
+                            if (!item.IsPlayable) label += " · " + item.UnavailableReason;
+                            var row = CreateTvPanelRow(label, () =>
+                            {
+                                selected = item; selectedPosition = TimeSpan.Zero;
+                                FinishTvPanel(true);
+                            }, wrap: true);
+                            row.IsEnabled = item.IsPlayable;
+                            rows.Add(row);
+                            panel.Children.Add(row);
+                            if (item.EpisodeId == focusEpisode && row.IsEnabled) focusRow = row;
+                        }
+                        if (rows.Count > 0) message.Visibility = Visibility.Collapsed;
+                        return initial ?? focusRow;
                     }
-                    if (rows.Count > 0) message.Visibility = Visibility.Collapsed;
-                    FocusGamepadControl(initial ?? rows.FirstOrDefault(row => row.IsEnabled) ?? TvPanelCloseButton);
+                    var first = BuildEpisodeRows();
+                    FocusGamepadControl(first ?? rows.FirstOrDefault(row => row.IsEnabled && row != orderRow) ?? TvPanelCloseButton);
                 }
                 catch (OperationCanceledException) when (loading.IsCancellationRequested) { }
                 catch (Exception ex) { message.Text = "选集失败：" + Friendly(ex); }
                 if (!await closed || _disposed || watch != _watchCts || video != _video || selected == null) return;
                 if (season != null) _videoReturnsToCreator = _videoReturnsToLibrary = false;
-                await PlaySelectedEpisodeAsync(selected);
+                await PlaySelectedEpisodeAsync(selected, selectedPosition);
             }
         }
-        private async Task PlaySelectedEpisodeAsync(AccountLibraryItem item)
+        private async Task PlaySelectedEpisodeAsync(AccountLibraryItem item, TimeSpan position = default(TimeSpan))
         {
             if (item == null || !item.IsPlayable) { SetStatus(item?.UnavailableReason ?? "此分集不可播放"); return; }
             if (!_api.IsLoggedIn) { await ShowLoginAsync(); if (!_api.IsLoggedIn) return; }
             await OpenVideoAsync(item.Bvid, item.Title, new CreatorPlaybackBookmark { Bvid = item.Bvid, Title = item.Title, Episode = item,
-                Cid = item.Cid, Quality = _preferredQuality, Playing = true });
+                Cid = item.Cid, Quality = _preferredQuality, Playing = true, Position = position });
         }
 
         private async void Subtitle_Click(object sender, RoutedEventArgs args)

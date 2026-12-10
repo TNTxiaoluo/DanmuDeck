@@ -1316,6 +1316,7 @@ namespace BiliXbox
             bool playing = session.PlaybackState == MediaPlaybackState.Playing;
             TimeLabel.Text = (previewing ? MediaTimeFormatter.Format(SeekSlider.Value) : FormatTime(session.Position)) + " / " + FormatTime(session.NaturalDuration);
             UpdateAutoNextNotice(session, duration, playing && !previewing);
+            RecordSeasonProgress(session, duration, playing && !previewing);
             if (_playerUi.CanAutoHide(DateTimeOffset.UtcNow, playing, _adjustingVolume || _dialogOpen || _inputPaneVisible || previewing || PlayerBusy.IsActive || ErrorPanel.Visibility == Visibility.Visible)) HideControls();
         }
 

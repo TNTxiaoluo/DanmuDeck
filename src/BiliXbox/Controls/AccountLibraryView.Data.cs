@@ -104,7 +104,9 @@ namespace BiliXbox.Controls
                 await LoadAsync(state, async token =>
                 {
                     var season = await _api.GetSeasonDetailAsync(state.SeasonId, 0, token);
-                    return () => { state.Episodes = season.Episodes; state.Title = season.Title; state.Notice = season.Notice; state.SelectedIndex = 0; };
+                    // 继续观看 comes first (and is focused); the episodes follow in the chosen order.
+                    return () => { state.Episodes = SeasonEpisodes.LibraryList(season); state.Title = season.Title
+                        + (SeasonEpisodes.Descending ? " · 倒序" : ""); state.Notice = season.Notice; state.SelectedIndex = 0; };
                 });
             }
             else await LoadPageAsync(state, 0, true);
@@ -183,6 +185,10 @@ namespace BiliXbox.Controls
                 Push(new ViewState { Pane = LibraryPane.Episodes, Title = item.Title, SeasonId = item.SeasonId });
                 await RefreshAsync(); return;
             }
+            // The 继续观看 card stands for the real episode it points at.
+            if (item.Key.StartsWith(SeasonEpisodes.ResumeKeyPrefix, StringComparison.Ordinal))
+                item = _state.Episodes.FirstOrDefault(entry => entry.EpisodeId == item.EpisodeId
+                    && !entry.Key.StartsWith(SeasonEpisodes.ResumeKeyPrefix, StringComparison.Ordinal)) ?? item;
             RememberSelection();
             int generation = ++_openGeneration; long account = _accountMid; var state = _state;
             _openingItem = true;
