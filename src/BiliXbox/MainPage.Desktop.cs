@@ -244,7 +244,7 @@ namespace BiliXbox
             var hints = (Footer.Children.FirstOrDefault() as StackPanel)?.Children.OfType<TextBlock>()
                 .Where(text => !ReferenceEquals(text, StatusText)).ToList();
             if (hints == null) return;
-            string[] desktop = { "Enter / 单击 确认", "Esc / 右键 返回", "方向键 / 鼠标 选择", "Ctrl+F 搜索", "F11 全屏" };
+            string[] desktop = { "Enter / 单击 确认", "Esc / 右键 返回", "方向键 / 鼠标 选择", "Ctrl+F 搜索", "F11 全屏", "F12 截图" };
             for (int index = 0; index < hints.Count; ++index)
             {
                 if (index < desktop.Length) hints[index].Text = desktop[index];
@@ -252,6 +252,6 @@ namespace BiliXbox
             }
         }
 
-        private const string DesktopPlayerHint = "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    Shift 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏";
+        private const string DesktopPlayerHint = "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    Shift 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏    F12 截图";
     }
 }

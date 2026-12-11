@@ -64,7 +64,7 @@ namespace BiliXbox.Controls
 
             _scroll = new ScrollViewer { Content = _wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, IsTabStop = false, Padding = new Thickness(0, 4, 0, 4) };
             Grid.SetRow(_scroll, 1); root.Children.Add(_scroll);
-            _empty = Text("还没有截图。按手柄的 View 键截图，截图会保存在这里。", 20);
+            _empty = Text("还没有截图。按手柄的 View 键（电脑上按 F12）截图，截图会保存在这里。", 20);
             _empty.Foreground = Secondary(); _empty.TextWrapping = TextWrapping.Wrap; _empty.TextAlignment = TextAlignment.Center;
             _empty.HorizontalAlignment = HorizontalAlignment.Center; _empty.VerticalAlignment = VerticalAlignment.Center; _empty.MaxWidth = 760;
             Grid.SetRow(_empty, 1); root.Children.Add(_empty);

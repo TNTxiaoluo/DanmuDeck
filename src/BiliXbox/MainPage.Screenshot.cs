@@ -61,7 +61,8 @@ namespace BiliXbox
 
         private bool HandleScreenshotKey(VirtualKey key, bool repeat)
         {
-            if (key != VirtualKey.GamepadView && key != VirtualKey.NavigationView) return false;
+            // F12 is the keyboard shortcut on Windows PCs only.
+            if (key != VirtualKey.GamepadView && key != VirtualKey.NavigationView && !(key == VirtualKey.F12 && IsDesktop)) return false;
             // A View press can arrive as both the gamepad and the navigation key.
             var now = DateTimeOffset.UtcNow;
             if (repeat || _capturingScreenshot || now - _lastScreenshotKey < TimeSpan.FromMilliseconds(700)) return true;
