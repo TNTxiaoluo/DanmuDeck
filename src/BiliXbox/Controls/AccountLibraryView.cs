@@ -160,7 +160,7 @@ namespace BiliXbox.Controls
             _pageLabel = Text("第 1 页", 15); _pageLabel.VerticalAlignment = VerticalAlignment.Center;
             _pager.Children.Add(_previous); _pager.Children.Add(_pageLabel); _pager.Children.Add(_next); Add(_browse, _pager, 3, 0);
             Add(_root, _browse, 1, 0);
-            _hint = Text("左摇杆 / 方向键选择 · A 确认 · B 返回", 13); _hint.Foreground = Brush(102, 242, 242, 247); Add(_root, _hint, 2, 0);
+            _hint = Text(ControlHints.SelectConfirmBack, 13); _hint.Foreground = Brush(102, 242, 242, 247); Add(_root, _hint, 2, 0);
             PreviewKeyDown += NativeKeyDown;
             PreviewKeyUp += NativeKeyUp;
             Unloaded += (sender, args) => StopRequests();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using BiliXbox.Models;
+using BiliXbox.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 
@@ -17,7 +18,9 @@ namespace BiliXbox
             if (args.ItemContainer == null) return;
             var user = args.InRecycleQueue ? null : args.Item as UserSearchItem;
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(args.ItemContainer, user?.Name ?? "");
-            Windows.UI.Xaml.Automation.AutomationProperties.SetHelpText(args.ItemContainer, user == null ? "" : "按 A 打开用户主页");
+            Windows.UI.Xaml.Automation.AutomationProperties.SetHelpText(args.ItemContainer, user == null ? "" : ControlHints.OpenUserProfile);
+            var hint = args.ItemContainer.FindName("ProfileHintText") as Windows.UI.Xaml.Controls.TextBlock;
+            if (hint != null) hint.Text = ControlHints.ProfileHint;
         }
 
         private async void User_ItemClick(object sender, ItemClickEventArgs args)

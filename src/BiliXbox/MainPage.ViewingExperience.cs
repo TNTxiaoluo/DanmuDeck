@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BiliXbox.Models;
+using BiliXbox.Services;
 using Windows.ApplicationModel;
 using Windows.Media;
 using Windows.Storage;
@@ -47,7 +48,7 @@ namespace BiliXbox
             AddExperienceButton("后台音频", () => {
                 _backgroundAudio = !_backgroundAudio; values["backgroundAudio"] = _backgroundAudio; UpdateExperienceButtons();
             });
-            ExperienceOptions.Children.Add(new TextBlock { Text = "后台音频开启后，回到 Xbox 首页或切换应用继续收听。系统退出或终止应用后停止。", TextWrapping = TextWrapping.Wrap, FontSize = 14 });
+            ExperienceOptions.Children.Add(new TextBlock { Text = DeviceLabel.BackgroundAudioNotice, TextWrapping = TextWrapping.Wrap, FontSize = 14 });
             AddExperienceButton("评论布局", () => { _splitComments = !_splitComments; values["splitComments"] = _splitComments; UpdateExperienceButtons(); ApplyCommentLayout(); });
             AddExperienceButton("选集", async () => await ShowEpisodeChoicesAsync());
             AddExperienceButton("加入稍后再看", async () => {
@@ -260,7 +261,7 @@ namespace BiliXbox
                         }
                         if (data.Episodes.Count > 1)
                         {
-                            orderRow = CreateTvPanelRow(EpisodeOrderLabel + "（按 A 切换）", () =>
+                            orderRow = CreateTvPanelRow(EpisodeOrderLabel + ControlHints.EpisodeOrderToggle, () =>
                             {
                                 ToggleEpisodeOrder();
                                 BuildEpisodeRows();

@@ -1,5 +1,6 @@
 using System;
 using BiliXbox.Models;
+using BiliXbox.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Documents;
@@ -50,7 +51,7 @@ namespace BiliXbox.Controls
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             footer.Children.Add(SecondaryText("点赞 " + item.LikeCount + "   ·   评论 " + item.CommentCount + "   ·   转发 " + item.RepostCount, 13));
-            Add(footer, Text("A 查看全文", 14, true), 0, 1); body.Children.Add(footer);
+            Add(footer, Text(ControlHints.FullTextToggle, 14, true), 0, 1); body.Children.Add(footer);
             var card = new Grid
             {
                 Tag = item, MaxWidth = 1000, HorizontalAlignment = HorizontalAlignment.Stretch,

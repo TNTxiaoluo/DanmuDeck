@@ -25,7 +25,7 @@ namespace BiliXbox.Controls
 
         private void RenderLiveDanmakuSettings()
         {
-            _drawerNotice.Text = "A 切换选项，即时生效并自动保存 · B 返回。直播与普通视频的弹幕设置分别保存。";
+            _drawerNotice.Text = ControlHints.DanmakuSettingsToggle + "直播与普通视频的弹幕设置分别保存。";
             foreach (var option in new[] { "enabled", "area", "margin", "stroke", "opacity", "font", "speed", "density", "overlap", "merge", "center", "scroll", "top", "bottom", "color", "reset" })
             {
                 string key = option;

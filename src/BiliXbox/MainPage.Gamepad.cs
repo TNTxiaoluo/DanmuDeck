@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using BiliXbox.Controls;
 using BiliXbox.Models;
+using BiliXbox.Services;
 using Windows.Foundation;
 using Windows.Gaming.Input;
 using Windows.System;
@@ -77,7 +78,7 @@ namespace BiliXbox
 
         private string GamepadDiagnostics => "物理手柄：" + _gamepadCount + "，最近方向：" + _lastRawGamepadDirection +
             "，已处理动作：" + _rawGamepadActions + "，读取异常：" + _gamepadReadFailures +
-            "\nXbox 指针模式：" + Application.Current.RequiresPointerMode + "（应为 WhenRequested）" +
+            DeviceLabel.PointerModeLabel + Application.Current.RequiresPointerMode + "（应为 WhenRequested）" +
             "，页面指针请求：" + RequiresPointer + "（应为 Never）";
 
         private static bool IsGamepadNavigationKey(VirtualKey key) => GamepadKeyRouting.IsNavigationKey(key);

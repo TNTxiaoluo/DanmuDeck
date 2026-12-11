@@ -440,7 +440,7 @@ namespace BiliXbox
                 Background = new SolidColorBrush(Colors.White), Child = qrImage
             };
             var title = new TextBlock { Text = "手机扫码下载", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = light };
-            var lan = new TextBlock { Text = "请将手机与 Xbox 连接至同一局域网", FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap };
+            var lan = new TextBlock { Text = DeviceLabel.LanHint, FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap };
             var size = new TextBlock { Text = shot.Width + " × " + shot.Height + " · PNG", FontSize = 12, Foreground = grey };
             var texts = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
             texts.Children.Add(title); texts.Children.Add(lan); texts.Children.Add(size);
@@ -486,7 +486,7 @@ namespace BiliXbox
                 {
                     qrBox.Visibility = Visibility.Collapsed;
                     title.Text = "截图已保存在弹幕舱内";
-                    lan.Text = "未能开启局域网下载，请确认 Xbox 已连接到局域网。";
+                    lan.Text = DeviceLabel.LanFailureHint;
                     return;
                 }
                 try { qrImage.Source = await RenderQrAsync(server.Url); }

@@ -146,7 +146,7 @@ namespace BiliXbox
             }
         }
 
-        private static string PausedHint() => "LB / RB 切换分页 · 左右选择 · A 确认（标签上按 A 搜索）· ↑ 回到分页标签 · B 返回";
+        private static string PausedHint() => ControlHints.PausedPagination;
 
         // Show one page; focusContent moves focus into it (first tag, the
         // current collection episode or the first related card).

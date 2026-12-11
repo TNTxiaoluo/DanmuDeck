@@ -51,7 +51,7 @@ namespace BiliXbox.Controls
                 IsTabStop = true
             };
             var panel = new StackPanel { Spacing = 10 };
-            panel.Children.Add(new TextBlock { Text = "↑ / ↓ 阅读全文 · A 查看图片 / 选择操作 · B 返回", FontSize = 14 });
+            panel.Children.Add(new TextBlock { Text = ControlHints.CommentReader, FontSize = 14 });
             panel.Children.Add(_scroller);
             _reactionNotice = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
             AutomationProperties.SetAutomationId(_reactionNotice, "CommentReaderReactionStatus");

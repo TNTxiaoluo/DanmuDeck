@@ -91,7 +91,7 @@ namespace BiliXbox
                 bool light = AppTheme.Resolve(theme);
                 previewHost.Child = BuildInterfacePreview(light, draftTabs);
                 previewCaption.Text = "预览：" + AppTheme.Label(theme) + (theme == AppThemeChoice.System ? "（当前系统为" + (light ? "浅色" : "深色") + "）" : "")
-                    + (previewTheme != null && previewTheme != draftTheme ? " · 按 A 选用" : "");
+                    + (previewTheme != null && previewTheme != draftTheme ? ControlHints.ThemePreviewSelect : "");
             }
 
             void UpdateThemeButtons()
@@ -193,7 +193,7 @@ namespace BiliXbox
             var themeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             foreach (var button in themeButtons) themeRow.Children.Add(button);
             left.Children.Add(themeRow);
-            left.Children.Add(new TextBlock { Text = "导航栏 · A 显示/隐藏 · LB 上移 · RB 下移", FontSize = 19, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
+            left.Children.Add(new TextBlock { Text = ControlHints.AppearanceNavBar, FontSize = 19, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
             var tabList = new StackPanel { Spacing = 4 };
             foreach (var button in tabButtons) tabList.Children.Add(button);
             left.Children.Add(tabList);
@@ -344,10 +344,10 @@ namespace BiliXbox
             Grid.SetRow(cards, 1); page.Children.Add(cards);
 
             var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            footer.Children.Add(new TextBlock { Text = "A 确认", FontSize = 8, Foreground = B(255, 134, 215, 142) });
-            footer.Children.Add(new TextBlock { Text = "B 返回", FontSize = 8, Foreground = B(255, 243, 147, 153) });
+            footer.Children.Add(new TextBlock { Text = ControlHints.Confirm, FontSize = 8, Foreground = B(255, 134, 215, 142) });
+            footer.Children.Add(new TextBlock { Text = ControlHints.Back, FontSize = 8, Foreground = B(255, 243, 147, 153) });
             footer.Children.Add(new TextBlock { Text = "Y 搜索", FontSize = 8, Foreground = B(255, 234, 209, 132) });
-            footer.Children.Add(new TextBlock { Text = "LB / RB 分区", FontSize = 8, Foreground = B(153, 242, 242, 247) });
+            footer.Children.Add(new TextBlock { Text = ControlHints.AppearanceSections, FontSize = 8, Foreground = B(153, 242, 242, 247) });
             Grid.SetRow(footer, 2); page.Children.Add(footer);
 
             return new Border

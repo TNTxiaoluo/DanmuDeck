@@ -404,7 +404,7 @@ namespace BiliXbox
             var keys = new TextBlock
             {
                 FontSize = 18, Foreground = dim, HorizontalAlignment = HorizontalAlignment.Right,
-                Text = "A 暂停/继续    LB / ← 后退    RB / → 快进（按住连续）    X 弹幕    B 退出"
+                Text = ControlHints.CastPlayback
             };
             Grid.SetColumn(keys, 1);
             infoRow.Children.Add(time); infoRow.Children.Add(keys);

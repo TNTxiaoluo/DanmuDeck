@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -103,6 +103,7 @@ namespace BiliXbox
             InitializeRemoteMedia();
             InitializePointerInput();
             InitializeDesktop();
+            ApplyStaticHints();
             ApplySubtitleStyle();
             InitializeVideoInteractions();
             AppTheme.Apply(this);
@@ -1224,7 +1225,7 @@ namespace BiliXbox
                     _media.Pause();
                     await ResetPlaybackDisplayAsync();
                     if (_disposed || !_watching || source != _media.Source) return;
-                    UpdatePlaybackUi(); ShowControls(); SetStatus("播放结束，可选择其他分 P 或按 B 返回");
+                    UpdatePlaybackUi(); ShowControls(); SetStatus("播放结束，可选择其他分 P 或按 " + ControlHints.BackKey + " 返回");
                 }
                 catch (Exception ex) {
                     if (!_disposed && source == _media.Source) {
@@ -1573,9 +1574,9 @@ namespace BiliXbox
         private void UpdatePlayerInputHint()
         {
             PlayerSurface.IsTabStop = false;
-            PlayerInputHint.Text = IsDesktop ? DesktopPlayerHint : _playerInput.Mode == PlayerInputMode.Playback
-                ? "A 播放 / 暂停    左摇杆 / 方向键选择    B 返回    X 发弹幕    Y 搜索    View 截图"
-                : "左摇杆 / 方向键选择 · A 确认    ↑ 进度条 / 顶栏    ↓ 返回    B 隐藏 / 返回    View 截图";
+            PlayerInputHint.Text = IsDesktop ? ControlHints.PlayerHintDesktop : _playerInput.Mode == PlayerInputMode.Playback
+                ? ControlHints.PlayerHintGamepadPlayback
+                : ControlHints.PlayerHintGamepadNavigate;
         }
 
         private void FocusPlayerInput()
@@ -1704,7 +1705,7 @@ namespace BiliXbox
                     ? "\n已通过此分辨率的 60fps 基准 HEVC 查询；接口高帧率能力待确认" : "\n已通过此分辨率的硬件 HEVC 能力查询" : "")
                 + (_playback.FourKDisplayVerified ? "\n已通过独立的 4K 显示能力查询" : "")
                 + (_playback.AllowsScaledSdrOutput && _playbackDisplay?.Diagnostic == "action=default-sdr-downscale"
-                    ? "\n正在使用 4K 视频源 · 按 Xbox 当前分辨率输出" : "")
+                    ? DeviceLabel.ScaledSdrNotice : "")
                 + (_playback.DolbyVisionBaseLayer ? (_playback.DolbyVisionHlgFfmpeg ? "\n视频源：杜比视界 Profile 8.4 · HLG 基础层经 FFmpeg 硬解以 HDR 播放" : _playback.IsHdr10 ? "\n视频源：杜比视界 Profile 8.1 · 以 HDR10 基础层播放" : "\n视频源：杜比视界 Profile 8.4 · HLG 基础层按 SDR 兼容画面播放")
                     : _playback.IsHdr10 ? "\n视频源：HDR10" +(_playback.UsesSdrToneMapping ? " → SDR（系统色调映射）" : "") : "")
                 + (_playback.IsDolbyVision ? (_playback.DolbyVisionProfile8Output > 0 ? "\n视频源：杜比视界 Profile " + (_playback.DolbyVisionHlgTransferPatch ? "8.4（HLG 基础层，传输特性 " + BilibiliClient.DolbyVisionHlgTransferTarget + "）" : "8.1") + " · 实验性杜比视界输出" : "\n视频源：杜比视界 Profile 5（实验性）") : "")
@@ -2219,8 +2220,9 @@ namespace BiliXbox
                 Heading(ReleaseNotes.Versions[index], index == 0 ? 6 : 26);
                 foreach (var item in ReleaseNotes.Items[index]) Paragraph("•  " + item);
             }
-            Heading("手柄操作", 26);
-            Paragraph("左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\nView（视图键）：截图，用手机扫码保存\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n首页按住 LB 再按上：打开播放历史\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n首页刷新换一批推荐，服务端识别账号后显示为你推荐。\n评论支持头像、点赞、表情、回复及逐条滚动。\n播放时闲置 5 秒隐藏控件，方向键或左摇杆重新显示。\n搜索和评论使用系统原生键盘，取消后可重新打开。\n先扫码登录，再发布评论或弹幕。\n底栏「互动」可点赞、投币、选择收藏夹和确认三连。\n三连最多使用2枚硬币，收藏到默认收藏夹；提交未确认时先刷新。\nUP头像/名字或互动侧栏的主页入口可浏览投稿和动态。\n\n第三方客户端，与哔哩哔哩和微软无隶属关系。画质和内容访问由平台及账号权限决定。", 17);
+            Heading(ControlHints.HelpHeading, 26);
+            Paragraph(ControlHints.HelpBody +
+                "首页刷新换一批推荐，服务端识别账号后显示为你推荐。\n评论支持头像、点赞、表情、回复及逐条滚动。\n播放时闲置 5 秒隐藏控件，方向键或左摇杆重新显示。\n搜索和评论使用系统原生键盘，取消后可重新打开。\n先扫码登录，再发布评论或弹幕。\n底栏「互动」可点赞、投币、选择收藏夹和确认三连。\n三连最多使用2枚硬币，收藏到默认收藏夹；提交未确认时先刷新。\nUP头像/名字或互动侧栏的主页入口可浏览投稿和动态。\n\n第三方客户端，与哔哩哔哩和微软无隶属关系。画质和内容访问由平台及账号权限决定。", 17);
             if (AppVersionInfo.IsTestBuild) Paragraph("手柄输入诊断\n" + GamepadDiagnostics, 15);
 
             double width = TvPanelBox.Width;
@@ -2235,7 +2237,7 @@ namespace BiliXbox
                 if (FocusManager.GetFocusedElement() != TvPanelCloseButton) FocusGamepadControl(TvPanelCloseButton);
                 return true;
             };
-            try { await ShowTvPanelAsync("更新日志 · ↑↓ / 右摇杆滚动 · B 关闭", body, new List<Button>()); }
+            try { await ShowTvPanelAsync(ControlHints.ReleaseNotesScroll, body, new List<Button>()); }
             catch (Exception ex) { SetStatus("更新日志未能打开：" + Friendly(ex)); }
             finally
             {
@@ -2263,7 +2265,7 @@ namespace BiliXbox
             bool restricted = apiError != null && (apiError.Code == 403 || apiError.Code == 412 || apiError.Code == 429 || apiError.Code == -352 || apiError.Code == -412 || apiError.Code == -509);
             return Friendly(ex) + (restricted
                 ? "\n可稍后重试，或选择「官网打开」查看是否需要验证。\n扫码登录不保证解除访问限制。"
-                : "\n请选择「重试」，或选择「官网打开」查看视频。按 B 返回。");
+                : "\n请选择「重试」，或选择「官网打开」查看视频。按 " + ControlHints.BackKey + " 返回。");
         }
         private static string Shorten(string value, int length) => string.IsNullOrEmpty(value) ? "未知错误" : value.Length <= length ? value : value.Substring(0, length) + "…";
         private static string FormatTime(TimeSpan time) => MediaTimeFormatter.Format(time);

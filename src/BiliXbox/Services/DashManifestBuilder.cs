@@ -175,13 +175,13 @@ namespace BiliXbox.Services
         {
             if (IsDolbyVision(track))
                 return !HasMedia(track) ? "缺少有效媒体地址或初始化/索引分段"
-                    : DolbyVisionOutputAvailable ? "" : "电视或 Xbox 当前未提供杜比视界输出模式";
+                    : DolbyVisionOutputAvailable ? "" : DeviceLabel.DolbyNoOutput;
             // Profile 8.1: played as its HDR10 base layer with the Dolby Vision
             // configuration box hidden. Other Profile 8 base layers are hidden.
             if (IsDolbyVisionBaseLayer(track))
                 return HasMedia(track) ? "" : "缺少有效媒体地址或初始化/索引分段";
             if (IsDolbyVisionProfile8(track))
-                return "此杜比视界视频的基础层为 HLG 或未确认，Xbox 无法解码";
+                return DeviceLabel.DolbyCannotDecode;
             var codec = Text(track, "codecs");
             if (!(codec.StartsWith("avc1.", StringComparison.OrdinalIgnoreCase)
                 || codec.StartsWith("av01.", StringComparison.OrdinalIgnoreCase)
