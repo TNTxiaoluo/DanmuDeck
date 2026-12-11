@@ -2088,6 +2088,7 @@ namespace BiliXbox
             if (_inputPaneVisible || IsNativeGamepadEditorActive) return;
             if (HandleScreenshotKey(key, repeat)) { setHandled(true); return; }
             if (await HandleRemoteMediaKeyAsync(key, repeat)) { setHandled(true); return; }
+            if (_libraryVisible && !repeat && (key == VirtualKey.GamepadY || key == VirtualKey.Delete) && AccountLibrary.DeleteScreenshots()) { setHandled(true); return; }
             if (HandleSearchShortcut(key, repeat)) { setHandled(true); return; }
             if (_pausedRecommendationsVisible && (key == VirtualKey.GamepadX || key == VirtualKey.GamepadY || key == VirtualKey.F3))
                 ClosePausedRecommendations(false);

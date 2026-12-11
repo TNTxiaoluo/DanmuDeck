@@ -106,11 +106,12 @@ namespace BiliXbox
                         shot = await EncodePageScreenshotAsync(image);
                     }
                     shot.FileName = ScreenshotStore.NewFileName(DateTimeOffset.Now);
-                    shot.File = await ScreenshotStore.SaveAsync(shot.Png, shot.FileName);
+                    string title = ScreenshotCapturesPlayback ? VideoTitle.Text : null;
+                    shot.File = await ScreenshotStore.SaveAsync(shot.Png, shot.FileName, title);
                 }
                 finally { if (busy) SetBusy(false); }
                 if (_disposed) return;
-                SetStatus("截图已保存");
+                SetStatus("截图已保存到 个人中心 > 已保存的截图");
                 bool keep = await ShowScreenshotDialogAsync(shot);
                 if (!keep)
                 {
@@ -439,8 +440,13 @@ namespace BiliXbox
                 Width = rowHeight, Height = rowHeight, CornerRadius = new CornerRadius(8), Padding = new Thickness(5),
                 Background = new SolidColorBrush(Colors.White), Child = qrImage
             };
-            var title = new TextBlock { Text = "手机扫码下载", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = light };
-            var lan = new TextBlock { Text = "请将手机与 Xbox 连接至同一局域网", FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap };
+            // Retail Xbox blocks inbound LAN connections to UWP apps, so the
+            // QR download only exists in developer-mode test builds.
+            bool lanShare = LanFeaturesAvailable;
+            if (!lanShare) qrBox.Visibility = Visibility.Collapsed;
+            var title = new TextBlock { Text = lanShare ? "手机扫码下载" : "已保存到 个人中心 > 已保存的截图", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = light, TextWrapping = TextWrapping.Wrap };
+            var lan = new TextBlock { Text = lanShare ? "请将手机与 Xbox 连接至同一局域网 · 也已保存到 个人中心 > 已保存的截图" : "最多保留最近 " + ScreenshotStore.MaximumKept + " 张，可在那里查看和删除",
+                FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap };
             var size = new TextBlock { Text = shot.Width + " × " + shot.Height + " · PNG", FontSize = 12, Foreground = grey };
             var texts = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
             texts.Children.Add(title); texts.Children.Add(lan); texts.Children.Add(size);
@@ -478,6 +484,7 @@ namespace BiliXbox
                 // 完成 is focused here instead.
                 var close = FindDescendant<Button>(dialog, "CloseButton");
                 close?.Focus(FocusState.Keyboard);
+                if (!lanShare) return;
                 var started = await ScreenshotShareServer.StartAsync(shot.Png, shot.FileName);
                 // The server lives only while the dialog is open.
                 if (closed) { started?.Dispose(); return; }
@@ -485,7 +492,7 @@ namespace BiliXbox
                 if (server == null)
                 {
                     qrBox.Visibility = Visibility.Collapsed;
-                    title.Text = "截图已保存在弹幕舱内";
+                    title.Text = "已保存到 个人中心 > 已保存的截图";
                     lan.Text = "未能开启局域网下载，请确认 Xbox 已连接到局域网。";
                     return;
                 }

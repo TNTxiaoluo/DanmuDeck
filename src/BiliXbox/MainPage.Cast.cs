@@ -21,8 +21,14 @@ namespace BiliXbox
         private MediaPlayer _directCastPlayer;
         private bool _castResumeHooked;
 
+        // Retail Xbox does not let UWP apps accept inbound LAN connections, so
+        // phone cast and the screenshot QR download only run in developer-mode
+        // test builds. Store builds hide them.
+        private static bool LanFeaturesAvailable => AppVersionInfo.IsTestBuild;
+
         private async void StartCastReceiver()
         {
+            if (!LanFeaturesAvailable) return;
             if (!_castResumeHooked)
             {
                 _castResumeHooked = true;

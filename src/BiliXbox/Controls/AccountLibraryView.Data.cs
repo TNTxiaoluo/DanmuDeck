@@ -68,11 +68,12 @@ namespace BiliXbox.Controls
             ++_openGeneration; _openingItem = false;
             RememberSelection(); CancelLoad(); _trail.Push(_state); _state = state; _lastFocus = null;
             if (state.Pane == LibraryPane.Activity) BeginActivityVisit();
-            Render(); if (state.Pane == LibraryPane.Activity) RestoreActivityFocus(); else if (state.Pane == LibraryPane.Offline) FocusOffline(); else Focus(_refresh);
+            Render(); if (state.Pane == LibraryPane.Activity) RestoreActivityFocus(); else if (state.Pane == LibraryPane.Offline) FocusOffline(); else if (state.Pane == LibraryPane.Screenshots) FocusScreenshots(); else Focus(_refresh);
         }
 
         public bool Back()
         {
+            if (_state.Pane == LibraryPane.Screenshots && _screenshotView.Back()) return true;
             if (_state.Pane == LibraryPane.Activity && BackActivity()) return true;
             if (_state.Pane == LibraryPane.Activity) EndActivityVisit();
             if (_trail.Count == 0) return false;
@@ -82,7 +83,7 @@ namespace BiliXbox.Controls
 
         private async Task RefreshAsync()
         {
-            if (!EnsureSession() || _state.Pane == LibraryPane.Overview || _state.Pane == LibraryPane.Offline) return;
+            if (!EnsureSession() || _state.Pane == LibraryPane.Overview || _state.Pane == LibraryPane.Offline || _state.Pane == LibraryPane.Screenshots) return;
             var state = _state;
             if (state.Pane == LibraryPane.Activity)
             {
