@@ -242,4 +242,43 @@ foreach ($sourceSize in @(18,25,36)) {
 }
 Assert-True ($fontSizes[0] -lt $fontSizes[1] -and $fontSizes[1] -lt $fontSizes[2]) 'Small/default/large sources must render with their respective relative sizes.'
 Write-Host 'PASS: actual small/default/large source sizes reach the rendered text.'
+[BiliXbox.Controls.FakeDanmakuSprites]::Install()
+$surface = New-Surface
+try {
+    $fixture = [BiliXbox.Models.DanmakuItem[]]@((New-ItemData 0 'scroll'), (New-ItemData 0 'top' 5), (New-ItemData 0 'bottom' 4), (New-ItemData 20 'later'))
+    $surface.Load($fixture)
+    $surface.Update([TimeSpan]::Zero, $true, 2)
+    $sprites = [BiliXbox.Controls.FakeDanmakuSprites]::Current
+    Assert-True ($null -ne $sprites -and $surface.Children.Count -eq 0 -and $sprites.Live.Count -eq 3) 'Plain messages did not use the compositor layer.'
+    $scroll = @($sprites.Live | Where-Object Text -eq 'scroll')[0]
+    $top = @($sprites.Live | Where-Object Text -eq 'top')[0]
+    $bottom = @($sprites.Live | Where-Object Text -eq 'bottom')[0]
+    Assert-True ($scroll.Moving -and -not $scroll.Fixed -and $top.Fixed -and $bottom.Fixed -and -not $top.Moving) 'Only scrolling messages should move; fixed ones belong to the upper layer.'
+    Assert-True ($top.Y -lt $bottom.Y) 'Top and bottom messages were not placed in their own rows.'
+    $speed = [Math]::Max(100.0, 1280.0 / 8.5)
+    $expected = ($scroll.X - $scroll.MoveTo) / $speed / 2
+    Assert-True ([Math]::Abs($scroll.MoveSeconds - $expected) -lt 0.001) 'Compositor motion did not follow the 2x media clock.'
+    $moves = $sprites.Moves
+    for ($i = 0; $i -lt 3; $i++) { Start-Sleep -Milliseconds 60; [Windows.UI.Xaml.Media.CompositionTarget]::Pulse() }
+    Assert-True ($sprites.Moves -eq $moves -and $sprites.Stops -eq 0) 'Frames restarted or moved compositor animations from the UI thread.'
+    $surface.Update([TimeSpan]::FromSeconds(0.2), $false)
+    Assert-True (-not $scroll.Moving -and $scroll.X -lt 1280 -and $sprites.Stops -ge 1) 'Pause did not stop the compositor motion at the media position.'
+    $pausedX = $scroll.X
+    $surface.Update([TimeSpan]::FromSeconds(0.2), $true, 1)
+    Assert-True ($scroll.Moving -and [Math]::Abs($scroll.X - $pausedX) -lt 0.5) 'Resume did not restart motion from the paused position.'
+    $surface.ApplySettings($surface.Settings.With($null, 0.5))
+    Assert-True ($sprites.LastOpacity -eq 0.5 -and $sprites.Live.Count -eq 3) 'Opacity did not apply to the whole compositor layer.'
+    $surface.Update([TimeSpan]::FromSeconds(20), $true)
+    Assert-True ($sprites.Live.Count -eq 1 -and $sprites.Live[0].Text -eq 'later' -and $sprites.Clears -ge 1) 'A seek did not release old sprites.'
+    $surface.Update([TimeSpan]::FromSeconds(40), $true)
+    [Windows.UI.Xaml.Media.CompositionTarget]::Pulse()
+    $surface.Update([TimeSpan]::FromSeconds(40.1), $true)
+    Start-Sleep -Milliseconds 60; [Windows.UI.Xaml.Media.CompositionTarget]::Pulse()
+    Assert-True ($sprites.Live.Count -eq 0) 'Expired compositor messages were not removed.'
+    $surface.Dispose()
+    Assert-True ($sprites.Disposed) 'Dispose did not release the compositor layer.'
+    Write-Host 'PASS: compositor sprites for plain text, fixed layer, media-clock motion, pause/resume, opacity, seek, expiry and disposal.'
+}
+finally { $surface.Dispose(); [BiliXbox.Controls.FakeDanmakuSprites]::Uninstall() }
+
 Write-Host 'All danmaku logic tests passed using UI stubs. This is not a UWP build or Xbox rendering test.'

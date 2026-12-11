@@ -86,6 +86,8 @@ namespace BiliXbox
             BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, DrmMediaInspector.FetchHeadAsync, token);
             DanmakuOverlay.StrokeRenderer = new CompositionDanmakuStrokeRenderer();
             DanmakuOverlay.Motion = new DanmakuStoryboardMotion();
+            DanmakuOverlay.SpriteFactory = CompositionDanmakuSprites.Create;
+            InitializeDanmakuPerf();
             if (Windows.Storage.ApplicationData.Current.LocalSettings.Values.TryGetValue("preferredVideoQuality", out var saved)
                 && saved is int savedQuality && savedQuality > 0)
                 // Dolby Vision is a per-video choice; an older build may have
@@ -2087,6 +2089,7 @@ namespace BiliXbox
             // Leave B and the other gamepad buttons to the native keyboard while it is open.
             if (_inputPaneVisible || IsNativeGamepadEditorActive) return;
             if (HandleScreenshotKey(key, repeat)) { setHandled(true); return; }
+            if (HandleDanmakuPerfKey(key, repeat)) { setHandled(true); return; }
             if (await HandleRemoteMediaKeyAsync(key, repeat)) { setHandled(true); return; }
             if (_libraryVisible && !repeat && (key == VirtualKey.GamepadY || key == VirtualKey.Delete) && AccountLibrary.DeleteScreenshots()) { setHandled(true); return; }
             if (HandleSearchShortcut(key, repeat)) { setHandled(true); return; }

@@ -52,6 +52,10 @@ namespace BiliXbox.Controls
         private bool _rendering;
         private bool _disposed;
         private readonly Stopwatch _admissionClock = Stopwatch.StartNew();
+        private IDanmakuSprites _sprites;
+        private bool _spritesFailed;
+        private readonly Stopwatch _workClock = new Stopwatch();
+        private DanmakuPerfSample _perf;
 
         public DanmakuOverlay()
         {
@@ -66,6 +70,63 @@ namespace BiliXbox.Controls
         // Installed by the app; offline tests leave it unset and scrolling
         // messages are moved by per-frame transform writes instead.
         internal static IDanmakuMotion Motion { get; set; }
+        // Installed by the app: plain-text messages are drawn once into GPU
+        // surfaces and moved by the compositor, with no XAML element per
+        // message. Offline tests leave it unset (XAML text path).
+        internal static Func<Canvas, Action, IDanmakuSprites> SpriteFactory { get; set; }
+        // Test builds can switch back to the XAML text path for comparison.
+        internal static bool SpritesEnabled { get; set; } = true;
+        internal string RenderMode => Sprites != null ? "合成器" : "XAML";
+
+        private IDanmakuSprites Sprites
+        {
+            get
+            {
+                if (!SpritesEnabled || SpriteFactory == null || _spritesFailed || _disposed) return null;
+                if (_sprites == null)
+                {
+                    try { _sprites = SpriteFactory(this, OnSpritesLost); }
+                    catch (Exception) { _sprites = null; }
+                    if (_sprites == null) { _spritesFailed = true; return null; }
+                    _sprites.Resize(ActualWidth, ActualHeight);
+                    _sprites.Opacity = _settings.Opacity;
+                }
+                return _sprites;
+            }
+        }
+
+        // The GPU device was replaced: every drawn surface is gone. Redraw
+        // the messages that are due now, as after a resize.
+        private void OnSpritesLost()
+        {
+            if (_disposed) return;
+            ClearVisuals();
+            double seconds = CurrentSeconds();
+            _nextEntry = LowerBound(Math.Max(0, seconds - SeekThreshold));
+            Render(seconds, true);
+        }
+
+        // Switches between the compositor and XAML text paths (test builds).
+        internal void RefreshRenderer()
+        {
+            if (_disposed) return;
+            var retained = new List<Entry>();
+            foreach (var visual in _visuals) retained.Add(visual.Entry);
+            ClearVisuals();
+            if (!SpritesEnabled && _sprites != null) { _sprites.Dispose(); _sprites = null; }
+            double seconds = CurrentSeconds();
+            foreach (var entry in retained) TryShow(entry, seconds);
+            Render(seconds, true);
+        }
+
+        // Counters since the previous call (test-build performance display).
+        internal DanmakuPerfSample TakePerfSample()
+        {
+            var sample = _perf;
+            sample.Visible = _visuals.Count;
+            _perf = new DanmakuPerfSample();
+            return sample;
+        }
 
         public DanmakuSettings Settings => _settings;
         internal Func<IReadOnlyList<CommentContentPart>, double, double, int, FrameworkElement> RichContentFactory { get; set; }
@@ -91,8 +152,10 @@ namespace BiliXbox.Controls
             {
                 // Opacity and person-mask preferences never re-run cloud regexes,
                 // rebuild a timeline, or measure an otherwise unchanged message.
+                if (_sprites != null) _sprites.Opacity = _settings.Opacity;
                 foreach (var visual in _visuals)
                 {
+                    if (visual.Element == null) continue;
                     visual.Element.Opacity = _settings.Opacity;
                     if (visual.StrokeHost != null) visual.StrokeHost.Opacity = _settings.Opacity;
                 }
@@ -103,6 +166,7 @@ namespace BiliXbox.Controls
             if (refilter) RebuildEntries();
             if (relayout) RebuildLayout();
             ClearVisuals();
+            if (_sprites != null) _sprites.Opacity = _settings.Opacity;
             double seconds = CurrentSeconds();
             foreach (var entry in retained) if (entry.Allowed) TryShow(entry, seconds);
             // Enabling a category/rule immediately restores eligible messages
@@ -191,10 +255,18 @@ namespace BiliXbox.Controls
         // message to the media clock; ordinary samples leave animations alone.
         private void ResyncMotion(double seconds)
         {
-            if (Motion == null) return;
             foreach (var visual in _visuals)
             {
                 if (visual.Mode != 1) continue;
+                if (visual.Sprite != null)
+                {
+                    double at = ActualWidth - visual.Speed * (seconds - visual.Start);
+                    visual.LastX = at;
+                    _sprites.Stop(visual.Sprite, at);
+                    if (_isPlaying) StartMotion(visual, at);
+                    continue;
+                }
+                if (Motion == null) continue;
                 StopMotion(visual);
                 double x = ActualWidth - visual.Speed * (seconds - visual.Start);
                 visual.Translation.X = x; visual.StrokeTranslation.X = x; visual.LastX = x;
@@ -204,10 +276,18 @@ namespace BiliXbox.Controls
 
         private void StartMotion(Visual visual, double x)
         {
-            if (Motion == null || !_isPlaying || visual.Speed <= 0) return;
+            if (!_isPlaying || visual.Speed <= 0) return;
             double to = -visual.Width - 1;
             double seconds = (x - to) / visual.Speed;
             if (seconds <= 0) return;
+            if (visual.Sprite != null)
+            {
+                // Media seconds at the playback rate become wall-clock seconds.
+                try { _sprites.Move(visual.Sprite, x, to, seconds / Math.Max(0.05, _playbackRate)); visual.Animated = true; }
+                catch (Exception) { visual.Animated = false; }
+                return;
+            }
+            if (Motion == null) return;
             try
             {
                 visual.MotionHandle = Motion.Start(visual.MotionHandle, visual.Translation, visual.StrokeTranslation, x, to, seconds, _playbackRate);
@@ -218,7 +298,7 @@ namespace BiliXbox.Controls
 
         private static void StopMotion(Visual visual)
         {
-            if (!visual.Animated) return;
+            if (!visual.Animated || visual.Sprite != null) return;
             visual.Animated = false;
             try { Motion?.Stop(visual.MotionHandle); } catch (Exception) { }
         }
@@ -277,12 +357,16 @@ namespace BiliXbox.Controls
         private void OnRendering(object sender, object args)
         {
             if (_disposed || !_isPlaying || !_isLoaded) return;
-            if (Motion != null)
+            if (Motion != null || _sprites != null)
             {
                 if (_admissionClock.Elapsed.TotalSeconds < AdmissionIntervalSeconds) return;
                 _admissionClock.Restart();
             }
+            _workClock.Restart();
             Render(CurrentSeconds());
+            double work = _workClock.Elapsed.TotalMilliseconds;
+            _perf.Ticks++; _perf.WorkMilliseconds += work;
+            if (work > _perf.MaxWorkMilliseconds) _perf.MaxWorkMilliseconds = work;
         }
 
         private double CurrentSeconds()
@@ -329,7 +413,9 @@ namespace BiliXbox.Controls
                     double x = ActualWidth - visual.Speed * (seconds - visual.Start);
                     if (Math.Abs(x - visual.LastX) >= 0.25)
                     {
-                        visual.Translation.X = x; visual.LastX = x;
+                        visual.LastX = x;
+                        if (visual.Sprite != null) { _sprites.Stop(visual.Sprite, x); continue; }
+                        visual.Translation.X = x;
                         if (visual.StrokeShown) visual.StrokeTranslation.X = x;
                     }
                 }
@@ -344,8 +430,12 @@ namespace BiliXbox.Controls
                 if (seconds >= visual.End)
                 {
                     StopMotion(visual);
-                    Children.Remove(visual.Element);
-                    if (visual.StrokeShown) Children.Remove(visual.StrokeHost);
+                    if (visual.Sprite != null) _sprites.Remove(visual.Sprite);
+                    else
+                    {
+                        Children.Remove(visual.Element);
+                        if (visual.StrokeShown) Children.Remove(visual.StrokeHost);
+                    }
                     _visuals.RemoveAt(i);
                     RecycleVisual(visual);
                 }
@@ -361,6 +451,30 @@ namespace BiliXbox.Controls
             int lane = FindLane(entry.Mode, x, seconds);
             // Do not allocate or measure text which cannot enter a safe lane.
             if (lane < 0) return false;
+            double fontSize = _fontSize * entry.FontSize / 25.0, maxWidth = Math.Max(1, ActualWidth * 0.8);
+            var sprites = entry.ContentParts.Count > 0 && RichContentFactory != null ? null : Sprites;
+            if (sprites != null)
+            {
+                object sprite = null;
+                double spriteWidth = 0;
+                try { sprite = sprites.Create(entry.Text, fontSize, entry.Rgb, maxWidth, _lineHeight, _settings.StrokeStyle, out spriteWidth); }
+                catch (Exception) { sprite = null; }
+                if (sprite != null)
+                {
+                    spriteWidth = Math.Min(maxWidth, Math.Max(1, spriteWidth));
+                    double spriteEnd = entry.Seconds + (entry.Mode == 1 ? (ActualWidth + spriteWidth) / speed : FixedLifetime / _settings.SpeedScale);
+                    if (spriteEnd <= seconds) { sprites.Remove(sprite); return false; }
+                    if (entry.Mode != 1) x = (ActualWidth - spriteWidth) / 2;
+                    double top = Rows(entry.Mode)[lane];
+                    sprites.Place(sprite, x, top, entry.Mode != 1);
+                    var shown = new Visual { Sprite = sprite, Entry = entry, Mode = entry.Mode, Lane = lane, Y = top, Start = entry.Seconds,
+                        End = spriteEnd, Width = spriteWidth, Speed = speed, LastX = x, FontSize = fontSize, MaxWidth = maxWidth };
+                    _visuals.Add(shown);
+                    _perf.Admitted++;
+                    if (entry.Mode == 1) StartMotion(shown, x);
+                    return true;
+                }
+            }
             Visual visual;
             if (_pool.Count > 0) visual = _pool.Pop();
             else
@@ -373,9 +487,9 @@ namespace BiliXbox.Controls
             }
             var block = visual.TextElement;
             block.Text = entry.Text;
-            block.FontSize = _fontSize * entry.FontSize / 25.0;
+            block.FontSize = fontSize;
             block.Foreground = ColorBrush(entry.Rgb);
-            block.MaxWidth = Math.Max(1, ActualWidth * 0.8);
+            block.MaxWidth = maxWidth;
             block.Opacity = _settings.Opacity;
             FrameworkElement element = block;
             if (entry.ContentParts.Count > 0 && RichContentFactory != null)
@@ -424,7 +538,9 @@ namespace BiliXbox.Controls
             Children.Add(element);
             visual.Entry = entry; visual.Mode = entry.Mode; visual.Lane = lane; visual.Y = y;
             visual.Start = entry.Seconds; visual.End = end; visual.Width = width; visual.Speed = speed; visual.LastX = x;
+            visual.FontSize = fontSize; visual.MaxWidth = maxWidth;
             _visuals.Add(visual);
+            _perf.Admitted++;
             if (entry.Mode == 1) StartMotion(visual, x);
             return true;
         }
@@ -465,6 +581,7 @@ namespace BiliXbox.Controls
         {
             if (_disposed) return;
             Clip = new RectangleGeometry { Rect = new Rect(0, 0, Math.Max(0, ActualWidth), Math.Max(0, ActualHeight)) };
+            _sprites?.Resize(ActualWidth, ActualHeight);
             RebuildLayout();
             ClearVisuals();
             double seconds = CurrentSeconds();
@@ -547,6 +664,7 @@ namespace BiliXbox.Controls
         {
             foreach (var visual in _visuals) StopMotion(visual);
             Children.Clear();
+            _sprites?.Clear();
             foreach (var visual in _visuals) RecycleVisual(visual);
             _visuals.Clear();
         }
@@ -554,6 +672,9 @@ namespace BiliXbox.Controls
         {
             // Rich trees contain native image sources; retain only the plain
             // text shell in the bounded pool after the message leaves the screen.
+            // Compositor messages own no XAML element; their surfaces were
+            // released by the sprite layer.
+            if (visual.Sprite != null) { visual.Sprite = null; return; }
             visual.Element = visual.TextElement;
             if (_pool.Count < 64) _pool.Push(visual);
         }
@@ -642,6 +763,7 @@ namespace BiliXbox.Controls
             Unloaded -= OnUnloaded;
             SizeChanged -= OnSizeChanged;
             ClearVisuals();
+            _sprites?.Dispose(); _sprites = null;
             _entries.Clear();
             _sourceEntries.Clear(); _pool.Clear(); _brushes.Clear();
         }
@@ -651,13 +773,17 @@ namespace BiliXbox.Controls
         internal IReadOnlyList<DanmakuSnapshotItem> Snapshot()
         {
             var items = new List<DanmakuSnapshotItem>(_visuals.Count);
+            double seconds = CurrentSeconds();
             foreach (var visual in _visuals)
             {
-                if (visual.Entry == null || visual.TextElement == null || string.IsNullOrEmpty(visual.Entry.Text)) continue;
+                if (visual.Entry == null || string.IsNullOrEmpty(visual.Entry.Text)) continue;
+                // Positions follow media time, wherever the compositor or a
+                // storyboard has moved the message on screen.
+                double x = visual.Mode == 1 ? ActualWidth - visual.Speed * (seconds - visual.Start) : visual.LastX;
                 items.Add(new DanmakuSnapshotItem
                 {
-                    Text = visual.Entry.Text, Rgb = visual.Entry.Rgb, FontSize = visual.TextElement.FontSize,
-                    X = visual.Translation.X, Y = visual.Y, MaxWidth = visual.TextElement.MaxWidth,
+                    Text = visual.Entry.Text, Rgb = visual.Entry.Rgb, FontSize = visual.FontSize,
+                    X = x, Y = visual.Y, MaxWidth = visual.MaxWidth,
                     Fixed = visual.Mode != 1
                 });
             }
@@ -701,7 +827,10 @@ namespace BiliXbox.Controls
             public double Width;
             public double Speed;
             public double Y, LastX;
+            public double FontSize, MaxWidth;
             public Entry Entry;
+            // Compositor-drawn message (see IDanmakuSprites); null for XAML.
+            public object Sprite;
             // Compositor animation state (see IDanmakuMotion).
             public object MotionHandle;
             public bool Animated;
@@ -730,6 +859,29 @@ namespace BiliXbox.Controls
 
     // Moves a scrolling message's transforms off the UI thread. Start returns
     // a reusable handle (the previous one may be passed back in).
+    internal struct DanmakuPerfSample
+    {
+        public int Ticks, Admitted, Visible;
+        public double WorkMilliseconds, MaxWorkMilliseconds;
+    }
+
+    // Draws each plain-text message once into a GPU surface and moves it on
+    // the compositor thread. Coordinates are overlay units; Move durations
+    // are wall-clock seconds. Fixed messages are placed above scrolling ones.
+    internal interface IDanmakuSprites : IDisposable
+    {
+        object Create(string text, double fontSize, int rgb, double maxWidth, double lineHeight,
+            BiliXbox.Models.DanmakuStrokeStyle stroke, out double width);
+        void Place(object sprite, double x, double y, bool fixedLayer);
+        void Move(object sprite, double fromX, double toX, double seconds);
+        // Stops any motion and shows the message at x.
+        void Stop(object sprite, double x);
+        void Remove(object sprite);
+        void Clear();
+        void Resize(double width, double height);
+        double Opacity { set; }
+    }
+
     internal interface IDanmakuMotion
     {
         object Start(object reuse, TranslateTransform primary, TranslateTransform secondary,
