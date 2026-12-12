@@ -27,7 +27,7 @@ namespace BiliXbox
             UpdatePlaybackSpeedLabel();
         }
         private void UpdatePlaybackSpeedLabel()
-        { PlaybackSpeedButton.Content = _playbackSpeed.Temporary ? "RT 2.0×" : RateText(_playbackSpeed.Selected); }
+        { PlaybackSpeedButton.Content = _playbackSpeed.Temporary ? ControlHints.TemporarySpeed : RateText(_playbackSpeed.Selected); }
         private void ApplyPlaybackSpeed()
         {
             if (_disposed) return;

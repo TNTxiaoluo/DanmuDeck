@@ -246,7 +246,7 @@ namespace BiliXbox.Controls
             _moreReplies = Button("加载更多回复", () => Run(() => LoadRepliesAsync(!_replyHasMore)));
             more.Children.Add(_moreComments); more.Children.Add(_moreReplies); Add(discussion, more, 3, 0);
             Add(_detail, discussion, 0, 1); Add(_root, _detail, 2, 0);
-            _hint = Text("左摇杆 / 方向键选择 · A 确认 · B 返回 · X 写动态评论", 14);
+            _hint = Text(ControlHints.CreatorHubCompose, 14);
             _hint.Foreground = Brush(102, 242, 242, 247); _hint.FontSize = 13; Add(_root, _hint, 3, 0);
             PreviewKeyDown += NativeKeyDown;
             ApplyPane();
@@ -456,7 +456,9 @@ namespace BiliXbox.Controls
                 _dynamicHasMore = result.HasMore && !string.IsNullOrEmpty(_dynamicOffset) && _dynamicOffset != offset;
                 _dynamicsLoaded = true;
                 DynamicsLoaded?.Invoke(result.Items);
-                SetBrowseNotice(HubPane.Dynamics, (_dynamics.Count == 0 ? "暂未读取到公开动态。" : "已加载 " + _dynamics.Count + " 条动态，视频动态按 A 直接播放，其他动态按 A 查看全文和评论。") + " " + result.Notice
+                SetBrowseNotice(HubPane.Dynamics, (DeviceLabel.IsDesktop
+                ? (_dynamics.Count == 0 ? "暂未读取到公开动态。" : "已加载 " + _dynamics.Count + " 条动态，视频动态按 Enter 直接播放，其他动态按 Enter 查看全文和评论。")
+                : (_dynamics.Count == 0 ? "暂未读取到公开动态。" : "已加载 " + _dynamics.Count + " 条动态，视频动态按 A 直接播放，其他动态按 A 查看全文和评论。")) + " " + result.Notice
                     + (result.HasMore && !_dynamicHasMore ? " 平台未提供新的分页位置，可刷新重试。" : ""));
             }
             catch (OperationCanceledException) when (owner.IsCancellationRequested) { }
@@ -538,7 +540,7 @@ namespace BiliXbox.Controls
             foreach (var reply in item.Replies ?? Array.Empty<CommentItem>()) if (reply.Id != item.Id) _replies.Add(reply);
             RebuildReplyRows();
             _pane = HubPane.Replies; _commentTitle.Text = "评论回复 · " + item.ReplyCount;
-            _commentHint.Text = "A 选择图片或赞踩 · X 回复选中的用户 · B 返回";
+            _commentHint.Text = ControlHints.CreatorHubReplyTarget;
             ApplyPane(); FocusItem(_replyList, 0, true); await LoadRepliesAsync(true);
         }
 
@@ -573,7 +575,7 @@ namespace BiliXbox.Controls
                 }
                 _replyPage = page; _replyHasMore = result.HasMore;
                 _commentTitle.Text = "评论回复" + (result.TotalKnown ? " · " + result.Total : "");
-                _commentHint.Text = "已加载 " + _replies.Count + " 条回复。A 选择操作 · X 回复当前用户。" + result.Notice;
+                _commentHint.Text = "已加载 " + _replies.Count + " 条回复。" + ControlHints.CreatorHubReplyCurrent + result.Notice;
                 _moreReplies.Content = _replyHasMore ? "加载更多回复" : "刷新回复";
             }
             catch (OperationCanceledException) when (owner.IsCancellationRequested) { }
@@ -708,8 +710,9 @@ namespace BiliXbox.Controls
             _back.Content = _pane == HubPane.Replies ? "返回动态评论" : IsDetail ? "返回动态列表" : "返回";
             SetTabAppearance(_videosTab, _pane == HubPane.Videos);
             SetTabAppearance(_dynamicsTab, _pane != HubPane.Videos);
-            _hint.Text = _pane == HubPane.Replies ? "方向键选择 · A 选择图片 / 赞踩 · X 回复当前用户 · B 返回评论"
-                : IsDetail ? "方向键选择 · A 查看评论和回复 · X 评论动态 · LB+X 回复用户 · B 返回动态" : "左摇杆 / 方向键选择 · A 确认 · B 返回";
+            _hint.Text = _pane == HubPane.Replies ? ControlHints.CreatorHubRepliesNav
+                : IsDetail ? ControlHints.CreatorHubDetailNav
+                : ControlHints.SelectConfirmBack;
             UpdateActions();
             DiscussionLayoutChanged?.Invoke(this, EventArgs.Empty);
         }

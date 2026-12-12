@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BiliXbox.Controls;
 using BiliXbox.Models;
+using BiliXbox.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -26,7 +27,7 @@ namespace BiliXbox
                 + (_playback.AudioBitsPerSample > 0 ? " · " + _playback.AudioBitsPerSample + " bit" : "")
                 + (_playback.AudioChannels > 0 ? " · " + _playback.AudioChannels + " 声道" : "")
                 + (string.IsNullOrWhiteSpace(_playback.AudioNotice) ? "" : "\n" + _playback.AudioNotice)
-                + (_playback.AudioMode != PlaybackAudioMode.Standard ? "\n输出格式由 Xbox 音频设置和连接设备决定。" : "");
+                + (_playback.AudioMode != PlaybackAudioMode.Standard ? "\n" + DeviceLabel.AudioNotice : "");
             foreach (var option in _playback.AvailableAudioModes)
             {
                 string badge = !_api.IsLoggedIn && (option.RequiresLogin || option.RequiresPremium) ? "需要登录"
@@ -34,7 +35,7 @@ namespace BiliXbox
                 var button = new Button
                 {
                     Style = (Style)Application.Current.Resources["TvRowButtonStyle"],
-                    Content = new TextBlock { Text = (_playback.AudioMode == option.Mode ? "✓  " : "") + option.Label
+                    Content = new TextBlock { Text = (_playback.AudioMode == option.Mode ? "?  " : "") + option.Label
                         + (badge.Length > 0 ? " · " + badge : !option.IsAvailable && !string.IsNullOrWhiteSpace(option.Reason) ? " · " + option.Reason : ""),
                         TextWrapping = TextWrapping.Wrap },
                     Tag = option.Mode, IsEnabled = option.IsAvailable && badge.Length == 0,

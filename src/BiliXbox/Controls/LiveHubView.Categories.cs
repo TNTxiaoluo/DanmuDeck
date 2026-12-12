@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BiliXbox.Models;
+using BiliXbox.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -46,7 +47,7 @@ namespace BiliXbox.Controls
             var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
             _categoryRetry = MakeButton("重试读取分类", () => Run(OpenLiveCategoriesAsync), "LiveCategoryRetryButton");
             _categoryRetry.Visibility = Visibility.Collapsed; footer.Children.Add(_categoryRetry);
-            footer.Children.Add(Text("上下选择 · A 查看分区 / 确认分类 · 左右切换 · B 返回", 13)); Add(_categoryPanel, footer, 3, 0);
+            footer.Children.Add(Text(ControlHints.LiveCategories, 13)); Add(_categoryPanel, footer, 3, 0);
             _root.Children.Add(_categoryPanel);
         }
         private static ScrollViewer CategoryScroll(UIElement content)

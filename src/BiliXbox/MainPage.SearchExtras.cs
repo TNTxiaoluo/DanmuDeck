@@ -133,7 +133,7 @@ namespace BiliXbox
             var owner = new CancellationTokenSource();
             try
             {
-                var shown = ShowTvPanelAsync("图文 · ↑↓ / 右摇杆滚动 · B 返回", body, rows);
+                var shown = ShowTvPanelAsync(ControlHints.ImageTextScroll, body, rows);
                 try
                 {
                     var article = await _api.GetArticleAsync(item.ArticleId, owner.Token);

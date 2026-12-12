@@ -113,7 +113,7 @@ namespace BiliXbox.Controls
             _challengeBody.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             _challengeBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             AutomationProperties.SetAutomationId(_challengeBody, "AccountLoginChallengeStage");
-            var challengeGuide = Label("请完成 B 站安全验证；按 B 或选择下方按钮返回登录。", 15);
+            var challengeGuide = Label("请完成 B 站安全验证；" + ControlHints.LoginVerificationBack + "选择下方按钮返回登录。", 15);
             _challengeBody.Children.Add(challengeGuide);
             _challengeHost = new Grid(); Grid.SetRow(_challengeHost, 1); _challengeBody.Children.Add(_challengeHost);
             _cancelCaptcha = Button("取消验证，返回登录", "AccountLoginCancelCaptcha", () => { CancelChallenge(); return Task.CompletedTask; });

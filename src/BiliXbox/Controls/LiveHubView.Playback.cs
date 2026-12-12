@@ -71,7 +71,7 @@ namespace BiliXbox.Controls
                 _roomCts = CancellationTokenSource.CreateLinkedTokenSource(_external);
                 _roomTitle.Text = room.Title; _roomMeta.Text = room.OwnerName + " · " + room.Area + " · " + room.OnlineText;
                 _pane = Pane.None; _quote = null; _gifts = Array.Empty<LiveGift>(); _giftsMid = 0;
-                _chatInput.Text = ""; _uncertainChat = ""; ResetChatScroll(); _messages.Items.Clear(); _watchNotice.Text = "左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回";
+                _chatInput.Text = ""; _uncertainChat = ""; ResetChatScroll(); _messages.Items.Clear(); _watchNotice.Text = ControlHints.LivePanelNav;
                 _browse.Visibility = Visibility.Collapsed; _watch.Visibility = Visibility.Visible;
                 _drawer.Visibility = Visibility.Collapsed; _wantsPlay = true;
                 _liveClock.Reset(); _watchdog.Reset(); ResetLiveRoute(); _overlay.Reset(); _overlay.Load(Array.Empty<DanmakuItem>()); _overlayAdmissions = 0;
@@ -393,7 +393,7 @@ namespace BiliXbox.Controls
                 SetBuffering(state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering);
                 _play.Content = state == MediaPlaybackState.Playing ? "暂停" : "播放";
                 if (state == MediaPlaybackState.Playing)
-                    _watchNotice.Text = "直播中 · " + _playback.QualityLabel + (_playback.IsHdr ? "（HDR 输出）" : "") + " · 左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回";
+                    _watchNotice.Text = "直播中 · " + _playback.QualityLabel + (_playback.IsHdr ? "（HDR 输出）" : "") + " · " + ControlHints.LivePanelNav;
                 else if (state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering) _watchNotice.Text = "正在缓冲直播视频…";
             });
         }

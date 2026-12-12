@@ -69,7 +69,7 @@
                   <TextBlock Text="{x:Bind Name}" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" TextTrimming="CharacterEllipsis" />
                   <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock Text="{x:Bind FollowersText}" FontSize="13" Foreground="{ThemeResource ThBFFB7BECE}" /><TextBlock Text="{x:Bind VideoCountText}" FontSize="13" Foreground="{ThemeResource ThBFFB7BECE}" /></StackPanel>
                   <TextBlock Text="{x:Bind Signature}" FontSize="14" Foreground="{ThemeResource ThBFF8E8E93}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="A 查看主页" FontSize="13" Foreground="{ThemeResource ThBFFB7BECE}" />
+                  <TextBlock x:Name="ProfileHintText" FontSize="13" Foreground="{ThemeResource ThBFFB7BECE}" />
                 </StackPanel>
               </Border>
             </DataTemplate>
@@ -168,7 +168,7 @@
             <TextBlock x:Name="TimeLabel" Grid.Column="1" Text="0:00 / 0:00" FontSize="15" Foreground="{ThemeResource ThBFFF2F2F7}" VerticalAlignment="Center" />
           </Grid>
           <StackPanel x:Name="VolumeEditPanel" Visibility="Collapsed" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
-            <TextBlock Text="左右调节音量 · B 返回" FontSize="14" Foreground="{ThemeResource ThBFFFFFFFF}" VerticalAlignment="Center" />
+            <TextBlock x:Name="VolumeEditHintText" FontSize="14" Foreground="{ThemeResource ThBFFFFFFFF}" VerticalAlignment="Center" />
             <Slider x:Name="VolumeSlider" IsTabStop="False" Width="180" Minimum="0" Maximum="100" StepFrequency="5" SmallChange="5" LargeChange="10" VerticalAlignment="Center" AutomationProperties.Name="视频音量" />
             <TextBlock x:Name="VolumeLabel" Width="48" Text="100%" FontSize="14" Foreground="{ThemeResource ThBFFFFFFFF}" VerticalAlignment="Center" />
           </StackPanel>
@@ -177,8 +177,8 @@
             <StackPanel Orientation="Horizontal" Spacing="8">
               <!-- Primary play/pause: bright white pill, dark icon. -->
               <Button x:Name="PlayPauseButton" Content="播放" Click="PlayPause_Click" Width="88" Height="52" CornerRadius="26" Background="{ThemeResource ThBFFF2F2F7}" Foreground="{ThemeResource ThBFF0D0D10}" FontWeight="SemiBold" />
-              <Button x:Name="VolumeButton" Content="音量 100%" Click="VolumeSelect_Click" CornerRadius="26" Padding="14,10" AutomationProperties.Name="视频音量，按 A 后左右调节，B 退出" />
-              <Button x:Name="PlaybackSpeedButton" Content="1.0×" Click="PlaybackSpeed_Click" CornerRadius="26" Padding="12,10" AutomationProperties.Name="播放倍速，按住 RT 临时 2 倍速" />
+              <Button x:Name="VolumeButton" Content="音量 100%" Click="VolumeSelect_Click" CornerRadius="26" Padding="14,10" />
+              <Button x:Name="PlaybackSpeedButton" Content="1.0×" Click="PlaybackSpeed_Click" CornerRadius="26" Padding="12,10" />
               <ToggleButton x:Name="DanmakuToggle" Content="弹幕 开" IsChecked="True" Click="DanmakuToggle_Click" CornerRadius="26" Padding="14,10" />
               <Button x:Name="DanmakuEntryButton" Content="发弹幕" Click="DanmakuEntry_Click" CornerRadius="26" Padding="14,10" />
               <Button x:Name="CommentsButton" Content="评论" Click="Comments_Click" CornerRadius="26" Padding="14,10" />
@@ -197,7 +197,7 @@
       </Grid>
       </ContentControl>
       <Border x:Name="SubtitleLayer" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="32,0,32,100" Background="#BB000000" CornerRadius="8" Padding="16,8"><Grid x:Name="SubtitleTextHost"><TextBlock x:Name="SubtitleText" TextWrapping="Wrap" TextAlignment="Center" FontSize="25" Foreground="White" MaxWidth="960" /></Grid></Border>
-      <Border x:Name="AutoNextNotice" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="40,0,0,40" MaxWidth="440" Background="#CC000000" CornerRadius="8" Padding="16,10"><StackPanel Spacing="2"><TextBlock x:Name="AutoNextHeading" Text="即将播放下一条视频" FontSize="18" FontWeight="SemiBold" Foreground="White" /><TextBlock x:Name="AutoNextTitle" FontSize="15" Foreground="#DDFFFFFF" TextTrimming="CharacterEllipsis" MaxLines="1" Visibility="Collapsed" /><TextBlock Text="按 B 取消" FontSize="13" Foreground="#99FFFFFF" /></StackPanel></Border>
+      <Border x:Name="AutoNextNotice" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="40,0,0,40" MaxWidth="440" Background="#CC000000" CornerRadius="8" Padding="16,10"><StackPanel Spacing="2"><TextBlock x:Name="AutoNextHeading" Text="即将播放下一条视频" FontSize="18" FontWeight="SemiBold" Foreground="White" /><TextBlock x:Name="AutoNextTitle" FontSize="15" Foreground="#DDFFFFFF" TextTrimming="CharacterEllipsis" MaxLines="1" Visibility="Collapsed" /><TextBlock x:Name="AutoNextCancelHintText" FontSize="13" Foreground="#99FFFFFF" /></StackPanel></Border>
       <Border x:Name="PlayerToast" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,96,0,0" Background="#CC000000" CornerRadius="8" Padding="18,8"><TextBlock x:Name="PlayerToastText" FontSize="18" FontWeight="SemiBold" Foreground="White" /></Border>
       <Grid x:Name="DrawerBackdrop" Background="{ThemeResource ThB80000000}" Visibility="Collapsed" Tapped="DrawerBackdrop_Tapped" />
       <Grid x:Name="PausedRecommendationsPanel" Height="600" VerticalAlignment="Bottom" Background="{ThemeResource ThBF50D0D10}" Padding="26,14" Visibility="Collapsed">
@@ -210,11 +210,11 @@
         <!-- Tabs: 简介 / 合集 / 相关推荐 (LB / RB switch) -->
         <Grid>
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="LB" FontSize="15" Foreground="{ThemeResource ThB77FFFFFF}" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <TextBlock x:Name="PausedTabPrevKeyText" FontSize="15" Foreground="{ThemeResource ThB77FFFFFF}" VerticalAlignment="Center" Margin="0,0,4,0" />
             <Button x:Name="PausedTabIntro" Content="简介" Click="PausedTab_Click" Padding="22,8" FontSize="19" />
             <Button x:Name="PausedTabCollection" Content="合集" Click="PausedTab_Click" Padding="22,8" FontSize="19" Visibility="Collapsed" />
             <Button x:Name="PausedTabRelated" Content="相关推荐" Click="PausedTab_Click" Padding="22,8" FontSize="19" />
-            <TextBlock Text="RB" FontSize="15" Foreground="{ThemeResource ThB77FFFFFF}" VerticalAlignment="Center" Margin="4,0,0,0" />
+            <TextBlock x:Name="PausedTabNextKeyText" FontSize="15" Foreground="{ThemeResource ThB77FFFFFF}" VerticalAlignment="Center" Margin="4,0,0,0" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
             <Button x:Name="PausedOrderButton" Content="顺序播放" Click="PausedOrder_Click" Visibility="Collapsed" />
@@ -246,7 +246,7 @@
               </ScrollViewer>
               <TextBlock x:Name="PausedDescription" FontSize="17" Foreground="{ThemeResource ThBE6FFFFFF}" TextWrapping="Wrap" LineHeight="28" MaxWidth="1680" HorizontalAlignment="Left" IsTextSelectionEnabled="False" />
               <StackPanel x:Name="PausedActions" Orientation="Horizontal" Spacing="28" Margin="0,14,0,4">
-                <Button x:Name="PausedLikeButton" Click="PausedLike_Click" Padding="26,12" MinWidth="128" CornerRadius="18" AutomationProperties.Name="点赞（长按 A 一键三连）">
+                <Button x:Name="PausedLikeButton" Click="PausedLike_Click" Padding="26,12" MinWidth="128" CornerRadius="18">
                   <StackPanel Spacing="6"><Grid Width="60" Height="60" HorizontalAlignment="Center"><Ellipse x:Name="PausedLikeRing" Width="58" Height="58" StrokeThickness="3" Stroke="{ThemeResource ThBFFFB7299}" Visibility="Collapsed" /><FontIcon x:Name="PausedLikeIcon" Glyph="&#xE8E1;" FontFamily="Segoe MDL2 Assets" FontSize="32" HorizontalAlignment="Center" /></Grid><TextBlock x:Name="PausedLikeCount" FontSize="16" HorizontalAlignment="Center" /></StackPanel>
                 </Button>
                 <Button x:Name="PausedCoinButton" Click="PausedCoin_Click" Padding="26,12" MinWidth="128" CornerRadius="18" AutomationProperties.Name="投币">
@@ -338,7 +338,7 @@
             <Button x:Name="DanmakuCloudSyncButton" Content="同步账户屏蔽列表" Click="DanmakuCloudSync_Click" HorizontalAlignment="Stretch" Style="{StaticResource TvRowButtonStyle}" />
             <Button x:Name="DanmakuCloudLoginButton" Content="扫码登录" Click="Account_Click" HorizontalAlignment="Stretch" Style="{StaticResource TvRowButtonStyle}" />
             <Button x:Name="DanmakuResetButton" Content="恢复默认弹幕设置" Click="DanmakuReset_Click" HorizontalAlignment="Stretch" Margin="0,8,0,0" Style="{StaticResource TvRowButtonStyle}" />
-            <TextBlock Text="A 切换设置；设置自动保存在本机。云同步读取当前账户规则，不会覆盖 B 站云端列表。" Foreground="{ThemeResource ThB66F2F2F7}" FontSize="13" TextWrapping="Wrap" />
+            <TextBlock x:Name="DanmakuSettingsHintText" Foreground="{ThemeResource ThB66F2F2F7}" FontSize="13" TextWrapping="Wrap" />
           </StackPanel>
         </ScrollViewer>
       </Grid>
@@ -366,9 +366,9 @@
         </Grid>
         <Button x:Name="MoreCommentsButton" Grid.Row="2" Content="加载更多评论" Click="MoreComments_Click" HorizontalAlignment="Stretch" Margin="0,8" />
         <StackPanel Grid.Row="3" Spacing="8">
-          <TextBox x:Name="CommentInput" PlaceholderText="按 X 或 A 在此输入评论" IsReadOnly="True" IsTabStop="True" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="1000" MinHeight="48" MaxHeight="80" AutomationProperties.Name="评论输入内容" Tapped="CommentInput_Tapped" />
+          <TextBox x:Name="CommentInput" IsReadOnly="True" IsTabStop="True" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="1000" MinHeight="48" MaxHeight="80" AutomationProperties.Name="评论输入内容" Tapped="CommentInput_Tapped" />
           <Button x:Name="SendCommentButton" Content="发布评论" Click="SendComment_Click" HorizontalAlignment="Stretch" />
-          <TextBlock Text="X 评论视频 · LB+X 回复选中的人 · A 互动" Foreground="{ThemeResource ThB66F2F2F7}" FontSize="13" />
+          <TextBlock x:Name="CommentShortcutHintText" Foreground="{ThemeResource ThB66F2F2F7}" FontSize="13" />
         </StackPanel>
       </Grid>
       <Grid x:Name="ReplySide" Width="440" HorizontalAlignment="Right" Background="{ThemeResource ThBE6000000}" Padding="24,32" Visibility="Collapsed">
@@ -382,7 +382,7 @@
           </Grid>
           <TextBlock x:Name="RepliesHint" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="14" TextWrapping="Wrap" />
           <ProgressRing x:Name="RepliesBusy" IsActive="False" Width="22" Height="22" HorizontalAlignment="Left" Foreground="{ThemeResource ThBFFF2F2F7}" />
-          <Button x:Name="WriteReplyCommentButton" Content="回复 · X" Click="CommentEntry_Click" HorizontalAlignment="Stretch" Visibility="Collapsed" />
+          <Button x:Name="WriteReplyCommentButton" Click="CommentEntry_Click" HorizontalAlignment="Stretch" Visibility="Collapsed" />
         </StackPanel>
         <Grid x:Name="ReplyListViewport" Grid.Row="1" SizeChanged="CommentViewport_SizeChanged">
           <Grid.Clip><RectangleGeometry /></Grid.Clip>
@@ -398,9 +398,9 @@
         </Grid>
         <StackPanel Grid.Row="2" Spacing="8">
           <Button x:Name="MoreRepliesButton" Content="加载更多回复" Click="MoreReplies_Click" HorizontalAlignment="Stretch" Margin="0,8" />
-          <TextBox x:Name="ReplyCommentInput" PlaceholderText="选中评论后按 X 回复" IsReadOnly="True" IsTabStop="True" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="1000" MinHeight="48" MaxHeight="80" AutomationProperties.Name="楼中楼回复输入内容" Tapped="CommentInput_Tapped" />
+          <TextBox x:Name="ReplyCommentInput" IsReadOnly="True" IsTabStop="True" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="1000" MinHeight="48" MaxHeight="80" AutomationProperties.Name="楼中楼回复输入内容" Tapped="CommentInput_Tapped" />
           <Button x:Name="SendReplyCommentButton" Content="发布回复" Click="SendReplyComment_Click" HorizontalAlignment="Stretch" />
-          <TextBlock Text="A 图片 / 互动 · ← / → 选择 · B 返回楼层 · X 回复" Foreground="{ThemeResource ThB66F2F2F7}" FontSize="13" />
+          <TextBlock x:Name="ReplyShortcutHintText" Foreground="{ThemeResource ThB66F2F2F7}" FontSize="13" />
         </StackPanel>
       </Grid>
     </Grid>

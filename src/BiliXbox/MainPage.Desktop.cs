@@ -1,9 +1,9 @@
 using System;
 using System.Linq;
 using BiliXbox.Controls;
+using BiliXbox.Services;
 using Windows.Foundation;
 using Windows.System;
-using Windows.System.Profile;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
@@ -21,16 +21,10 @@ namespace BiliXbox
     // exactly as before.
     public sealed partial class MainPage
     {
-        private static readonly bool IsDesktop = DetectDesktop();
+        private static bool IsDesktop => DeviceLabel.IsDesktop;
         private Control _hoverFocus;
         private DateTimeOffset? _rightKeyDownAt;
         private bool _rightKeyBoost;
-
-        private static bool DetectDesktop()
-        {
-            try { return AnalyticsInfo.VersionInfo.DeviceFamily != "Windows.Xbox"; }
-            catch (Exception) { return false; }
-        }
 
         private void InitializeDesktop()
         {
@@ -238,6 +232,32 @@ namespace BiliXbox
         }
         private void HidePlayerToast() => PlayerToast.Visibility = Visibility.Collapsed;
 
+        // One-time device-specific text for hints that were previously baked
+        // into XAML. Controls addressed here all have x:Name; the ones inside
+        // DataTemplate are handled in their container callbacks instead.
+        private void ApplyStaticHints()
+        {
+            VolumeEditHintText.Text = ControlHints.VolumeEditHint;
+            AutoNextCancelHintText.Text = ControlHints.AutoNextCancelHint;
+            DanmakuSettingsHintText.Text = ControlHints.DanmakuSettingsHint;
+            ReplyShortcutHintText.Text = ControlHints.ReplyShortcutHint;
+            CommentShortcutHintText.Text = ControlHints.CommentShortcutHint;
+            ReplyPlaceholderHint();
+            WriteReplyCommentButton.Content = ControlHints.WriteReplyContent;
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(VolumeButton, ControlHints.VolumeAutomationName);
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(PlaybackSpeedButton, ControlHints.SpeedAutomationName);
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(PausedLikeButton, ControlHints.LikeAutomationName);
+            PausedTabPrevKeyText.Text = ControlHints.PausedTabPrevKey;
+            PausedTabNextKeyText.Text = ControlHints.PausedTabNextKey;
+        }
+
+        private void ReplyPlaceholderHint()
+        {
+            ReplyCommentInput.PlaceholderText = _replyComposerTarget == null
+                ? ControlHints.ReplyPlaceholder
+                : "回复 @" + _replyComposerTarget.Author + " · " + ControlHints.ReplyTargetInputSuffix;
+        }
+
         // Controller hints become keyboard / mouse hints on Windows.
         private void ApplyDesktopHints()
         {
@@ -251,7 +271,5 @@ namespace BiliXbox
                 else hints[index].Visibility = Visibility.Collapsed;
             }
         }
-
-        private const string DesktopPlayerHint = "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    Shift 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏    F12 截图";
     }
 }

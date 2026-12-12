@@ -72,7 +72,7 @@ namespace BiliXbox
             panel.Children.Add(hdmi);
             panel.Children.Add(new TextBlock
             {
-                Text = "跟随系统设置：界面和所有视频都使用 Xbox 设置里的分辨率和刷新率，不同清晰度、帧率的视频由播放器缩放，不再切换 HDMI 模式；只有播放 HDR 视频时切到同分辨率的 HDR10，离开 HDR 视频约 8 秒后回到 SDR。按片源切换：每个视频切到最匹配的分辨率和帧率，每次切换电视会短暂黑屏。下一个视频起生效。",
+                Text = DeviceLabel.HdmiFollowNotice,
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
             panel.Children.Add(socialRow);
@@ -84,20 +84,20 @@ namespace BiliXbox
             if (RelayLink.Supported) panel.Children.Add(relayRow);
             if (RelayLink.Supported) panel.Children.Add(new TextBlock
             {
-                Text = "在安卓手机或 Windows 电脑上安装 DanmuDeck Relay，点「添加设备」后，这里会自动弹出 6 位配对码。配对后在哔哩哔哩 App 里投屏到「我的小电视」，就会在这台设备上播放，手机可暂停、拖动和开关弹幕。Relay 需与本机在同一局域网，正式版 Xbox 也能用；截图也能经它传过去。当前：" + RelayStateText(),
+                Text = DeviceLabel.RelayNotice + RelayStateText(),
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
             if (relayUnpairRow != null && RelayLink.Supported) panel.Children.Add(relayUnpairRow);
             if (LanFeaturesAvailable) panel.Children.Add(castRow);
             if (LanFeaturesAvailable) panel.Children.Add(new TextBlock
             {
-                Text = "在手机哔哩哔哩 App 播放页点「投屏」，选择本机即可在这台" + (RelayLink.Supported ? "Xbox" : "电脑") + "上播放（视频、番剧和直播，带弹幕），手机可暂停、拖动进度和开关弹幕。手机和本机需在同一局域网。当前：" + CastReceiverStateText(),
+                Text = DeviceLabel.CastNotice + CastReceiverStateText(),
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
             if (LanFeaturesAvailable) panel.Children.Add(phoneAccountRow);
             if (LanFeaturesAvailable) panel.Children.Add(new TextBlock
             {
-                Text = "开启后，官方投屏时使用手机账号的画质和会员权限，由本机直接从 B站 CDN 取流，本机无需登录；手机切换的清晰度也按手机账号取流。手机的授权只在本次投屏中保存在内存里，不写入存储和日志；取流失败或投屏结束后改用本机账号。此功能使用 B站官方电视端的接口身份，属于非官方用法。",
+                Text = DeviceLabel.CastPhoneAccountNotice,
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
             panel.Children.Add(save);

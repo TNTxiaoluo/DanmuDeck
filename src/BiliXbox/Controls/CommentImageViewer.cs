@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using BiliXbox.Models;
+using BiliXbox.Services;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
@@ -95,7 +96,7 @@ namespace BiliXbox.Controls
                 IsHitTestVisible = false,
                 Child = new TextBlock
                 {
-                Text = "A 放大 / 还原 · LB / RB 换图 · 右摇杆移动 · B 返回评论",
+                Text = ControlHints.ImageViewer,
                 FontSize = 14, Foreground = new SolidColorBrush(Color.FromArgb(160, 242, 242, 247)),
                 TextAlignment = TextAlignment.Center
                 }

@@ -12,6 +12,7 @@ using Windows.Gaming.Input;
 using Windows.Storage;
 using Windows.System;
 '@
+$taskSource+=[Environment]::NewLine+[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tests/DeviceLabel.Stubs.cs'))
 $taskSource+=[Environment]::NewLine+[regex]::Replace([IO.File]::ReadAllText((Join-Path $taskRoot 'src/BiliXbox/Controls/PlaybackSpeedState.cs')),'(?m)^using [^;]+;\r?\n','')
 $taskSource+=[Environment]::NewLine+[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tests/PlaybackSpeed.Tests.cs'))
 $taskStart=$taskProduction.IndexOf('private bool CanHoldPlaybackSpeed =>');$taskEnd=$taskProduction.IndexOf('private void InitializePlaybackSpeed()')

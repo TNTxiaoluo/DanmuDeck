@@ -78,7 +78,7 @@ namespace BiliXbox.Controls
                 VerticalScrollMode = ScrollMode.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                 ZoomMode = ZoomMode.Disabled, IsTabStop = false };
             Grid.SetRow(scroll, 2); root.Children.Add(scroll);
-            _hint = Text("左摇杆 / 方向键选择 · A 确认 · B 返回", 12);
+            _hint = Text(ControlHints.SelectConfirmBack, 12);
             _hint.Foreground = Brush(120, 242, 242, 247); _hint.TextWrapping = TextWrapping.Wrap;
             Grid.SetRow(_hint, 3); root.Children.Add(_hint);
             PreviewKeyDown += NativeKeyDown; PreviewKeyUp += NativeKeyUp;
@@ -180,7 +180,7 @@ namespace BiliXbox.Controls
             }
             else if (_pane == Pane.Favorites)
             {
-                AddText("A 勾选收藏夹，选择「保存收藏」后才会提交。B 返回会放弃未保存的选择。", 14);
+                AddText(ControlHints.FavoriteSelection, 14);
                 foreach (var folder in _folders)
                 {
                     long id = folder.Id;

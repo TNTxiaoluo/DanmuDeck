@@ -56,7 +56,7 @@ namespace BiliXbox.Controls
             _empty.Foreground = Secondary(); _empty.TextWrapping = TextWrapping.Wrap; _empty.HorizontalAlignment = HorizontalAlignment.Center;
             _empty.VerticalAlignment = VerticalAlignment.Center; _empty.MaxWidth = 760; _empty.TextAlignment = TextAlignment.Center;
             Grid.SetRow(_empty, 1); root.Children.Add(_empty);
-            _space = Text("Xbox 剩余存储空间：读取中…", 15); _space.Foreground = Secondary();
+            _space = Text(DeviceLabel.StoragePrefix + "读取中…", 15); _space.Foreground = Secondary();
             Grid.SetRow(_space, 2); root.Children.Add(_space);
             Content = root;
             _timer.Tick += (s, e) => Refresh();
@@ -80,7 +80,7 @@ namespace BiliXbox.Controls
         private async void UpdateSpace()
         {
             var free = await OfflineCache.GetFreeSpaceAsync();
-            _space.Text = "Xbox 剩余存储空间：" + (free.HasValue ? OfflineCache.FormatBytes(free.Value) : "未知");
+            _space.Text = DeviceLabel.StoragePrefix + (free.HasValue ? OfflineCache.FormatBytes(free.Value) : "未知");
         }
 
         private void Refresh()

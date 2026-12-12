@@ -300,7 +300,7 @@ namespace BiliXbox
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { if (!owner.IsCancellationRequested) notice.Text = "读取失败：" + Friendly(ex); }
             }
-            bool accepted = await ShowWidePanelAsync("未关注人消息 · B 返回", panel, rows, LoadAsync, owner);
+            bool accepted = await ShowWidePanelAsync("未关注人消息 · " + ControlHints.Back, panel, rows, LoadAsync, owner);
             if (!accepted || chosen == null || _disposed) return false;
             await ShowConversationAsync(chosen.TalkerMid, chosen.Name, chosen.AvatarUrl);
             return false;
@@ -383,7 +383,7 @@ namespace BiliXbox
                 catch (Exception ex) { if (!owner.IsCancellationRequested) { notice.Visibility = Visibility.Visible; notice.Text = title + "读取失败：" + Friendly(ex); } }
             }
 
-            bool accepted = await ShowWidePanelAsync(title + " · A 打开 · B 返回", panel, rows, LoadAsync, owner);
+            bool accepted = await ShowWidePanelAsync(title + ControlHints.MessageOpenBack, panel, rows, LoadAsync, owner);
             if (!accepted || chosen == null || _disposed) return false;
             if (chosen.Bvid.Length > 0)
             {
@@ -546,7 +546,7 @@ namespace BiliXbox
 
             void UpdateDraft()
             {
-                inputLabel.Text = draft.Length > 0 ? draft : "按 A 输入消息…";
+                inputLabel.Text = draft.Length > 0 ? draft : ControlHints.MessageInput;
                 inputLabel.Opacity = draft.Length > 0 ? 1 : 0.6;
             }
             UpdateDraft();
@@ -556,7 +556,7 @@ namespace BiliXbox
                 if (packages.Count == 0) return;
                 packIndex = (index % packages.Count + packages.Count) % packages.Count;
                 var pack = packages[packIndex];
-                packTitle.Text = pack.Name + "  ·  " + (packIndex + 1) + " / " + packages.Count + "  ·  LB / RB 切换表情包";
+                packTitle.Text = pack.Name + "  ·  " + (packIndex + 1) + " / " + packages.Count + ControlHints.StickerSwitch;
                 emoteButtons.Clear(); emoteGrid.Children.Clear();
                 foreach (var emote in pack.Emotes.Take(300))
                 {
@@ -652,7 +652,7 @@ namespace BiliXbox
                     }
                     bool atInput = Array.IndexOf(barRow, FocusManager.GetFocusedElement() as Button) >= 0 || first;
                     Render(atInput);
-                    status.Text = messages.Count == 0 ? "还没有消息，打个招呼吧。" : "↑↓ 选择消息 · A / X 撤回自己 2 分钟内的消息";
+                    status.Text = messages.Count == 0 ? "还没有消息，打个招呼吧。" : ControlHints.MessageRecall;
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { if (!owner.IsCancellationRequested && !silent) status.Text = "对话读取失败：" + Friendly(ex); }
@@ -839,7 +839,7 @@ namespace BiliXbox
             RebuildRows();
             try
             {
-                var shown = ShowTvPanelAsync("私信 · B 返回", root, rows, input);
+                var shown = ShowTvPanelAsync("私信 · " + ControlHints.Back, root, rows, input);
                 await LoadAsync(false);
                 poll.Start();
                 await shown;

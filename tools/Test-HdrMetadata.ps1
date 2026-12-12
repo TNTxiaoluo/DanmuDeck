@@ -13,7 +13,7 @@ using System.Xml.Linq;
 using Newtonsoft.Json.Linq;
 '@ + [Environment]::NewLine
 foreach ($taskFile in @('src\BiliXbox\Services\BilibiliApiException.cs', 'src\BiliXbox\Services\DashManifestBuilder.cs',
-    'tools\tests\HdrMetadata.Tests.cs')) {
+    'tools\tests\DeviceLabel.Stubs.cs', 'tools\tests\HdrMetadata.Tests.cs')) {
     $taskText = [IO.File]::ReadAllText((Join-Path $taskRoot $taskFile))
     $taskSource += [regex]::Replace($taskText, '(?m)^using [^;]+;\r?\n', '') + [Environment]::NewLine
 }
