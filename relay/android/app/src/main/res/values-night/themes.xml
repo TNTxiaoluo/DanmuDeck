@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Relay" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#FFB1C1</item>
+        <item name="colorOnPrimary">#5F112A</item>
+        <item name="colorPrimaryContainer">#7D2941</item>
+        <item name="colorOnPrimaryContainer">#FFD9DF</item>
+        <item name="colorSecondaryContainer">#5A3F44</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

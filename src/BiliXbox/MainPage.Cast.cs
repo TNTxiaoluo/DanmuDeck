@@ -35,7 +35,7 @@ namespace BiliXbox
                 // Suspension closes the console's sockets; listen again on resume.
                 Application.Current.Resuming += (s, e) => { var ignored = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => { StopCastReceiver(); StartCastReceiver(); }); };
             }
-            if (_disposed || _cast != null || !CastReceiver.Enabled) return;
+            if (_disposed || _cast != null || !CastReceiver.Enabled || RelayOnline) return;
             var receiver = new CastReceiver(HandleCastCommandAsync, ReadCastStatus);
             _cast = receiver;
             try { await receiver.StartAsync(); }

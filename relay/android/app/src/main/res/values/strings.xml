@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DanmuDeck Relay</string>
+    <string name="share_label">投到弹幕舱</string>
+    <string name="channel_name">中转服务</string>
+    <string name="notification_waiting">等待弹幕舱连接</string>
+    <string name="notification_pairing">正在等待配对</string>
+    <string name="notification_online">已连接：%1$s</string>
+
+    <string name="status_running">正在运行</string>
+    <string name="status_stopped">未运行</string>
+    <string name="status_detail_stopped">打开开关后，手机会作为弹幕舱的投屏中转。</string>
+    <string name="status_detail_waiting">没有在线的弹幕舱。打开 Xbox 或电脑上的弹幕舱，它会自动连上来。</string>
+    <string name="status_detail_online">哔哩哔哩 App 里投屏到「我的小电视」，将在 %1$s 上播放。</string>
+
+    <string name="devices_title">已配对的设备</string>
+    <string name="devices_empty">还没有配对的设备</string>
+    <string name="add_device">添加设备</string>
+    <string name="device_online">在线</string>
+    <string name="device_offline">离线</string>
+    <string name="device_receiving">正在接收投屏</string>
+    <string name="unpair">取消配对</string>
+    <string name="unpair_confirm">取消与「%1$s」的配对？之后需要重新输入配对码。</string>
+    <string name="cancel">取消</string>
+
+    <string name="howto_title">怎么投屏</string>
+    <string name="howto_text">1. 手机和 Xbox / 电脑连同一个局域网，弹幕舱保持打开。\n2. 在哔哩哔哩 App 的播放页点「投屏」，选择「我的小电视」。\n3. 也可以在哔哩哔哩 App 里点「分享」，选「投到弹幕舱」。</string>
+    <string name="activity_title">最近活动</string>
+    <string name="activity_empty">暂无</string>
+
+    <string name="pair_title">添加设备</string>
+    <string name="pair_choose">选择要配对的设备</string>
+    <string name="pair_choose_hint">弹幕舱会按类型找到这台手机，同时开着 Xbox 和电脑时也只有选中的那台弹出配对码。</string>
+    <string name="pair_xbox">Xbox</string>
+    <string name="pair_xbox_detail">在 Xbox 主机上运行的弹幕舱</string>
+    <string name="pair_windows">Windows</string>
+    <string name="pair_windows_detail">在 Windows 电脑上运行的弹幕舱</string>
+    <string name="pair_code_title">输入配对码</string>
+    <string name="pair_code_hint">打开%1$s上的弹幕舱，屏幕中间会自动弹出 6 位配对码，在下面输入。</string>
+    <string name="pair_waiting">正在寻找%1$s上的弹幕舱…</string>
+    <string name="pair_found">已找到 %1$d 台设备，请输入屏幕上的配对码</string>
+    <string name="pair_wrong">配对码不对，还可以再试 %1$d 次</string>
+    <string name="pair_reset">错误次数太多，弹幕舱会显示新的配对码</string>
+    <string name="pair_success">已与「%1$s」配对</string>
+    <string name="pair_back">换一种设备</string>
+    <string name="pair_tip">没有弹出配对码？确认手机和设备在同一个 Wi-Fi，并且弹幕舱是最新测试版。</string>
+
+    <string name="share_no_device">没有在线的弹幕舱，先打开 Xbox 或电脑上的弹幕舱</string>
+    <string name="share_sent">已发送到 %1$s：%2$s</string>
+    <string name="share_unsupported">已收到 %1$s，暂不支持这种内容</string>
+    <string name="share_not_found">分享的内容里没有找到视频链接</string>
+    <string name="notification_permission">允许通知后，中转服务会常驻在通知栏</string>
+</resources>

@@ -149,6 +149,7 @@ namespace BiliXbox
             _clock.Start();
             StartGamepadInput();
             StartCastReceiver();
+            StartRelayLink();
             // Attach tvOS-style composition focus lift to the main video grid.
             TvFocusEffects.AttachCardFocus(VideoGrid);
             TvFocusEffects.AttachCardFocus(UserGrid);
@@ -2077,6 +2078,7 @@ namespace BiliXbox
         // remote-control simulator (which has no KeyEventArgs to hand over).
         private async Task DispatchCoreKeyDownAsync(VirtualKey key, bool repeat, Action<bool> setHandled)
         {
+            if (HandleRelayPairingKey(key)) { setHandled(true); return; }
             if (OwnsTvPanelNavigation)
             {
                 setHandled((RawGamepadOwnsNavigation && IsGamepadNavigationKey(key) && !IsRemoteDirection(key) && !IsRemoteAlias(key))
@@ -2280,6 +2282,7 @@ namespace BiliXbox
             var historyFlush = FlushPlaybackHistoryAsync();
             _disposed = true;
             StopCastReceiver();
+            StopRelayLink();
             DisposeCommentImages();
             StopCommentReactions(true);
             CloseActiveGeneralDialog();

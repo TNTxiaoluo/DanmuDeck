@@ -34,6 +34,12 @@ namespace BiliXbox
             Button socialRow = null;
             string SocialLabel() => "社交功能（消息与私信）· " + (social ? "已开启" : "已关闭");
             socialRow = CreateTvPanelRow(SocialLabel(), () => { social = !social; socialRow.Content = SocialLabel(); });
+            bool relay = RelayLink.Enabled, unpairRelay = false;
+            Button relayRow = null, relayUnpairRow = null;
+            string RelayLabel() => "DanmuDeck Relay 投屏 · " + (relay ? "接收已开启" : "接收已关闭");
+            relayRow = CreateTvPanelRow(RelayLabel(), () => { relay = !relay; relayRow.Content = RelayLabel(); });
+            string RelayUnpairLabel() => unpairRelay ? "取消与手机的配对 · 保存后生效" : "取消与手机「" + RelayLink.PairedRelayName + "」的配对";
+            if (RelayLink.IsPaired) relayUnpairRow = CreateTvPanelRow(RelayUnpairLabel(), () => { unpairRelay = !unpairRelay; relayUnpairRow.Content = RelayUnpairLabel(); });
             bool cast = CastReceiver.Enabled;
             Button castRow = null;
             string CastLabel() => "手机投屏 · " + (cast ? "已开启" : "已关闭");
@@ -75,6 +81,13 @@ namespace BiliXbox
                 Text = "开启后，个人中心会出现「消息」：回复与 @、收到的赞、新增粉丝和私信，视频简介页也可以把视频分享给私信联系人。",
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
+            panel.Children.Add(relayRow);
+            panel.Children.Add(new TextBlock
+            {
+                Text = "在安卓手机上安装 DanmuDeck Relay，选择「" + (RelayLink.Platform == "xbox" ? "Xbox" : "Windows") + "」后，这里会自动弹出 6 位配对码。配对后在哔哩哔哩 App 里投屏到「我的小电视」，就会在这台设备上播放，手机可暂停、拖动和开关弹幕。手机需与本机在同一局域网，正式版 Xbox 也能用。当前：" + RelayStateText(),
+                FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
+            });
+            if (relayUnpairRow != null) panel.Children.Add(relayUnpairRow);
             if (LanFeaturesAvailable) panel.Children.Add(castRow);
             if (LanFeaturesAvailable) panel.Children.Add(new TextBlock
             {
@@ -91,13 +104,24 @@ namespace BiliXbox
             panel.Children.Add(cancel);
             try
             {
-                if (!await ShowTvPanelAsync("设置", panel, (LanFeaturesAvailable ? new[] { appearance, toggle, hdmi, socialRow, castRow, phoneAccountRow, save, cancel } : new[] { appearance, toggle, hdmi, socialRow, save, cancel }), appearance) || _disposed) return;
+                var rows = new System.Collections.Generic.List<Button> { appearance, toggle, hdmi, socialRow, relayRow };
+                if (relayUnpairRow != null) rows.Add(relayUnpairRow);
+                if (LanFeaturesAvailable) { rows.Add(castRow); rows.Add(phoneAccountRow); }
+                rows.Add(save); rows.Add(cancel);
+                if (!await ShowTvPanelAsync("设置", panel, rows, appearance) || _disposed) return;
                 NetworkAccelerationSettings.Enabled = enabled;
                 bool hdmiChanged = HdmiOutputSettings.FollowSystem != followSystemHdmi;
                 HdmiOutputSettings.FollowSystem = followSystemHdmi;
                 SocialSettings.Enabled = social;
                 CastReceiver.PhoneAccountPlayback = phoneAccount;
                 if (!phoneAccount) _api.CastGrant = null;
+                if (unpairRelay) { _relay?.Unpair(); RelayLink.ForgetPairing(); }
+                if (RelayLink.Enabled != relay)
+                {
+                    RelayLink.Enabled = relay;
+                    StopRelayLink();
+                    if (relay) StartRelayLink();
+                }
                 if (LanFeaturesAvailable && CastReceiver.Enabled != cast)
                 {
                     CastReceiver.Enabled = cast;
