@@ -148,6 +148,8 @@ class PairActivity : AppCompatActivity() {
         val label = getString(if (kind == "xbox") R.string.pair_xbox else R.string.pair_windows)
         findViewById<ImageView>(R.id.code_icon).setImageResource(if (kind == "xbox") R.drawable.ic_console else R.drawable.ic_desktop)
         codeHint.text = getString(R.string.pair_code_hint, " $label ")
+        // Retail Xbox may not see the multicast: it scans the subnet, and the IP is the manual fallback.
+        if (kind == "xbox") codeHint.append("\n" + getString(R.string.pair_ip_hint, RelayHub.localIp ?: NvaReceiver.localIp() ?: "-", Protocol.WS_PORT))
         codeError.text = ""
         codeInput.setText("")
         choose.visibility = View.GONE

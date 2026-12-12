@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Windows.Networking;
+using Windows.Networking.Connectivity;
 using Windows.Networking.Sockets;
 using Windows.Security.Credentials;
 using Windows.Storage;
@@ -157,6 +159,13 @@ namespace BiliXbox.Services
         private TimeSpan _backoff = TimeSpan.FromSeconds(1);
         private string _lastStatus;
         private int _ticks;
+        // LAN scan (see ScanAsync).
+        private CancellationTokenSource _scan;
+        private bool _probe, _probeReconnectOnly;
+        private RelayProtocol.ScanReply _probeReply;
+        private int _reconnectMisses;
+        private DateTimeOffset _nextBackgroundScan = DateTimeOffset.MinValue;
+        private TimeSpan _backgroundScanGap = TimeSpan.FromMinutes(1);
 
         internal RelayLink(Func<CastCommand, Task<JObject>> command, Func<CastStatus> status)
         {
@@ -175,6 +184,8 @@ namespace BiliXbox.Services
         internal string RelayAddress { get { lock (_sync) return _relayAddress; } }
         internal string DiscoveryFailure { get; private set; } = "";
         internal string Failure { get; private set; } = "";
+        internal string ScanStatus { get; private set; } = "";
+        internal bool Scanning { get { lock (_sync) return _scan != null; } }
         internal static string LastPairedAddress => Setting(PairedAddressKey);
         internal string ConnectionStage
         {
@@ -200,6 +211,10 @@ namespace BiliXbox.Services
             DatagramSocket ssdp = null;
             try
             {
+                // Test builds only: LocalState\relay-no-ssdp.flag skips multicast
+                // to reproduce a retail console in developer mode.
+                if (AppVersionInfo.IsTestBuild && await ApplicationData.Current.LocalFolder.TryGetItemAsync("relay-no-ssdp.flag") != null)
+                    throw new InvalidOperationException("ssdp disabled by relay-no-ssdp.flag");
                 ssdp = new DatagramSocket();
                 // Share udp/1900 with CastReceiver and the system's SSDP listener.
                 ssdp.Control.MulticastOnly = true;
@@ -230,6 +245,7 @@ namespace BiliXbox.Services
             try { timer?.Dispose(); } catch (Exception) { }
             var ssdp = _ssdp; _ssdp = null;
             try { ssdp?.Dispose(); } catch (Exception) { }
+            StopScan();
             Close("dispose", false);
         }
 
@@ -288,6 +304,11 @@ namespace BiliXbox.Services
             address = address?.Trim();
             if (!RelayProtocol.IsLanAddress(address))
                 return Task.FromResult("请输入手机或电脑的局域网 IPv4 地址，不要带网址或端口。");
+            // The user's address wins over a running scan.
+            StopScan();
+            bool probing;
+            lock (_sync) probing = _probe;
+            if (probing) CancelManualConnect();
             var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_sync)
             {
@@ -317,6 +338,214 @@ namespace BiliXbox.Services
             _manualConnect = null;
         }
 
+        // ------------------------------------------------------------ LAN scan
+
+        // The settings panel is open and no relay is online: sweep the subnet
+        // every 3 s for up to a minute, so opening 「添加设备」 on the relay
+        // a few seconds later still pops the code here.
+        internal void StartPairingScan() => StartScan(TimeSpan.FromSeconds(60), false);
+
+        internal void StopScan()
+        {
+            CancellationTokenSource scan;
+            lock (_sync) { scan = _scan; _scan = null; }
+            if (scan == null) return;
+            try { scan.Cancel(); } catch (Exception) { }
+            CancelManualConnect();
+        }
+
+        private void ResetReconnectScan()
+        {
+            // Called with _sync held.
+            _reconnectMisses = 0;
+            ScanStatus = "";
+            _nextBackgroundScan = DateTimeOffset.MinValue;
+            _backgroundScanGap = TimeSpan.FromMinutes(1);
+        }
+
+        private void StartScan(TimeSpan duration, bool reconnectOnly)
+        {
+            var scan = new CancellationTokenSource();
+            lock (_sync)
+            {
+                if (_disposed || _scan != null || _state == LinkState.Online || !Enabled || !Supported) { scan.Dispose(); return; }
+                _scan = scan;
+            }
+            ScanStatus = reconnectOnly ? "" : "正在扫描局域网里的中转…";
+            StateChanged?.Invoke();
+            _ = ScanAsync(scan, DateTimeOffset.UtcNow + duration, reconnectOnly);
+        }
+
+        private async Task ScanAsync(CancellationTokenSource scan, DateTimeOffset until, bool reconnectOnly)
+        {
+            var token = scan.Token;
+            var responders = new List<string>();
+            bool found = false, pairingSeen = false;
+            string result = "";
+            int round = 0;
+            try
+            {
+                PlaybackDiagnosticsLog.Record("relay-scan-start reconnectOnly=" + reconnectOnly);
+                while (!token.IsCancellationRequested && !_disposed && Enabled && !Online)
+                {
+                    // Full sweep on the first round and every ~15 s; between
+                    // sweeps only the hosts that answered are asked again.
+                    if (round % 4 == 0 || responders.Count == 0)
+                    {
+                        string local = LocalIPv4(out int prefix);
+                        if (local == null) { result = "没有找到本机的局域网 IPv4 地址，请检查网络。"; break; }
+                        var hosts = RelayProtocol.ScanHosts(local, prefix);
+                        responders = await SweepAsync(hosts, token);
+                        PlaybackDiagnosticsLog.Record("relay-scan-sweep local=" + local + "/" + prefix + " hosts=" + hosts.Count + " open=" + responders.Count);
+                    }
+                    foreach (string host in responders)
+                    {
+                        if (token.IsCancellationRequested || Online) break;
+                        var reply = await ProbeAsync(host, reconnectOnly, token);
+                        PlaybackDiagnosticsLog.Record("relay-scan-probe reply=" + reply);
+                        if (reply == RelayProtocol.ScanReply.Pairing) pairingSeen = true;
+                        if (Online || reply == RelayProtocol.ScanReply.Pairing && !reconnectOnly) { found = true; break; }
+                    }
+                    if (found || DateTimeOffset.UtcNow >= until) break;
+                    ScanStatus = responders.Count > 0
+                        ? "已找到中转 " + string.Join("、", responders) + "，请在中转上点「添加设备」…"
+                        : "正在扫描局域网里的中转…（暂未找到，中转打开后会自动出现）";
+                    StateChanged?.Invoke();
+                    await Task.Delay(3000, token);
+                    ++round;
+                }
+                if (!found && !Online && result.Length == 0 && !reconnectOnly)
+                    result = responders.Count > 0
+                        ? "找到中转 " + string.Join("、", responders) + "，但它没有在等待配对。请在中转上点「添加设备」后重新打开设置，或手动输入中转显示的 IP。"
+                        : "没找到中转，可手动输入中转显示的 IP。";
+            }
+            catch (OperationCanceledException) { result = ""; }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                PlaybackDiagnosticsLog.Record("relay-scan-failed error=" + ex.GetType().Name + " hresult=" + ex.HResult.ToString("X8"));
+                result = reconnectOnly ? "" : "扫描失败（" + ex.HResult.ToString("X8") + "），可手动输入中转显示的 IP。";
+            }
+            finally
+            {
+                lock (_sync) if (_scan == scan) _scan = null;
+                scan.Dispose();
+            }
+            PlaybackDiagnosticsLog.Record("relay-scan-end found=" + found + " online=" + Online + " pairingSeen=" + pairingSeen + " open=" + responders.Count);
+            ScanStatus = found || Online ? "" : result;
+            StateChanged?.Invoke();
+        }
+
+        // The private IPv4 of the adapter that carries the internet profile,
+        // else the first private IPv4 with a known prefix.
+        private static string LocalIPv4(out int prefix)
+        {
+            prefix = 0;
+            string fallback = null;
+            int fallbackPrefix = 0;
+            Guid? adapter = null;
+            try { adapter = NetworkInformation.GetInternetConnectionProfile()?.NetworkAdapter?.NetworkAdapterId; }
+            catch (Exception) { }
+            foreach (var host in NetworkInformation.GetHostNames())
+            {
+                try
+                {
+                    if (host.Type != HostNameType.Ipv4 || host.IPInformation?.PrefixLength == null) continue;
+                    string address = host.CanonicalName;
+                    if (!RelayProtocol.IsLanAddress(address)) continue;
+                    int length = host.IPInformation.PrefixLength.Value;
+                    if (adapter.HasValue && host.IPInformation.NetworkAdapter?.NetworkAdapterId == adapter.Value) { prefix = length; return address; }
+                    if (fallback == null) { fallback = address; fallbackPrefix = length; }
+                }
+                catch (Exception) { }
+            }
+            prefix = fallbackPrefix;
+            return fallback;
+        }
+
+        // Outbound TCP connects only; ~6 s for a /24 at 48 in flight.
+        private async Task<List<string>> SweepAsync(List<string> hosts, CancellationToken token)
+        {
+            var open = new bool[hosts.Count];
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+            using (var gate = new SemaphoreSlim(RelayProtocol.ScanConcurrency))
+            {
+                var tasks = new List<Task>(hosts.Count);
+                for (int i = 0; i < hosts.Count; i++)
+                {
+                    int index = i;
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        await gate.WaitAsync(token);
+                        try
+                        {
+                            if (DateTimeOffset.UtcNow < deadline) open[index] = await PortOpenAsync(hosts[index], token);
+                        }
+                        finally { gate.Release(); }
+                    }));
+                }
+                try { await Task.WhenAll(tasks); }
+                catch (OperationCanceledException) { }
+            }
+            token.ThrowIfCancellationRequested();
+            var found = new List<string>();
+            for (int i = 0; i < hosts.Count; i++) if (open[i]) found.Add(hosts[i]);
+            return found;
+        }
+
+        private static async Task<bool> PortOpenAsync(string host, CancellationToken token)
+        {
+            using (var socket = new StreamSocket())
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                timeout.CancelAfter(RelayProtocol.ScanConnectTimeoutMs);
+                try
+                {
+                    await socket.ConnectAsync(new HostName(host), RelayProtocol.RelayPort.ToString(CultureInfo.InvariantCulture)).AsTask(timeout.Token);
+                    return true;
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
+        // A WebSocket hello to a host that accepted TCP 9959: the reply tells
+        // a relay waiting to pair (the code is shown at once), the paired
+        // relay (authenticated with the stored key, address saved), an idle
+        // relay, or something else.
+        private async Task<RelayProtocol.ScanReply> ProbeAsync(string host, bool reconnectOnly, CancellationToken token)
+        {
+            // Another connection (SSDP, manual) may be mid-handshake.
+            Task<string> ready = null;
+            for (int i = 0; ready == null; i++)
+            {
+                lock (_sync)
+                {
+                    if (_disposed || _state == LinkState.Online || _state == LinkState.Pairing) return RelayProtocol.ScanReply.None;
+                    if (_state == LinkState.None)
+                    {
+                        _state = LinkState.Hello;
+                        _probe = true;
+                        _probeReconnectOnly = reconnectOnly;
+                        _probeReply = RelayProtocol.ScanReply.None;
+                        _manualConnect = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        ready = _manualConnect.Task;
+                    }
+                }
+                if (ready != null) break;
+                if (i >= 40) return RelayProtocol.ScanReply.None;
+                await Task.Delay(250, token);
+            }
+            try
+            {
+                _ = ConnectAsync(host, RelayProtocol.RelayPort, "", host, quick: true);
+                using (token.Register(CancelManualConnect)) await ready;
+            }
+            finally
+            {
+                lock (_sync) _probe = false;
+            }
+            lock (_sync) return _probeReply;
+        }
+
         // UnconsumedBufferLength counts bytes, ReadString counts characters: decode
         // the bytes so names and titles in Chinese do not break the read.
         private static string ReadUtf8(DataReader reader)
@@ -329,7 +558,7 @@ namespace BiliXbox.Services
             }
         }
 
-        private async Task ConnectAsync(string address, int port, string relayId, string relayName)
+        private async Task ConnectAsync(string address, int port, string relayId, string relayName, bool quick = false)
         {
             MessageWebSocket socket = null;
             try
@@ -349,11 +578,12 @@ namespace BiliXbox.Services
                     socket.Control.MessageType = SocketMessageType.Utf8;
                     socket.MessageReceived += OnMessage;
                     socket.Closed += (s, e) => Close("closed " + e.Code, true, socket);
-                    _handshakeDeadline = DateTimeOffset.UtcNow.AddSeconds(12);
+                    // Scan probes target hosts already known to answer on 9959.
+                    _handshakeDeadline = DateTimeOffset.UtcNow.AddSeconds(quick ? 6 : 12);
                 }
                 StateChanged?.Invoke();
                 var connect = socket.ConnectAsync(new Uri("ws://" + address + ":" + port.ToString(CultureInfo.InvariantCulture) + "/dd")).AsTask();
-                if (await Task.WhenAny(connect, Task.Delay(6000)) != connect) throw new TimeoutException();
+                if (await Task.WhenAny(connect, Task.Delay(quick ? 3000 : 6000)) != connect) throw new TimeoutException();
                 await connect;
                 lock (_sync) { if (_socket != socket) return; _writer = new DataWriter(socket.OutputStream); }
                 StateChanged?.Invoke();
@@ -499,6 +729,18 @@ namespace BiliXbox.Services
         private void Handle(MessageWebSocket sender, JObject m)
         {
             string type = m.Value<string>("t") ?? "";
+            bool skipPairing = false;
+            lock (_sync)
+            {
+                if (_probe && _socket == sender && _state == LinkState.Hello)
+                {
+                    _probeReply = RelayProtocol.ClassifyHelloReply(type);
+                    // A reconnect scan looks for the paired relay only: never
+                    // pop a code for another relay that is waiting to pair.
+                    skipPairing = _probeReconnectOnly && _probeReply == RelayProtocol.ScanReply.Pairing;
+                }
+            }
+            if (skipPairing) { Close("scan-skip-pairing", false, sender, handshakeOnly: true); return; }
             switch (type)
             {
                 case "pair_begin":
@@ -562,6 +804,7 @@ namespace BiliXbox.Services
                         _state = LinkState.Online;
                         _code = null;
                         _backoff = TimeSpan.FromSeconds(1);
+                        ResetReconnectScan();
                     }
                     Send(new JObject { ["t"] = "paired", ["mac"] = RelayProtocol.DeviceMac(key, nonceR, nonceD) });
                     Send(new JObject { ["t"] = "focus", ["foreground"] = _foreground });
@@ -609,6 +852,7 @@ namespace BiliXbox.Services
                         if (_socket != sender || _state != LinkState.Challenged) return;
                         _state = LinkState.Online;
                         _backoff = TimeSpan.FromSeconds(1);
+                        ResetReconnectScan();
                         if (!string.IsNullOrWhiteSpace(m.Value<string>("relayName"))) _relayName = m.Value<string>("relayName");
                         SetSetting(PairedAddressKey, _relayAddress);
                         CompleteManualConnect(null);
@@ -686,13 +930,25 @@ namespace BiliXbox.Services
                     Close("handshake-timeout", true, expired, "中转响应超时，请确认已打开「添加设备」。", handshakeOnly: true);
                     return;
                 }
-                if (_ticks % 5 != 0 || !Enabled || !IsPaired) return;
+                if (_ticks % 5 != 0 || !Enabled || !IsPaired || Scanning) return;
                 string address = LastPairedAddress;
+                var at = DateTimeOffset.UtcNow;
+                // The saved address failed twice (the relay's IP changed, or
+                // it is off): look for the paired relay on the subnet, with a
+                // growing gap so an absent relay costs one sweep in minutes.
+                if ((address.Length == 0 || _reconnectMisses >= 2) && at >= _nextBackgroundScan)
+                {
+                    _nextBackgroundScan = at + _backgroundScanGap;
+                    _backgroundScanGap = TimeSpan.FromMinutes(Math.Min(10, _backgroundScanGap.TotalMinutes * 2));
+                    StartScan(TimeSpan.Zero, true);
+                    return;
+                }
                 lock (_sync)
                 {
-                    if (_disposed || _state != LinkState.None || address.Length == 0 || DateTimeOffset.UtcNow < _nextAttempt) return;
+                    if (_disposed || _state != LinkState.None || address.Length == 0 || at < _nextAttempt) return;
                     _state = LinkState.Hello;
                 }
+                ++_reconnectMisses;
                 var ignored = ConnectAsync(address, RelayProtocol.RelayPort, PairedRelayId, PairedRelayName);
             }
             catch (Exception) { }

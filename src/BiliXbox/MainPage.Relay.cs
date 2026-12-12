@@ -74,6 +74,7 @@ namespace BiliXbox
             var link = _relay;
             if (link == null) return "中转接收未启动";
             if (link.Online) return "已连接「" + RelayLink.PairedRelayName + "」 · " + link.RelayAddress;
+            if (link.ScanStatus.Length > 0) return link.ScanStatus;
             string stage = link.ConnectionStage;
             if (stage.Length > 0) return stage;
             if (link.Failure.Length > 0) return link.Failure;
@@ -87,14 +88,21 @@ namespace BiliXbox
             bool pending = false;
             var input = new Grid();
             var status = new TextBlock { FontSize = 17, TextWrapping = TextWrapping.Wrap };
-            Button edit = null, connect = null;
+            Button edit = null, connect = null, scan = null;
             edit = CreateTvPanelRow("手动连接中转", () => { _ = EditAsync(); });
             connect = CreateTvPanelRow("连接", () => { _ = ConnectAsync(); });
+            scan = CreateTvPanelRow("扫描局域网中转", () =>
+            {
+                if (_relay?.Scanning == true) _relay.StopScan(); else _relay?.StartPairingScan();
+                Refresh();
+            });
             input.Children.Add(edit);
             panel.Children.Add(new TextBlock { Text = DeviceLabel.RelayNotice, FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(status);
+            panel.Children.Add(scan);
             panel.Children.Add(input);
             panel.Children.Add(connect);
-            panel.Children.Add(status);
+            rows.Add(scan);
             rows.Add(edit);
             rows.Add(connect);
 
@@ -103,14 +111,19 @@ namespace BiliXbox
                 refreshPairing();
                 bool show = enabled() && RelayLink.Enabled && !RelayOnline;
                 var focused = Windows.UI.Xaml.Input.FocusManager.GetFocusedElement();
-                if (!show && (focused == edit || focused == connect)) FocusGamepadControl(relayRow);
+                if (!show && (focused == edit || focused == connect || focused == scan)) FocusGamepadControl(relayRow);
                 edit.IsEnabled = show && !pending;
-                input.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                scan.IsEnabled = show && !pending;
+                scan.Visibility = input.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                scan.Content = _relay?.Scanning == true ? "停止扫描" : "扫描局域网中转";
                 connect.Visibility = show && address.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
                 connect.Content = pending ? "取消连接" : "连接 " + address;
                 status.Text = enabled() != RelayLink.Enabled ? "请保存设置使更改生效。" : RelayStateText();
             }
             _refreshRelaySettings = Refresh;
+            // Opening the settings is the "add relay" moment on the console:
+            // look for a relay right away (outbound TCP, works on retail).
+            if (enabled() && RelayLink.Enabled && !RelayOnline) _relay?.StartPairingScan();
             Refresh();
 
             async Task EditAsync()

@@ -44,7 +44,7 @@ namespace BiliXbox.Services
         internal static string CastNotice => $"在手机哔哩哔哩 App 播放页点「投屏」，选择本机即可在{Name}上播放（视频、番剧和直播，带弹幕），手机可暂停、拖动进度和开关弹幕。手机和{Name}需在同一局域网。当前：";
 
         // DanmuDeck Relay pairing (shown on Xbox only).
-        internal static string RelayNotice => "在同一局域网的安卓手机或 Windows 电脑上打开 Relay，记下本机 IP，点「添加设备」。若 Xbox 没弹出六位码，请手动输入中转 IP，不带端口。配对后在哔哩哔哩 App 里投屏到「我的小电视」。";
+        internal static string RelayNotice => "在同一局域网的安卓手机或 Windows 电脑上打开 Relay，点「添加设备」。打开本页时 Xbox 会自动扫描局域网，找到中转就弹出六位码；扫不到时请手动输入中转显示的 IP，不带端口。配对后在哔哩哔哩 App 里投屏到「我的小电视」。";
 
         internal static string CastPhoneAccountNotice => $"开启后，官方投屏时使用手机账号的画质和会员权限，由{Name}直接从 B站 CDN 取流，{Name.TrimStart()}无需登录；手机切换的清晰度也按手机账号取流。手机的授权只在本次投屏中保存在内存里，不写入存储和日志；取流失败或投屏结束后改用{Name}账号。此功能使用 B站官方电视端的接口身份，属于非官方用法。";
 

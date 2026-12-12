@@ -42,6 +42,8 @@ namespace DanmuDeck.Relay
             RelayHub.BeginPairing(platform);
             string device = platform == "xbox" ? "Xbox" : "那台电脑";
             CodeHint.Text = "在" + device + "上打开弹幕舱，屏幕中间会弹出 6 位配对码，把它输入到下面。";
+            // Retail Xbox may not see the multicast: it scans the subnet, and the IP is the manual fallback.
+            if (platform == "xbox") CodeHint.Text += "\n没有弹出？在 Xbox 弹幕舱「设置 → 手动连接中转」输入本机 IP：" + (RelayHub.LocalIp ?? "未连接局域网") + "（端口 " + RelayServer.Port + "）";
             CodeBox.Text = "";
             Error.Visibility = Visibility.Collapsed;
             RenderState(RelayHub.PairingCandidates());

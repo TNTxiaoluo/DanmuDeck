@@ -119,6 +119,7 @@ namespace BiliXbox
                 finally
                 {
                     _refreshRelaySettings = null;
+                    _relay?.StopScan();
                     _relay?.CancelManualConnect();
                 }
                 NetworkAccelerationSettings.Enabled = enabled;

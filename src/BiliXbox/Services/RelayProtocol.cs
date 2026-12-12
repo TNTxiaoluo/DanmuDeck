@@ -38,6 +38,64 @@ namespace BiliXbox.Services
                 || (octets[0] == 192 && octets[1] == 168);
         }
 
+        // ------------------------------------------------------------ LAN scan
+        // Retail Xbox apps receive no inbound multicast, so the console also
+        // sweeps its own subnet for TCP 9959 with outbound connections only.
+        internal const int ScanConcurrency = 48;
+        internal const int ScanConnectTimeoutMs = 700;
+        internal const int ScanMaxHosts = 1022;
+
+        internal enum ScanReply { None, Pairing, Challenge, Idle }
+
+        // What the first message after hello says about the host.
+        internal static ScanReply ClassifyHelloReply(string type)
+        {
+            switch (type)
+            {
+                case "pair_begin": return ScanReply.Pairing;
+                case "challenge": return ScanReply.Challenge;
+                case "unpaired": return ScanReply.Idle;
+                default: return ScanReply.None;
+            }
+        }
+
+        internal static bool TryParseIPv4(string address, out uint value)
+        {
+            value = 0;
+            if (string.IsNullOrEmpty(address) || address.Length > 15) return false;
+            string[] parts = address.Split('.');
+            if (parts.Length != 4) return false;
+            foreach (string part in parts)
+            {
+                if (part.Length == 0 || part.Length > 3 || (part.Length > 1 && part[0] == '0')) return false;
+                foreach (char c in part) if (c < '0' || c > '9') return false;
+                if (!byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out byte octet)) return false;
+                value = (value << 8) | octet;
+            }
+            return true;
+        }
+
+        internal static string FormatIPv4(uint value)
+            => string.Format(CultureInfo.InvariantCulture, "{0}.{1}.{2}.{3}", value >> 24, (value >> 16) & 255, (value >> 8) & 255, value & 255);
+
+        // Hosts of the local private subnet, the console's own /24 first. A
+        // subnet larger than /22 is cut to the own /24 so a sweep stays short.
+        internal static List<string> ScanHosts(string localAddress, int prefixLength)
+        {
+            var hosts = new List<string>();
+            if (!IsLanAddress(localAddress) || !TryParseIPv4(localAddress, out uint local) || prefixLength < 0 || prefixLength > 32) return hosts;
+            int bits = prefixLength < 22 ? 24 : prefixLength;
+            if (bits > 30) return hosts;
+            uint mask = uint.MaxValue << (32 - bits);
+            uint first = (local & mask) + 1, last = (local | ~mask) - 1;
+            uint ownFirst = Math.Max(first, local & 0xFFFFFF00u), ownLast = Math.Min(last, local | 0xFFu);
+            for (uint ip = ownFirst; ip <= ownLast && hosts.Count < ScanMaxHosts; ip++)
+                if (ip != local) hosts.Add(FormatIPv4(ip));
+            for (uint ip = first; ip <= last && hosts.Count < ScanMaxHosts; ip++)
+                if (ip != local && (ip < ownFirst || ip > ownLast)) hosts.Add(FormatIPv4(ip));
+            return hosts;
+        }
+
         // A manually entered address has no SSDP identity. Both Relay 1.0.0
         // implementations supply it in pair_begin, before the PIN is shown.
         internal static bool IsPairingIdentity(string advertisedId, string id)

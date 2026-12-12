@@ -37,6 +37,7 @@
     <string name="pair_windows_detail">在 Windows 电脑上运行的弹幕舱</string>
     <string name="pair_code_title">输入配对码</string>
     <string name="pair_code_hint">打开%1$s上的弹幕舱，屏幕中间会自动弹出 6 位配对码，在下面输入。</string>
+    <string name="pair_ip_hint">没有弹出？在 Xbox 弹幕舱「设置 → 手动连接中转」输入本机 IP：%1$s（端口 %2$d）</string>
     <string name="pair_waiting">正在寻找%1$s上的弹幕舱…</string>
     <string name="pair_found">已找到 %1$d 台设备，请输入屏幕上的配对码</string>
     <string name="pair_wrong">配对码不对，还可以再试 %1$d 次</string>
