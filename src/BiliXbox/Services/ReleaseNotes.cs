@@ -5,9 +5,17 @@
     // Add the new version here with every Store release.
     internal static class ReleaseNotes
     {
-        internal static readonly string[] Versions = { "1.0.9", "1.0.8", "1.0.7", "1.0.6", "1.0.5", "1.0.4" };
+        internal static readonly string[] Versions = { "1.0.10", "1.0.9", "1.0.8", "1.0.7", "1.0.6", "1.0.5", "1.0.4" };
         internal static readonly string[][] Items =
         {
+            new[]
+            {
+                "新增 DanmuDeck Relay 投屏，Xbox 正式版也能用手机投屏了：在安卓手机或 Windows 电脑上安装 DanmuDeck Relay（在弹幕舱的 GitHub 发布页下载），点“添加设备”并输入 Xbox 上弹出的 6 位配对码；之后在手机哔哩哔哩 App 播放页点“投屏”选择“我的小电视”，就会在 Xbox 上播放，手机可暂停、拖动进度、切换清晰度和开关弹幕。",
+                "个人中心新增“已保存的截图”：浏览截下的图片、全屏查看和删除；配对 DanmuDeck Relay 后，还能把截图传到手机或电脑上保存和分享。",
+                "截图后的弹窗改为直接选择“保存”或“删除”，不再显示下载二维码；看大图时左右键在下方按钮间移动。",
+                "弹幕改由系统合成器绘制，弹幕多的时候滚动更流畅。",
+                "在 Windows 电脑上，弹幕舱可以直接接收手机哔哩哔哩 App 的投屏，不需要安装 DanmuDeck Relay。",
+            },
             new[]
             {
                 "紧急修复：商店版在 Xbox 上手机投屏搜不到“我的小电视”、截图二维码网页打不开的问题。",
