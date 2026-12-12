@@ -168,3 +168,37 @@ namespace Windows.UI.Xaml.Controls
         }
     }
 }
+
+namespace BiliXbox.Controls
+{
+    // Records what the overlay asks of the compositor sprite layer.
+    public sealed class FakeDanmakuSprites : IDanmakuSprites
+    {
+        public sealed class Item { public string Text; public double X, Y, FontSize; public bool Fixed, Moving, Removed; public double MoveSeconds, MoveTo; }
+        public readonly System.Collections.Generic.List<Item> Live = new System.Collections.Generic.List<Item>();
+        public int Moves, Stops, Clears;
+        public double LastOpacity = -1, Width, Height;
+        public bool Disposed;
+
+        public static FakeDanmakuSprites Current;
+        public static void Install() { DanmakuOverlay.SpriteFactory = (host, lost) => Current = new FakeDanmakuSprites(); }
+        public static void Uninstall() { DanmakuOverlay.SpriteFactory = null; Current = null; }
+
+        public object Create(string text, double fontSize, int rgb, double maxWidth, double lineHeight,
+            BiliXbox.Models.DanmakuStrokeStyle stroke, out double width)
+        {
+            width = System.Math.Min(maxWidth, text.Length * fontSize * 0.6);
+            var item = new Item { Text = text, FontSize = fontSize };
+            Live.Add(item);
+            return item;
+        }
+        public void Place(object sprite, double x, double y, bool fixedLayer) { var item = (Item)sprite; item.X = x; item.Y = y; item.Fixed = fixedLayer; }
+        public void Move(object sprite, double fromX, double toX, double seconds) { var item = (Item)sprite; item.X = fromX; item.MoveTo = toX; item.MoveSeconds = seconds; item.Moving = true; Moves++; }
+        public void Stop(object sprite, double x) { var item = (Item)sprite; item.X = x; item.Moving = false; Stops++; }
+        public void Remove(object sprite) { var item = (Item)sprite; item.Removed = true; Live.Remove(item); }
+        public void Clear() { foreach (var item in Live) item.Removed = true; Live.Clear(); Clears++; }
+        public void Resize(double width, double height) { Width = width; Height = height; }
+        public double Opacity { set { LastOpacity = value; } }
+        public void Dispose() { Disposed = true; }
+    }
+}

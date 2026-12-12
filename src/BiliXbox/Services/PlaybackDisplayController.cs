@@ -113,7 +113,7 @@ namespace BiliXbox.Services
                 if (_display == null)
                 {
                     if (scaledSdrAllowed) return await UseDefaultSdrAsync(ct, resetVersion);
-                    FailureReason = "暂时无法读取 Xbox 当前视图的 HDMI 显示能力"; return false;
+                    FailureReason = DeviceLabel.HdmiCapabilityFailure; return false;
                 }
                 // Enumerate again for each preparation: HDMI settings and the
                 // connected display may have changed since the previous video.
@@ -137,9 +137,9 @@ namespace BiliXbox.Services
                 if (candidates.Count == 0)
                 {
                     if (scaledSdrAllowed) return await UseDefaultSdrAsync(ct, resetVersion);
-                    FailureReason = "设备能力查询通过，但 Xbox 当前未提供匹配的 " + (hdr ? "HDR10" : requires4K ? "4K SDR" : "高清")
+                    FailureReason = DeviceLabel.HdmiModeFailure + (hdr ? "HDR10" : requires4K ? "4K SDR" : "高清")
                         + " 输出模式" + (failures.Count > 0 ? "；" + failures[0]
-                            : requires4K ? "；请检查电视和显示选项 → 视频模式中的「允许 4K」" : "");
+                            : requires4K ? DeviceLabel.HdmiFourKHint : "");
                     await ResetCoreAsync(); return false;
                 }
                 HdmiDisplayMode currentMode = null;
@@ -198,7 +198,7 @@ namespace BiliXbox.Services
                     else Diagnostic = "action=keep range=" + (hdr ? "HDR10" : "SDR") + " mode=" + selected.Description;
                     ct.ThrowIfCancellationRequested();
                     if (resetVersion != Volatile.Read(ref _resetVersion)) break;
-                    if (!changed) { failures.Add("Xbox 拒绝启用 " + selected.Description + (hdr ? " HDR10" : " SDR")); continue; }
+                    if (!changed) { failures.Add(DeviceLabel.HdmiRejectedFailure + selected.Description + (hdr ? " HDR10" : " SDR")); continue; }
                     try
                     {
                         stage = "确认 " + selected.Description + " 实际输出";
@@ -280,7 +280,7 @@ namespace BiliXbox.Services
             if (!ApiInformation.IsTypePresent("Windows.Graphics.Display.Core.HdmiDisplayInformation"))
             { FailureReason = "系统未提供 HDMI 显示模式接口，无法输出杜比视界"; return false; }
             if (_display == null) _display = HdmiDisplayInformation.GetForCurrentView();
-            if (_display == null) { FailureReason = "暂时无法读取 Xbox 当前视图的 HDMI 显示能力"; return false; }
+            if (_display == null) { FailureReason = DeviceLabel.HdmiCapabilityFailure; return false; }
             HdmiDisplayMode current = null;
             try { current = _display.GetCurrentDisplayMode(); } catch (Exception) { }
             if (!_ownsMode && current != null) _systemMode = current;
@@ -303,7 +303,7 @@ namespace BiliXbox.Services
                 .ThenBy(mode => system == null ? 0 : Math.Abs(mode.RefreshRate - system.RefreshRate))
                 .ThenByDescending(mode => (long)mode.ResolutionWidthInRawPixels * mode.ResolutionHeightInRawPixels)
                 .FirstOrDefault();
-            if (target == null) { FailureReason = "电视或 Xbox 当前未提供杜比视界输出模式"; return false; }
+            if (target == null) { FailureReason = DeviceLabel.DolbyOutputFailure; return false; }
             string description = new OutputCandidate(target).Description;
             Diagnostic = "action=dolby-vision-request mode=" + description + " candidates=" + candidates.Count;
             bool changed;
@@ -317,7 +317,7 @@ namespace BiliXbox.Services
             catch (Exception ex) when (!(ex is OperationCanceledException))
             { FailureReason = Error("启用杜比视界输出 " + description, ex); return false; }
             ct.ThrowIfCancellationRequested();
-            if (!changed) { FailureReason = "Xbox 拒绝启用杜比视界输出 " + description; return false; }
+            if (!changed) { FailureReason = DeviceLabel.DolbyRejectedFailure + description; return false; }
             HdmiDisplayMode now = null;
             try { now = _display.GetCurrentDisplayMode(); } catch (Exception) { }
             if (now == null || !target.IsEqual(now))

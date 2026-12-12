@@ -170,7 +170,7 @@ namespace BiliXbox
             var codec = new ComboBox { Header = "视频编码", HorizontalAlignment = HorizontalAlignment.Stretch,
                 MinHeight = 48, MaxDropDownHeight = 360, FontSize = 15, IsEnabled = false };
             var detail = new TextBlock { Text = "", FontSize = 14, TextWrapping = TextWrapping.Wrap, Opacity = .75, Margin = new Thickness(0, 8, 0, 0) };
-            var space = new TextBlock { Text = "Xbox 剩余存储空间：读取中…", FontSize = 15, Opacity = .7, Margin = new Thickness(0, 10, 0, 0) };
+            var space = new TextBlock { Text = DeviceLabel.StoragePrefix + "读取中…", FontSize = 15, Opacity = .7, Margin = new Thickness(0, 10, 0, 0) };
             var panel = new StackPanel { Spacing = 8, MinWidth = 520 };
             panel.Children.Add(status); panel.Children.Add(resolution); panel.Children.Add(codec);
             panel.Children.Add(detail); panel.Children.Add(space);
@@ -197,7 +197,7 @@ namespace BiliXbox
                 long size = option.EstimatedBytes;
                 bool fits = !free.HasValue || (ulong)size + 200UL * 1024 * 1024 < free.Value;
                 detail.Text = option.Label + KindTag(option.Kind) + " · " + option.CodecName + "  ·  约 " + OfflineCache.FormatBytes(size)
-                    + (!option.Decodable ? "\n这台主机无法解码此编码，请选择其他编码。" : fits ? "" : "\n空间不足，请清理后重试。");
+                    + (!option.Decodable ? DeviceLabel.UndecodableHint : fits ? "" : "\n空间不足，请清理后重试。");
             };
 
             Action refreshCodecs = () =>
@@ -214,7 +214,7 @@ namespace BiliXbox
                         codec.Items.Add(new ComboBoxItem
                         {
                             Content = option.CodecName + KindTag(option.Kind) + "  ·  约 " + OfflineCache.FormatBytes(size)
-                                + (!option.Decodable ? "  ·  这台主机无法解码" : fits ? "" : "  ·  空间不足"),
+                                + (!option.Decodable ? DeviceLabel.UndecodableTag : fits ? "" : "  ·  空间不足"),
                             Tag = option, IsEnabled = usable
                         });
                     }
@@ -235,7 +235,7 @@ namespace BiliXbox
                     var options = await _api.GetOfflineOptionsAsync(new VideoDetail { Bvid = video.Bvid, Aid = video.Aid, Cid = cid }, cts.Token);
                     free = await freeTask;
                     if (cts.IsCancellationRequested) return;
-                    space.Text = "Xbox 剩余存储空间：" + (free.HasValue ? OfflineCache.FormatBytes(free.Value) : "未知");
+                    space.Text = DeviceLabel.StoragePrefix + (free.HasValue ? OfflineCache.FormatBytes(free.Value) : "未知");
                     var existing = OfflineCache.Instance.Find(video.Bvid, cid);
                     status.Text = options.Count == 0 ? "此视频没有可缓存的画质。"
                         : existing != null ? "已缓存：" + existing.QualityLabel + "（" + StateText(existing) + "）。开始缓存会替换现有缓存。"

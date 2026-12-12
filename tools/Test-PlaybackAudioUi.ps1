@@ -5,7 +5,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$taskParts = foreach($taskFile in @('src/BiliXbox/Models/ApiModels.cs', 'src/BiliXbox/MainPage.Audio.cs', 'tools/tests/PlaybackAudioUi.Tests.cs')) {
+$taskParts = foreach($taskFile in @('src/BiliXbox/Models/ApiModels.cs', 'src/BiliXbox/MainPage.Audio.cs', 'tools/tests/DeviceLabel.Stubs.cs', 'tools/tests/PlaybackAudioUi.Tests.cs')) {
     [IO.File]::ReadAllText((Join-Path $taskRoot $taskFile))
 }
 $taskUsings = [Collections.Generic.HashSet[string]]::new()

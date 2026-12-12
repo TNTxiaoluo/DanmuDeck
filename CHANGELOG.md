@@ -1,5 +1,15 @@
 # 更新日志
 
+## 1.0.10（准备商店上传，2026-12-12）
+
+- 商店包版本为 `1.0.10.0`，配套测试版显示 `1.0.10b`，包含 `1.0.180.0` 至 `1.0.189.0` 开发测试中的功能和修复。
+- 新增 DanmuDeck Relay（`relay/android` Kotlin、`relay/windows` .NET 9 WPF）：零售 Xbox 不接收局域网入站连接，弹幕舱改为主动连接配对的 Relay（WebSocket tcp 9959，6 位码配对，HMAC 认证，协议见 `src/BiliXbox/Services/RelayProtocol.cs`），由 Relay 扮演“我的小电视”接收 NVA/DLNA 投屏并转发，播放状态回传手机。Relay 只与 Xbox 配对；Windows 上的弹幕舱不启动 Relay，所有版本都在本机直接接收投屏。商店版 Xbox 隐藏本机投屏开关。
+- 个人中心新增“已保存的截图”（全屏查看、删除、经 Relay 传到手机/电脑，分块传输带确认）；截图弹窗去掉二维码，改为保存/删除，`ScreenshotShareServer` 移除；看大图时左右键在按钮间移动。PC 按 F12 截图。
+- 弹幕改由 Composition 合成器绘制（`DanmakuSpriteLayer`），测试版 F8/F9 可切换新旧渲染并记录性能计数。
+- 电脑版文字适配（外部贡献 #9）：新增 `DeviceLabel` / `ControlHints`，按设备显示键鼠或手柄提示和设备名；合并时修正音量（← / →）、滚轮音量、私信撤回、表情包与导航栏排序（Windows 上 PageUp / PageDown 代替 LB / RB）、帮助等提示，`RelayLink` 的设备判断改用 `DeviceLabel.IsDesktop`。
+- 安卓 Relay 首页引导取消电池优化、打开厂商自启动，1900 端口被占用时提示。Windows Relay 带无界面端到端测试（`relay/windows/DanmuDeckRelay.Tests`）。
+- 商店和 GitHub Release 的更新内容见 [1.0.10 发布说明](docs/RELEASE-NOTES-1.0.10.md)。
+
 ## 1.0.9（紧急修复，准备商店上传，2026-12-10）
 
 - 商店包版本为 `1.0.9.0`，配套测试版显示 `1.0.9b`。修复商店版 1.0.8 在 Xbox 零售模式下手机投屏搜不到设备、截图二维码网页打不开（开发者模式正常）：清单在 `privateNetworkClientServer` 之外加声明 `internetClientServer`，零售系统把网络归为公用网络时也能接收 SSDP（udp 1900）、投屏 HTTP（tcp 9958）和截图下载网页的入站连接。

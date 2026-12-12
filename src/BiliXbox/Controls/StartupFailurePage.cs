@@ -26,7 +26,7 @@ namespace BiliXbox.Controls
             panel.Children.Add(new TextBlock { Text = "弹幕舱 暂时无法打开首页", FontSize = 32, TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(new TextBlock
             {
-                Text = "可以按 A 重试。如果仍然失败，请保留下面的错误信息。\n\nv" + AppVersionInfo.DisplayVersion + " · " + details,
+                Text = ControlHints.StartupRetry + "如果仍然失败，请保留下面的错误信息。\n\nv" + AppVersionInfo.DisplayVersion + " · " + details,
                 FontSize = 22, TextWrapping = TextWrapping.Wrap
             });
             var button = new Button { Content = "重新打开", FontSize = 24, MinHeight = 64, IsTabStop = true };

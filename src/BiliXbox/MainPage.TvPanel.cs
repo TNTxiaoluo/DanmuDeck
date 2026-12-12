@@ -96,6 +96,9 @@ namespace BiliXbox
         private bool HandleTvPanelKey(VirtualKey key, bool repeat)
         {
             if (!OwnsTvPanelNavigation) return false;
+            // Windows keyboards have no shoulder buttons: PageUp / PageDown stand in for LB / RB.
+            if (IsDesktop && key == VirtualKey.PageUp) key = VirtualKey.GamepadLeftShoulder;
+            else if (IsDesktop && key == VirtualKey.PageDown) key = VirtualKey.GamepadRightShoulder;
             if (_tvPanelKeyHandler != null && (key == VirtualKey.GamepadX || key == VirtualKey.GamepadLeftShoulder || key == VirtualKey.GamepadRightShoulder)
                 && _tvPanelKeyHandler(key, repeat)) return true;
             if (key == VirtualKey.GamepadB || key == VirtualKey.NavigationCancel || key == VirtualKey.Escape)

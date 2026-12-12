@@ -138,7 +138,7 @@ namespace BiliXbox.Controls
             _volumeButton = MakeButton("音量", () => OpenPane(Pane.Volume), "LiveVolumeButton");
             foreach (var button in new[] { _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton, _volumeButton }) controls.Children.Add(button);
             Add(_chrome, controls, 2, 0);
-            _watchNotice = Text("左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回", 13); _watchNotice.TextWrapping = TextWrapping.Wrap;
+            _watchNotice = Text(ControlHints.LivePanelNav, 13); _watchNotice.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetAutomationId(_watchNotice, "LiveWatchStatus");
             _watchNotice.Foreground = Brush(190, 242, 242, 247); Add(_chrome, _watchNotice, 3, 0);
             _watch.Children.Add(_chrome);
@@ -173,7 +173,7 @@ namespace BiliXbox.Controls
             // rows instead of allocating a TextBlock for every incoming packet.
             _messages.ItemTemplate = (DataTemplate)Application.Current.Resources["LiveChatMessageTemplate"];
             AutomationProperties.SetAutomationId(_messages, "LiveChatMessages"); AutomationProperties.SetName(_messages, "实时直播消息");
-            AutomationProperties.SetHelpText(_messages, "右摇杆滚动消息，方向键上下阅读，向左编写弹幕。");
+            AutomationProperties.SetHelpText(_messages, ControlHints.LiveChatScroll);
             ScrollViewer.SetHorizontalScrollMode(_messages, ScrollMode.Disabled); ScrollViewer.SetVerticalScrollBarVisibility(_messages, ScrollBarVisibility.Hidden);
             _messages.BringIntoViewRequested += SuppressManualFocusBringIntoView;
             _messages.Loaded += (s, e) => EnsureChatScroll();

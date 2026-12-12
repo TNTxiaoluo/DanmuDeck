@@ -2,7 +2,7 @@
 
 开发测试签名和正式商店身份采用独立流程。开源代码不包含发布者的私钥、真实商店关联文件或既有商店上传包。
 
-本次准备送审版本为 `1.0.9`，包版本为 `1.0.9.0`。配套测试版显示 `1.0.9b`。 [1.0.9 发布说明](RELEASE-NOTES-1.0.9.md)
+本次准备送审版本为 `1.0.10`，包版本为 `1.0.10.0`。配套测试版显示 `1.0.10b`。 [1.0.10 发布说明](RELEASE-NOTES-1.0.10.md)
 
 ## 配置自己的产品身份
 
@@ -25,7 +25,7 @@ Copy-Item -LiteralPath tools/Package.StoreAssociation.example.xml -Destination t
 按 [BUILDING.md](BUILDING.md) 安装工具后执行：
 
 ```powershell
-pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Package.StoreAssociation.xml -Version 1.0.9.0 -Msix
+pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Package.StoreAssociation.xml -Version 1.0.10.0 -Msix
 ```
 
 工具使用微软 MSBuild 的 `StoreUpload` 模式，在隔离副本中覆盖商店身份、显示名称和版本，输出到 `artifacts/StoreUpload/`。指定 `-Msix` 时生成包含 `.msix` 和调试符号的 `.msixupload`。构建同时校验包身份、版本、品牌资源、符号及数据块。
@@ -36,7 +36,7 @@ pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Pa
 
 ## 局域网入站能力
 
-手机投屏（SSDP udp 1900、HTTP tcp 9958）和截图扫码下载网页需要接收局域网入站连接。清单同时声明 `privateNetworkClientServer` 和 `internetClientServer`：Xbox 零售模式下网络可能被归为公用网络，只有前者时手机无法发现设备、也打不开下载网页（开发者模式下网络隔离较宽松，不会暴露此问题）。
+手机投屏（SSDP udp 1900、HTTP tcp 9958）需要接收局域网入站连接。清单同时声明 `privateNetworkClientServer` 和 `internetClientServer`：Xbox 零售模式下网络可能被归为公用网络，只有前者时手机无法发现设备（开发者模式下网络隔离较宽松，不会暴露此问题）。实测零售 Xbox 即使声明两者仍不接收入站连接，因此商店版在 Xbox 上隐藏本机投屏，改由弹幕舱主动连接 DanmuDeck Relay（`relay/`，安卓或 Windows）中转；Windows 上的商店版照常在本机接收投屏。
 
 ## Xbox HEVC / 4K / HDR10
 

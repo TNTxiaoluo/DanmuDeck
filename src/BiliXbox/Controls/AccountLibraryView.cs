@@ -20,7 +20,7 @@ namespace BiliXbox.Controls
     // as the feed. MainPage continues to own input dispatch, login and playback.
     public sealed partial class AccountLibraryView : UserControl
     {
-        private enum LibraryPane { Overview, History, Folders, Favorites, Follows, Episodes, WatchLater, Activity, Offline }
+        private enum LibraryPane { Overview, History, Folders, Favorites, Follows, Episodes, WatchLater, Activity, Offline, Screenshots }
         private sealed class ViewState
         {
             public LibraryPane Pane;
@@ -112,14 +112,15 @@ namespace BiliXbox.Controls
             _settings = MakeButton("设置", () => SettingsRequested?.Invoke(this, EventArgs.Empty), "AccountSettingsButton");
             Add(header, _settings, 0, 3); Add(header, _signOut, 0, 4); _root.Children.Add(header);
 
-            _overview = new Grid { ColumnSpacing = 24, Padding = new Thickness(20, 38, 20, 24), VerticalAlignment = VerticalAlignment.Center };
-            for (int i = 0; i < 5; ++i) _overview.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _overview = new Grid { ColumnSpacing = 18, Padding = new Thickness(20, 38, 20, 24), VerticalAlignment = VerticalAlignment.Center };
+            for (int i = 0; i < 6; ++i) _overview.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             _history = SectionButton("\uE81C", "播放历史", "从上次看到的地方继续", () => OpenSection(LibraryPane.History), "AccountHistoryButton");
             _favorites = SectionButton("\uE8B7", "收藏", "浏览收藏夹与收藏的视频", () => OpenSection(LibraryPane.Folders), "AccountFavoritesButton");
             _follows = SectionButton("\uE8F2", "追番追剧", "番剧、电视剧、电影与纪录片", () => OpenSection(LibraryPane.Follows), "AccountFollowsButton");
             Add(_overview, _history, 0, 0); Add(_overview, _favorites, 0, 1); Add(_overview, _follows, 0, 2);
             InitializeActivityOverview();
             InitializeOfflinePane();
+            InitializeScreenshotPane();
             Add(_root, _overview, 1, 0);
 
             _browse = new Grid { RowSpacing = 10 };
@@ -160,7 +161,7 @@ namespace BiliXbox.Controls
             _pageLabel = Text("第 1 页", 15); _pageLabel.VerticalAlignment = VerticalAlignment.Center;
             _pager.Children.Add(_previous); _pager.Children.Add(_pageLabel); _pager.Children.Add(_next); Add(_browse, _pager, 3, 0);
             Add(_root, _browse, 1, 0);
-            _hint = Text("左摇杆 / 方向键选择 · A 确认 · B 返回", 13); _hint.Foreground = Brush(102, 242, 242, 247); Add(_root, _hint, 2, 0);
+            _hint = Text(ControlHints.SelectConfirmBack, 13); _hint.Foreground = Brush(102, 242, 242, 247); Add(_root, _hint, 2, 0);
             PreviewKeyDown += NativeKeyDown;
             PreviewKeyUp += NativeKeyUp;
             Unloaded += (sender, args) => StopRequests();
@@ -268,8 +269,9 @@ namespace BiliXbox.Controls
         {
             bool overview = _state.Pane == LibraryPane.Overview;
             _overview.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
-            _browse.Visibility = overview || _state.Pane == LibraryPane.Activity || _state.Pane == LibraryPane.Offline ? Visibility.Collapsed : Visibility.Visible;
+            _browse.Visibility = overview || _state.Pane == LibraryPane.Activity || _state.Pane == LibraryPane.Offline || _state.Pane == LibraryPane.Screenshots ? Visibility.Collapsed : Visibility.Visible;
             RenderOffline();
+            RenderScreenshots();
             _activityHost.Visibility = _state.Pane == LibraryPane.Activity ? Visibility.Visible : Visibility.Collapsed;
             _history.IsEnabled = _favorites.IsEnabled = _follows.IsEnabled = _watchLater.IsEnabled = _activity.IsEnabled = _signOut.IsEnabled = HasAccount;
             _accountActions.Visibility = overview && HasAccount ? Visibility.Visible : Visibility.Collapsed;
@@ -316,11 +318,11 @@ namespace BiliXbox.Controls
         {
             var panel = new StackPanel { Spacing = 18 };
             panel.Children.Add(new FontIcon { Glyph = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 38, HorizontalAlignment = HorizontalAlignment.Left });
-            panel.Children.Add(new TextBlock { Text = title, FontSize = 26, FontWeight = FontWeights.SemiBold });
+            panel.Children.Add(new TextBlock { Text = title, FontSize = 23, FontWeight = FontWeights.SemiBold });
             panel.Children.Add(new TextBlock { Text = description, FontSize = 14, Opacity = .65, TextWrapping = TextWrapping.Wrap });
             var button = MakeButton(title, action, id); button.Content = panel; button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.HorizontalContentAlignment = HorizontalAlignment.Left; button.VerticalContentAlignment = VerticalAlignment.Center;
-            button.Padding = new Thickness(26); button.Height = 230; button.CornerRadius = new CornerRadius(18);
+            button.Padding = new Thickness(20); button.Height = 230; button.CornerRadius = new CornerRadius(18);
             return button;
         }
 

@@ -2,6 +2,7 @@
 $ErrorActionPreference='Stop'
 $taskRoot=Split-Path -Parent $PSScriptRoot
 $taskSource=[IO.File]::ReadAllText((Join-Path $taskRoot 'src/BiliXbox/Controls/LiveHubView.Categories.cs'))
+$taskSource+=[Environment]::NewLine+[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tests/DeviceLabel.Stubs.cs'))
 $taskSource+=[Environment]::NewLine+[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tests/LiveCategories.Tests.cs'))
 $taskProduction=[IO.File]::ReadAllText((Join-Path $taskRoot 'src/BiliXbox/Controls/LiveHubView.cs'))
 foreach($taskSignature in @('private async Task LoadRoomsAsync(int page)','private void UpdateBrowseActions()')){

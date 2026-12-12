@@ -31,7 +31,7 @@ function Test-Excluded([string]$Relative) {
 }
 
 $rootFiles = @('.gitignore', 'BiliXbox.sln', 'README.md', 'LICENSE', 'CHANGELOG.md', 'CONTRIBUTING.md', 'THIRD-PARTY-NOTICES.txt')
-$publicDocuments = @('docs/BUILDING.md', 'docs/TESTING.md', 'docs/CONTROLS.md', 'docs/STORE.md', 'docs/PLAYBACK-DIAGNOSTICS.md', 'docs/RELEASE-NOTES-1.0.2.md', 'docs/RELEASE-NOTES-1.0.3.md', 'docs/RELEASE-NOTES-1.0.4.md', 'docs/RELEASE-NOTES-1.0.5.md', 'docs/RELEASE-NOTES-1.0.6.md', 'docs/RELEASE-NOTES-1.0.7.md', 'docs/RELEASE-NOTES-1.0.8.md', 'docs/RELEASE-NOTES-1.0.9.md', 'docs/ACCELERATION-FIX-2026-11-17.md', 'docs/VIEWING-UPDATE-TESTING.md')
+$publicDocuments = @('docs/BUILDING.md', 'docs/TESTING.md', 'docs/CONTROLS.md', 'docs/STORE.md', 'docs/PLAYBACK-DIAGNOSTICS.md', 'docs/RELEASE-NOTES-1.0.2.md', 'docs/RELEASE-NOTES-1.0.3.md', 'docs/RELEASE-NOTES-1.0.4.md', 'docs/RELEASE-NOTES-1.0.5.md', 'docs/RELEASE-NOTES-1.0.6.md', 'docs/RELEASE-NOTES-1.0.7.md', 'docs/RELEASE-NOTES-1.0.8.md', 'docs/RELEASE-NOTES-1.0.9.md', 'docs/RELEASE-NOTES-1.0.10.md', 'docs/ACCELERATION-FIX-2026-11-17.md', 'docs/VIEWING-UPDATE-TESTING.md')
 $paths = [Collections.Generic.List[string]]::new()
 foreach ($relative in $rootFiles + $publicDocuments) {
     $path = Assert-WorkspacePath (Join-Path $workspace $relative)
@@ -43,6 +43,15 @@ $extensions = @{
     'src/BiliXbox' = @('.cs', '.xaml', '.csproj', '.appxmanifest', '.xml', '.resw', '.png')
     'tools' = @('.ps1', '.cs', '.js', '.xml', '.json', '.md')
     '.github' = @('.yml', '.yaml', '.md')
+}
+# DanmuDeck Relay (relay/android, relay/windows): only files tracked by git, so local
+# signing settings (keystore.properties, local.properties) and build output stay out.
+$relayFiles = @(& git -C $workspace ls-files -- relay)
+if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed for relay/.' }
+foreach ($relative in $relayFiles) {
+    if ([string]::IsNullOrWhiteSpace($relative) -or (Test-Excluded $relative)) { continue }
+    [void](Assert-WorkspacePath (Join-Path $workspace $relative))
+    $paths.Add($relative)
 }
 foreach ($base in $extensions.Keys) {
     $queue = [Collections.Generic.Queue[string]]::new()

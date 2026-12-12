@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BiliXbox.Controls;
 using BiliXbox.Models;
+using BiliXbox.Services;
 using Windows.Foundation;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -315,7 +316,7 @@ namespace BiliXbox
             _replyComposerTarget = item;
             string draft;
             ReplyCommentInput.Text = _replyDrafts.TryGetValue(item.Id, out draft) ? draft : "";
-            ReplyCommentInput.PlaceholderText = "回复 @" + item.Author + " · X 输入";
+            ReplyCommentInput.PlaceholderText = "回复 @" + item.Author + " · " + ControlHints.ReplyTargetInputSuffix;
         }
 
         private async void SendReplyComment_Click(object sender, RoutedEventArgs args)

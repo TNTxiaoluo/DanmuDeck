@@ -21,15 +21,22 @@ namespace BiliXbox
         private MediaPlayer _directCastPlayer;
         private bool _castResumeHooked;
 
+        // Retail Xbox does not let UWP apps accept inbound LAN connections, so on
+        // Xbox the local phone-cast receiver only runs in developer-mode test builds
+        // (Store builds cast through DanmuDeck Relay). Windows has no such limit:
+        // the receiver runs there in every build.
+        private static bool LanFeaturesAvailable => AppVersionInfo.IsTestBuild || DeviceLabel.IsDesktop;
+
         private async void StartCastReceiver()
         {
+            if (!LanFeaturesAvailable) return;
             if (!_castResumeHooked)
             {
                 _castResumeHooked = true;
                 // Suspension closes the console's sockets; listen again on resume.
                 Application.Current.Resuming += (s, e) => { var ignored = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => { StopCastReceiver(); StartCastReceiver(); }); };
             }
-            if (_disposed || _cast != null || !CastReceiver.Enabled) return;
+            if (_disposed || _cast != null || !CastReceiver.Enabled || RelayOnline) return;
             var receiver = new CastReceiver(HandleCastCommandAsync, ReadCastStatus);
             _cast = receiver;
             try { await receiver.StartAsync(); }
@@ -404,7 +411,7 @@ namespace BiliXbox
             var keys = new TextBlock
             {
                 FontSize = 18, Foreground = dim, HorizontalAlignment = HorizontalAlignment.Right,
-                Text = "A 暂停/继续    LB / ← 后退    RB / → 快进（按住连续）    X 弹幕    B 退出"
+                Text = ControlHints.CastPlayback
             };
             Grid.SetColumn(keys, 1);
             infoRow.Children.Add(time); infoRow.Children.Add(keys);

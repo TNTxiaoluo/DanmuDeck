@@ -1,4 +1,5 @@
 using System;
+using BiliXbox.Services;
 using Windows.Storage;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls.Primitives;
@@ -46,7 +47,7 @@ namespace BiliXbox
             _adjustingVolume = !_adjustingVolume;
             UpdateVolumeLabel();
             _playerUi.Touch(DateTimeOffset.UtcNow);
-            SetStatus(_adjustingVolume ? "左右调节视频音量 · A 或 B 返回底栏" : "视频音量已设置");
+            SetStatus(_adjustingVolume ? ControlHints.VolumeAdjust : "视频音量已设置");
         }
     }
 }

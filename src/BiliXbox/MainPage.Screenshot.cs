@@ -61,7 +61,8 @@ namespace BiliXbox
 
         private bool HandleScreenshotKey(VirtualKey key, bool repeat)
         {
-            if (key != VirtualKey.GamepadView && key != VirtualKey.NavigationView) return false;
+            // F12 is the keyboard shortcut on Windows PCs only.
+            if (key != VirtualKey.GamepadView && key != VirtualKey.NavigationView && !(key == VirtualKey.F12 && IsDesktop)) return false;
             // A View press can arrive as both the gamepad and the navigation key.
             var now = DateTimeOffset.UtcNow;
             if (repeat || _capturingScreenshot || now - _lastScreenshotKey < TimeSpan.FromMilliseconds(700)) return true;
@@ -106,16 +107,17 @@ namespace BiliXbox
                         shot = await EncodePageScreenshotAsync(image);
                     }
                     shot.FileName = ScreenshotStore.NewFileName(DateTimeOffset.Now);
-                    shot.File = await ScreenshotStore.SaveAsync(shot.Png, shot.FileName);
+                    string title = ScreenshotCapturesPlayback ? VideoTitle.Text : null;
+                    shot.File = await ScreenshotStore.SaveAsync(shot.Png, shot.FileName, title);
                 }
                 finally { if (busy) SetBusy(false); }
                 if (_disposed) return;
-                SetStatus("截图已保存");
                 bool keep = await ShowScreenshotDialogAsync(shot);
-                if (!keep)
+                if (keep) SetStatus("截图已保存到 个人中心 > 已保存的截图");
+                else
                 {
                     try { await shot.File.DeleteAsync(Windows.Storage.StorageDeleteOption.PermanentDelete); } catch (Exception) { }
-                    SetStatus("已放弃这张截图，按 View 键重新截图");
+                    SetStatus("已删除这张截图");
                 }
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
@@ -403,7 +405,7 @@ namespace BiliXbox
 
         // ---- Dialog -------------------------------------------------------
 
-        // Returns false when the user chose 重新截图 (discard this one).
+        // Returns false when the user chose 删除 (discard this one).
         private async Task<bool> ShowScreenshotDialogAsync(ScreenshotResult shot)
         {
             var light = new SolidColorBrush(Color.FromArgb(255, 0xF2, 0xF2, 0xF7));
@@ -417,13 +419,11 @@ namespace BiliXbox
             }
 
             // The dialog is laid out in window units (960 x 540 on Xbox), not
-            // in the page's 1280 x 720 Viewbox. The QR row has a fixed height
-            // and the preview takes what is left, so the row is never pushed
-            // out of the dialog's scroll area.
-            const double rowHeight = 96, spacing = 12;
+            // in the page's 1280 x 720 Viewbox.
+            const double infoHeight = 64, spacing = 12;
             var bounds = Window.Current.Bounds;
             double aspect = shot.Width / (double)Math.Max(1, shot.Height);
-            double previewHeight = Math.Max(120, Math.Min(360, bounds.Height - 240 - rowHeight - spacing));
+            double previewHeight = Math.Max(120, Math.Min(380, bounds.Height - 240 - infoHeight - spacing));
             double bodyWidth = Math.Max(460, Math.Min(Math.Min(640, bounds.Width - 200), previewHeight * aspect));
             previewHeight = Math.Min(previewHeight, bodyWidth / aspect);
             var body = new StackPanel { Spacing = spacing, Width = bodyWidth };
@@ -433,24 +433,11 @@ namespace BiliXbox
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Background = new ImageBrush { ImageSource = preview, Stretch = Stretch.Uniform }
             });
-            var qrImage = new Image { Stretch = Stretch.Uniform };
-            var qrBox = new Border
-            {
-                Width = rowHeight, Height = rowHeight, CornerRadius = new CornerRadius(8), Padding = new Thickness(5),
-                Background = new SolidColorBrush(Colors.White), Child = qrImage
-            };
-            var title = new TextBlock { Text = "手机扫码下载", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = light };
-            var lan = new TextBlock { Text = "请将手机与 Xbox 连接至同一局域网", FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap };
-            var size = new TextBlock { Text = shot.Width + " × " + shot.Height + " · PNG", FontSize = 12, Foreground = grey };
-            var texts = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-            texts.Children.Add(title); texts.Children.Add(lan); texts.Children.Add(size);
+            var texts = new StackPanel { Spacing = 4 };
+            texts.Children.Add(new TextBlock { Text = "保存后可在 个人中心 > 已保存的截图 查看" + (RelayLink.Supported ? "，也能在那里传到手机或电脑" : ""), FontSize = 14, Foreground = light, TextWrapping = TextWrapping.Wrap });
+            texts.Children.Add(new TextBlock { Text = shot.Width + " × " + shot.Height + " · PNG · 最多保留最近 " + ScreenshotStore.MaximumKept + " 张", FontSize = 12, Foreground = grey });
             if (shot.Notice.Length > 0) texts.Children.Add(new TextBlock { Text = shot.Notice, FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap, MaxLines = 2 });
-            var row = new Grid { ColumnSpacing = 16 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.Children.Add(qrBox);
-            Grid.SetColumn(texts, 1); row.Children.Add(texts);
-            body.Children.Add(row);
+            body.Children.Add(texts);
 
             var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             heading.Children.Add(new FontIcon { Glyph = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 20,
@@ -459,7 +446,7 @@ namespace BiliXbox
 
             var dialog = new ContentDialog
             {
-                Title = heading, Content = body, PrimaryButtonText = "重新截图", CloseButtonText = "完成",
+                Title = heading, Content = body, PrimaryButtonText = "删除", CloseButtonText = "保存",
                 DefaultButton = ContentDialogButton.None, RequestedTheme = ElementTheme.Dark, RequiresPointer = RequiresPointer.Never,
                 Background = new SolidColorBrush(Color.FromArgb(255, 0x18, 0x18, 0x1B)),
                 PrimaryButtonStyle = ScreenshotButtonStyle(Color.FromArgb(255, 0x33, 0x33, 0x36), Colors.White),
@@ -469,34 +456,17 @@ namespace BiliXbox
             dialog.CornerRadius = new CornerRadius(14);
             bool keep = true;
             dialog.PrimaryButtonClick += (s, e) => keep = false;
-            ScreenshotShareServer server = null;
-            bool closed = false;
-            dialog.Closed += (s, e) => { closed = true; _lastBack = DateTimeOffset.UtcNow; server?.Dispose(); };
-            dialog.Opened += async (s, e) =>
+            dialog.Closed += (s, e) => _lastBack = DateTimeOffset.UtcNow;
+            dialog.Opened += (s, e) =>
             {
-                // No DefaultButton (it would repaint 完成 in the accent colour);
-                // 完成 is focused here instead.
-                var close = FindDescendant<Button>(dialog, "CloseButton");
-                close?.Focus(FocusState.Keyboard);
-                var started = await ScreenshotShareServer.StartAsync(shot.Png, shot.FileName);
-                // The server lives only while the dialog is open.
-                if (closed) { started?.Dispose(); return; }
-                server = started;
-                if (server == null)
-                {
-                    qrBox.Visibility = Visibility.Collapsed;
-                    title.Text = "截图已保存在弹幕舱内";
-                    lan.Text = "未能开启局域网下载，请确认 Xbox 已连接到局域网。";
-                    return;
-                }
-                try { qrImage.Source = await RenderQrAsync(server.Url); }
-                catch (Exception ex) when (!(ex is OutOfMemoryException)) { PlaybackDiagnosticsLog.Record("screenshot-qr-failed hresult=" + ex.HResult.ToString("X8")); }
+                // No DefaultButton (it would repaint 保存 in the accent colour);
+                // 保存 is focused here instead.
+                FindDescendant<Button>(dialog, "CloseButton")?.Focus(FocusState.Keyboard);
             };
             _dialogOpen = true; _activeGeneralDialog = dialog; DisablePointerCursor();
             try { await dialog.ShowAsync(); }
             finally
             {
-                server?.Dispose();
                 _activeGeneralDialog = null; _dialogOpen = false;
                 if (!_disposed) { if (_watching && !_creatorVisible && !_libraryVisible) ShowControls(); RestoreNavigationFocus(); }
             }

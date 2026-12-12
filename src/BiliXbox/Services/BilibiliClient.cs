@@ -1310,7 +1310,7 @@ namespace BiliXbox.Services
                     if (outputModes.IsXbox && Str(track, "codecs").StartsWith("avc1.", StringComparison.OrdinalIgnoreCase)
                         && (Math.Max(width, height) > 1920 || Math.Min(width, height) > 1080))
                     {
-                        result.BlockedQualities[id] = "Xbox 的 H.264 播放上限为 1080P，需要可硬件解码的超高清播放源";
+                        result.BlockedQualities[id] = DeviceLabel.H264Limit;
                         result.RejectedTracks[track] = result.BlockedQualities[id]; deviceRejected.Add(track); continue;
                     }
                     if (!uhd && !hdr && !hevc && !av1) { result.Allowed.Add(track); continue; }
@@ -2383,7 +2383,7 @@ namespace BiliXbox.Services
                 case -404: message = "视频或内容不存在，可能已被删除。"; break;
                 // Region rights follow the console's own network exit, not the
                 // casting phone: a VPN on the phone does not change it.
-                case -10403: message = "该内容有地区限制，B站按 Xbox 当前网络所在地区判断为不可观看。手机开 VPN 不影响 Xbox，需要 Xbox 自己的网络位于可观看地区。"; break;
+                case -10403: message = DeviceLabel.RegionRestrictedMessage; break;
                 default: message = string.IsNullOrWhiteSpace(serverMessage) || serverMessage == "0"
                         ? "B站拒绝了该操作。" : serverMessage; break;
             }
