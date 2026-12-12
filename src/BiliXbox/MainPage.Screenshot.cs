@@ -434,7 +434,7 @@ namespace BiliXbox
                 Background = new ImageBrush { ImageSource = preview, Stretch = Stretch.Uniform }
             });
             var texts = new StackPanel { Spacing = 4 };
-            texts.Children.Add(new TextBlock { Text = "保存后可在 个人中心 > 已保存的截图 查看，也能在那里「传到手机」", FontSize = 14, Foreground = light, TextWrapping = TextWrapping.Wrap });
+            texts.Children.Add(new TextBlock { Text = "保存后可在 个人中心 > 已保存的截图 查看" + (RelayLink.Supported ? "，也能在那里传到手机或电脑" : ""), FontSize = 14, Foreground = light, TextWrapping = TextWrapping.Wrap });
             texts.Children.Add(new TextBlock { Text = shot.Width + " × " + shot.Height + " · PNG · 最多保留最近 " + ScreenshotStore.MaximumKept + " 张", FontSize = 12, Foreground = grey });
             if (shot.Notice.Length > 0) texts.Children.Add(new TextBlock { Text = shot.Notice, FontSize = 12, Foreground = grey, TextWrapping = TextWrapping.Wrap, MaxLines = 2 });
             body.Children.Add(texts);

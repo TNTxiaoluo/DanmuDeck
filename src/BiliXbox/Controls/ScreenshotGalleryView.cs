@@ -69,7 +69,7 @@ namespace BiliXbox.Controls
             _empty.Foreground = Secondary(); _empty.TextWrapping = TextWrapping.Wrap; _empty.TextAlignment = TextAlignment.Center;
             _empty.HorizontalAlignment = HorizontalAlignment.Center; _empty.VerticalAlignment = VerticalAlignment.Center; _empty.MaxWidth = 760;
             Grid.SetRow(_empty, 1); root.Children.Add(_empty);
-            _hint = Text("A 查看大图 · Y 全部删除 · 最多保留最近 " + ScreenshotStore.MaximumKept + " 张 · 大图里可「传到手机」（需配对 DanmuDeck Relay）", 15); _hint.Foreground = Secondary();
+            _hint = Text("A 查看大图 · Y 全部删除 · 最多保留最近 " + ScreenshotStore.MaximumKept + " 张" + (RelayLink.Supported ? " · 大图里可传到手机或电脑（需配对 DanmuDeck Relay）" : " · 截图保存在本机"), 15); _hint.Foreground = Secondary();
             Grid.SetRow(_hint, 2); root.Children.Add(_hint);
 
             _viewer = new Grid { Background = new SolidColorBrush(Color.FromArgb(250, 0, 0, 0)), Visibility = Visibility.Collapsed, Padding = new Thickness(24, 12, 24, 12), RowSpacing = 10 };
@@ -82,7 +82,8 @@ namespace BiliXbox.Controls
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
             _viewerPrevious = MakeButton("‹ 上一张", () => Step(-1));
             _viewerDelete = MakeButton("删除", DeleteCurrent);
-            _viewerSend = MakeButton("传到手机", SendCurrent);
+            _viewerSend = MakeButton(SendLabel, SendCurrent);
+            if (!RelayLink.Supported) _viewerSend.Visibility = Visibility.Collapsed;
             _viewerNext = MakeButton("下一张 ›", () => Step(1));
             _viewerClose = MakeButton("返回", () => CloseViewer());
             foreach (var button in new[] { _viewerPrevious, _viewerDelete, _viewerSend, _viewerNext, _viewerClose }) buttons.Children.Add(button);
@@ -208,7 +209,7 @@ namespace BiliXbox.Controls
             if (index < 0) index = row.Length - 1;
             // Skip 上一张 / 下一张 when they are disabled at either end.
             for (int next = index + step; next >= 0 && next < row.Length; next += step)
-                if (row[next].IsEnabled) { row[next].Focus(FocusState.Keyboard); return; }
+                if (row[next].IsEnabled && row[next].Visibility == Visibility.Visible) { row[next].Focus(FocusState.Keyboard); return; }
         }
 
         public bool Confirm()
@@ -257,6 +258,7 @@ namespace BiliXbox.Controls
             _viewerIndex = index; _index = index;
             _viewer.Visibility = Visibility.Visible;
             ResetDelete();
+            if (!_sending) _viewerSend.Content = SendLabel;
             _viewerClose.Focus(FocusState.Keyboard);
             await ShowViewerImageAsync();
         }
@@ -323,6 +325,9 @@ namespace BiliXbox.Controls
             await ShowViewerImageAsync();
         }
 
+        // 传到手机 / 传到电脑, after what the paired relay runs on.
+        private static string SendLabel => RelayLink.IsPaired ? "传到" + RelayLink.RelayDeviceWord : "传到手机";
+
         // 传到手机: through the paired DanmuDeck Relay (works on retail Xbox).
         private async void SendCurrent()
         {
@@ -331,8 +336,7 @@ namespace BiliXbox.Controls
             var link = RelayLink.Current;
             if (link == null || !link.Online)
             {
-                _viewerCaption.Text = link == null || !RelayLink.IsPaired ? RelayLink.NotPairedMessage
-                    : "手机上的 DanmuDeck Relay 不在线：请在手机上打开它，并连接到同一局域网。";
+                _viewerCaption.Text = link == null || !RelayLink.IsPaired ? RelayLink.NotPairedMessage : RelayLink.OfflineMessage;
                 return;
             }
             _sending = true;
@@ -341,9 +345,9 @@ namespace BiliXbox.Controls
             try { failure = await link.SendFileAsync(entry.File, entry.Title); }
             catch (Exception ex) when (!(ex is OutOfMemoryException)) { failure = "传输失败：" + ex.Message; }
             _sending = false;
-            _viewerSend.Content = "传到手机";
+            _viewerSend.Content = SendLabel;
             if (!ViewerOpen) return;
-            _viewerCaption.Text = failure ?? "已传到手机「" + RelayLink.PairedRelayName + "」，在 DanmuDeck Relay 的「截图」里查看";
+            _viewerCaption.Text = failure ?? "已传到" + RelayLink.RelayDeviceWord + "「" + RelayLink.PairedRelayName + "」，在 DanmuDeck Relay 的「截图」里查看";
         }
 
         private void ResetDelete() { _deleteArmed = DateTimeOffset.MinValue; _viewerDelete.Content = "删除"; }

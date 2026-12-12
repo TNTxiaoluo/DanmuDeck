@@ -23,7 +23,8 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.CircularProgressIndicator
 
-// First run / 添加设备: pick Xbox or Windows, then type the 6-digit code the
+// First run / 添加设备: straight to the Xbox code step (the choice of Windows was dropped:
+// 弹幕舱 for Windows needs no relay); type the 6-digit code the
 // console shows in the middle of its screen.
 class PairActivity : AppCompatActivity() {
     private lateinit var choose: View
@@ -79,7 +80,8 @@ class PairActivity : AppCompatActivity() {
         progress = findViewById(R.id.code_progress)
         buildDigits()
         findViewById<View>(R.id.choose_xbox).setOnClickListener { begin("xbox") }
-        findViewById<View>(R.id.choose_windows).setOnClickListener { begin("windows") }
+        // 弹幕舱 for Windows receives casts directly; only Xbox pairs with the relay.
+        findViewById<View>(R.id.choose_windows).visibility = View.GONE
         findViewById<MaterialButton>(R.id.code_back).setOnClickListener { back() }
         codeInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -96,6 +98,7 @@ class PairActivity : AppCompatActivity() {
             }
         })
         if (!RelayHub.running) RelayService.start(this)
+        if (target == null) begin("xbox")
     }
 
     override fun onStart() {
@@ -159,8 +162,7 @@ class PairActivity : AppCompatActivity() {
         target = null
         RelayHub.endPairing()
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(codeInput.windowToken, 0)
-        codeStep.visibility = View.GONE
-        choose.visibility = View.VISIBLE
+        finish()
     }
 
     private fun renderState() {

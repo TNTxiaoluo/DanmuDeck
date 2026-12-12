@@ -26,7 +26,7 @@ namespace BiliXbox.Services
         private const string EnabledKey = "relayReceiveEnabled";
         private const string DeviceIdKey = "relayDeviceId";
         private const string PairedIdKey = "relayPairedId";
-        private const string PairedNameKey = "relayPairedName";
+        private const string PairedNameKey = "relayPairedName", PairedPlatformKey = "relayPairedPlatform";
         private const string PairedAddressKey = "relayPairedAddress";
         private const string VaultResource = "DanmuDeck.Relay";
 
@@ -43,6 +43,10 @@ namespace BiliXbox.Services
             }
             set { try { ApplicationData.Current.LocalSettings.Values[EnabledKey] = value; } catch (Exception) { } }
         }
+
+        // Only Xbox uses the relay: retail Xbox cannot accept inbound LAN connections,
+        // while 弹幕舱 for Windows receives casts directly (CastReceiver).
+        internal static bool Supported => Platform == "xbox";
 
         internal static string Platform
         {
@@ -81,6 +85,10 @@ namespace BiliXbox.Services
 
         internal static string PairedRelayId => Setting(PairedIdKey);
         internal static string PairedRelayName => Setting(PairedNameKey);
+        // "android" or "windows" (relays before 0.2 did not say: android).
+        internal static string PairedRelayPlatform => Setting(PairedPlatformKey) == "windows" ? "windows" : "android";
+        // 手机 / 电脑: what the paired relay runs on, for messages and the 传到手机 button.
+        internal static string RelayDeviceWord => PairedRelayPlatform == "windows" ? "电脑" : "手机";
         internal static bool IsPaired => PairedRelayId.Length > 0;
 
         private static string DeviceName
@@ -129,6 +137,7 @@ namespace BiliXbox.Services
             ClearKeys();
             SetSetting(PairedIdKey, null);
             SetSetting(PairedNameKey, null);
+            SetSetting(PairedPlatformKey, null);
             SetSetting(PairedAddressKey, null);
         }
 
@@ -143,7 +152,7 @@ namespace BiliXbox.Services
         private MessageWebSocket _socket;
         private DataWriter _writer;
         private LinkState _state;
-        private string _relayId = "", _relayName = "", _relayAddress = "", _nonceD = "", _nonceR = "";
+        private string _relayId = "", _relayName = "", _relayAddress = "", _nonceD = "", _nonceR = "", _relayPlatform = "android";
         private int _relayPort;
         private string _code;
         private int _failures;
@@ -332,7 +341,7 @@ namespace BiliXbox.Services
             try { socket.Dispose(); } catch (Exception) { }
             PlaybackDiagnosticsLog.Record("relay-closed reason=" + reason);
             if (wasPairing) PairingClosed?.Invoke(reason == "pair-cancel" || reason == "pairing-cancelled" ? null
-                : reason == "pair-attempts" ? "配对码错误次数过多，请在手机上重新开始配对。" : "与手机的连接已断开。");
+                : reason == "pair-attempts" ? "配对码错误次数过多，请在 DanmuDeck Relay 里重新开始配对。" : "与 DanmuDeck Relay 的连接已断开。");
             if (wasOnline) StateChanged?.Invoke();
         }
 
@@ -369,7 +378,7 @@ namespace BiliXbox.Services
         // Returns null on success, otherwise a message for the user.
         internal async Task<string> SendFileAsync(Windows.Storage.StorageFile file, string title)
         {
-            if (!Online) return IsPaired ? "手机上的 DanmuDeck Relay 不在线：请在手机上打开它，并连接到同一局域网。" : NotPairedMessage;
+            if (!Online) return IsPaired ? OfflineMessage : NotPairedMessage;
             byte[] bytes;
             try
             {
@@ -392,14 +401,15 @@ namespace BiliXbox.Services
                     ok = await SendAsync(new JObject { ["t"] = "file_chunk", ["id"] = id, ["data"] = Convert.ToBase64String(bytes, offset, Math.Min(FileChunkBytes, bytes.Length - offset)) });
                 ok = ok && await SendAsync(new JObject { ["t"] = "file_end", ["id"] = id });
                 if (!ok) return "传输中断，请重试。";
-                if (await Task.WhenAny(ack.Task, Task.Delay(20000)) != ack.Task) return "手机没有确认收到，请在手机上查看。";
+                if (await Task.WhenAny(ack.Task, Task.Delay(20000)) != ack.Task) return RelayDeviceWord + "没有确认收到，请在 DanmuDeck Relay 里查看。";
                 PlaybackDiagnosticsLog.Record("relay-file-sent bytes=" + bytes.Length + " ok=" + ack.Task.Result);
-                return ack.Task.Result ? null : "手机保存失败，请检查手机存储空间。";
+                return ack.Task.Result ? null : RelayDeviceWord + "保存失败，请检查存储空间。";
             }
             finally { _fileAcks.TryRemove(id, out _); }
         }
 
-        internal const string NotPairedMessage = "需要先在安卓手机上安装 DanmuDeck Relay，并在 设置 > DanmuDeck Relay 投屏 与这台设备配对。";
+        internal const string NotPairedMessage = "需要先在安卓手机或 Windows 电脑上安装 DanmuDeck Relay，并在 设置 > DanmuDeck Relay 投屏 与这台设备配对。";
+        internal static string OfflineMessage => RelayDeviceWord + "上的 DanmuDeck Relay 不在线：请在" + RelayDeviceWord + "上打开它，并连接到同一局域网。";
 
         // The link that is running now (screens outside MainPage use it to send files).
         internal static RelayLink Current { get; private set; }
@@ -431,6 +441,7 @@ namespace BiliXbox.Services
                         if (_state != LinkState.Hello) return;
                         _nonceR = m.Value<string>("nonce") ?? "";
                         if (!string.IsNullOrWhiteSpace(m.Value<string>("relayName"))) _relayName = m.Value<string>("relayName");
+                        _relayPlatform = m.Value<string>("relayPlatform") ?? "android";
                         _code = code = RelayProtocol.PairingCode();
                         _failures = 0;
                         _state = LinkState.Pairing;
@@ -465,6 +476,7 @@ namespace BiliXbox.Services
                     SaveKey(relayId, key);
                     SetSetting(PairedIdKey, relayId);
                     SetSetting(PairedNameKey, relayName);
+                    lock (_sync) SetSetting(PairedPlatformKey, _relayPlatform);
                     SetSetting(PairedAddressKey, RelayAddress);
                     lock (_sync) { _state = LinkState.Online; _code = null; _backoff = TimeSpan.FromSeconds(1); }
                     Send(new JObject { ["t"] = "paired", ["mac"] = RelayProtocol.DeviceMac(key, nonceR, nonceD) });
@@ -507,6 +519,7 @@ namespace BiliXbox.Services
                         if (!string.IsNullOrWhiteSpace(m.Value<string>("relayName"))) _relayName = m.Value<string>("relayName");
                     }
                     SetSetting(PairedNameKey, RelayName);
+                    if (m.Value<string>("relayPlatform") is string platform && platform.Length > 0) SetSetting(PairedPlatformKey, platform);
                     PlaybackDiagnosticsLog.Record("relay-online address=" + RelayAddress);
                     Send(new JObject { ["t"] = "focus", ["foreground"] = _foreground });
                     StateChanged?.Invoke();

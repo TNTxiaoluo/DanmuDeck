@@ -24,7 +24,7 @@
     <string name="cancel">取消</string>
 
     <string name="howto_title">怎么投屏</string>
-    <string name="howto_text">1. 手机和 Xbox / 电脑连同一个局域网，弹幕舱保持打开。\n2. 在哔哩哔哩 App 的播放页点「投屏」，选择「我的小电视」。\n3. 也可以在哔哩哔哩 App 里点「分享」，选「投到弹幕舱」。</string>
+    <string name="howto_text">1. 手机和 Xbox 连同一个局域网，Xbox 上的弹幕舱保持打开。\n2. 在哔哩哔哩 App 的播放页点「投屏」，选择「我的小电视」。\n3. 也可以在哔哩哔哩 App 里点「分享」，选「投到弹幕舱」。</string>
     <string name="activity_title">最近活动</string>
     <string name="activity_empty">暂无</string>
 
@@ -42,7 +42,7 @@
     <string name="pair_wrong">配对码不对，还可以再试 %1$d 次</string>
     <string name="pair_reset">错误次数太多，弹幕舱会显示新的配对码</string>
     <string name="pair_success">已与「%1$s」配对</string>
-    <string name="pair_back">换一种设备</string>
+    <string name="pair_back">取消</string>
     <string name="pair_tip">没有弹出配对码？确认手机和设备在同一个 Wi-Fi，并且弹幕舱是最新测试版。</string>
 
     <string name="share_no_device">没有在线的弹幕舱，先打开 Xbox 或电脑上的弹幕舱</string>

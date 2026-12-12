@@ -10,8 +10,8 @@ using Windows.UI.Xaml.Media;
 
 namespace BiliXbox
 {
-    // 投屏 through the DanmuDeck Relay Android app (Services/RelayLink). Works on
-    // retail Xbox and in Store builds: the console only connects out to the phone.
+    // 投屏 through DanmuDeck Relay (Android or Windows; Services/RelayLink). Xbox only:
+    // works on retail Xbox and in Store builds, the console only connects out to the relay.
     public sealed partial class MainPage
     {
         private RelayLink _relay;
@@ -30,10 +30,10 @@ namespace BiliXbox
                 Window.Current.Activated += (s, e) => _relay?.SetForeground(e.WindowActivationState != CoreWindowActivationState.Deactivated);
                 Window.Current.VisibilityChanged += (s, e) => { if (!e.Visible) _relay?.SetForeground(false); };
             }
-            if (_disposed || _relay != null || !RelayLink.Enabled) return;
+            if (_disposed || _relay != null || !RelayLink.Enabled || !RelayLink.Supported) return;
             var link = new RelayLink(HandleCastCommandAsync, ReadCastStatus);
             link.PairingCodeShown += (code, name) => RunOnUi(() => ShowRelayPairingCode(code, name));
-            link.PairingSucceeded += name => RunOnUi(() => { CloseRelayPairingCode(); SetStatus("已与手机「" + name + "」配对，在哔哩哔哩 App 里投屏到「我的小电视」即可。"); });
+            link.PairingSucceeded += name => RunOnUi(() => { CloseRelayPairingCode(); SetStatus("已与" + RelayLink.RelayDeviceWord + "「" + name + "」配对，在哔哩哔哩 App 里投屏到「我的小电视」即可。"); });
             link.PairingClosed += reason => RunOnUi(() => { CloseRelayPairingCode(); if (!string.IsNullOrEmpty(reason)) SetStatus("配对没有完成：" + reason); });
             link.StateChanged += () => RunOnUi(OnRelayStateChanged);
             _relay = link;
@@ -94,13 +94,13 @@ namespace BiliXbox
             card.Children.Add(new TextBlock { Text = "配对 DanmuDeck Relay", FontSize = 34, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Center });
             card.Children.Add(new TextBlock
             {
-                Text = "手机「" + relayName + "」请求配对" + (RelayLink.Platform == "xbox" ? "这台 Xbox" : "这台电脑"),
+                Text = "「" + relayName + "」请求配对" + (RelayLink.Platform == "xbox" ? "这台 Xbox" : "这台电脑"),
                 FontSize = 20, Opacity = .8, Foreground = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0)
             });
             card.Children.Add(digits);
             card.Children.Add(new TextBlock
             {
-                Text = "在安卓手机的 DanmuDeck Relay 里输入这 6 位数字", FontSize = 24, Foreground = new SolidColorBrush(Colors.White),
+                Text = "在 DanmuDeck Relay 里输入这 6 位数字", FontSize = 24, Foreground = new SolidColorBrush(Colors.White),
                 HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap
             });
             card.Children.Add(new TextBlock

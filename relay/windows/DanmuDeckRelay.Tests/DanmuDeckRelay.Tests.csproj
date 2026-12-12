@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless end-to-end check of the relay core: a fake console pairs, reconnects,
+       answers a cast command and sends a screenshot; a fake phone casts over DLNA/NVA. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>DanmuDeck.Relay.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\BiliXbox\Services\RelayProtocol.cs" Link="Shared\RelayProtocol.cs" />
+    <Compile Include="..\DanmuDeckRelay\Store.cs;..\DanmuDeckRelay\RelayHub.cs;..\DanmuDeckRelay\RelayServer.cs;..\DanmuDeckRelay\Screenshots.cs;..\DanmuDeckRelay\NvaExt.cs;..\DanmuDeckRelay\NvaReceiver.cs;..\DanmuDeckRelay\RelayEngine.cs;..\DanmuDeckRelay\ShareLink.cs" />
+  </ItemGroup>
+</Project>

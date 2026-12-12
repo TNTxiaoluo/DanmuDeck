@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>DanmuDeck.Relay</RootNamespace>
+    <AssemblyName>DanmuDeckRelay</AssemblyName>
+    <Product>DanmuDeck Relay</Product>
+    <Version>0.1.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\relay.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same protocol code as the 弹幕舱 side. -->
+    <Compile Include="..\..\..\src\BiliXbox\Services\RelayProtocol.cs" Link="Shared\RelayProtocol.cs" />
+    <Resource Include="Assets\relay.ico" />
+  </ItemGroup>
+
+</Project>

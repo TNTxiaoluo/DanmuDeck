@@ -84,7 +84,7 @@ class RelayServer(port: Int) : WebSocketServer(InetSocketAddress(port)) {
             RelayHub.pairingTarget != null && RelayHub.pairingTarget == peer.platform -> {
                 peer.state = PeerState.PAIRING
                 peer.send(JSONObject().put("t", "pair_begin").put("nonce", peer.nonceR)
-                    .put("relayId", Store.relayId).put("relayName", Store.phoneName))
+                    .put("relayId", Store.relayId).put("relayName", Store.phoneName).put("relayPlatform", "android"))
                 RelayHub.record("${peer.name} 正在显示配对码")
                 RelayHub.pairEvent(PairEvent.Candidates(RelayHub.pairingCandidates()))
             }
@@ -108,7 +108,7 @@ class RelayServer(port: Int) : WebSocketServer(InetSocketAddress(port)) {
         for (other in RelayHub.peers) if (other !== peer && other.deviceId == peer.deviceId) try { other.socket.close() } catch (e: Exception) { }
         peer.state = PeerState.ONLINE
         if (pairing.name != peer.name) Store.rename(peer.deviceId, peer.name)
-        peer.send(JSONObject().put("t", "authed").put("relayName", Store.phoneName))
+        peer.send(JSONObject().put("t", "authed").put("relayName", Store.phoneName).put("relayPlatform", "android"))
         RelayHub.record("${peer.name} 已上线")
         RelayHub.changed()
     }
