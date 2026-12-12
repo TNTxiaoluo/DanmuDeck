@@ -44,6 +44,15 @@ $extensions = @{
     'tools' = @('.ps1', '.cs', '.js', '.xml', '.json', '.md')
     '.github' = @('.yml', '.yaml', '.md')
 }
+# DanmuDeck Relay (relay/android, relay/windows): only files tracked by git, so local
+# signing settings (keystore.properties, local.properties) and build output stay out.
+$relayFiles = @(& git -C $workspace ls-files -- relay)
+if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed for relay/.' }
+foreach ($relative in $relayFiles) {
+    if ([string]::IsNullOrWhiteSpace($relative) -or (Test-Excluded $relative)) { continue }
+    [void](Assert-WorkspacePath (Join-Path $workspace $relative))
+    $paths.Add($relative)
+}
 foreach ($base in $extensions.Keys) {
     $queue = [Collections.Generic.Queue[string]]::new()
     $queue.Enqueue((Join-Path $workspace $base))

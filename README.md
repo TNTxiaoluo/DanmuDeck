@@ -105,7 +105,7 @@ THIRD-PARTY-NOTICES.txt     第三方依赖声明
 pwsh -NoProfile -File tools/Package-Source.ps1
 ```
 
-导出脚本只收集公开源码和文档，校验文件哈希并生成独立清单。当前默认 ZIP 名称为 `DanmuCabin-1.0.10-source.zip`。ZIP 内的项目目录包含 `README.md`、`BiliXbox.sln`、`src/`、`tools/`、`docs/`、`.github/` 和 `.gitignore`。ZIP 可作为 GitHub Release 的源码附件。
+导出脚本只收集公开源码和文档，校验文件哈希并生成独立清单。当前默认 ZIP 名称为 `DanmuCabin-1.0.10-source.zip`。ZIP 内的项目目录包含 `README.md`、`BiliXbox.sln`、`src/`、`relay/`、`tools/`、`docs/`、`.github/` 和 `.gitignore`。ZIP 可作为 GitHub Release 的源码附件。
 
 源码包排除维护者的签名材料、账号数据、真实商店关联信息、构建产物及本机工具链；使用自己的证书和产品身份构建。构建与导出脚本不自动上传 GitHub 或提交商店。
 
