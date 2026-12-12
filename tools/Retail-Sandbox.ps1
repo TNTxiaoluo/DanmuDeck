@@ -248,7 +248,8 @@ function Invoke-Scenario($pkg) {
     Add-Result 'scan finds relay' $(if ($hit) { 'PASS' } else { 'FAIL' }) $hit
     if ($hit -match 'pairing-code') {
         Write-Host 'Manual step: type the code shown in the app into the relay.'
-        $hit = Wait-Log $pkg 'relay-online' 90 $t0
+        # A fresh pairing logs relay-paired; relay-online is the re-authentication.
+        $hit = Wait-Log $pkg 'relay-paired|relay-online' 90 $t0
         Add-Result 'pairing' $(if ($hit) { 'PASS' } else { 'FAIL' }) $hit
     }
 
