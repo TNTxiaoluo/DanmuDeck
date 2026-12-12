@@ -13,12 +13,12 @@ val releaseKeys = rootProject.file("keystore.properties").takeIf { it.isFile }?.
 
 android {
     namespace = "com.danmudeck.relay"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.danmudeck.relay"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 2
         versionName = "1.0.1"
     }
