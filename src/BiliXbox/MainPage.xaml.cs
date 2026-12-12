@@ -1341,7 +1341,7 @@ namespace BiliXbox
             }
         }
         private IReadOnlyList<PlaybackBufferRange> _seekBufferFractions = Array.Empty<PlaybackBufferRange>();
-        private readonly Brush _seekBufferBrush = AppTheme.Brush(255, 146, 164, 183);
+        private readonly Brush _seekBufferBrush = AppTheme.Fixed(255, 146, 164, 183);
 
         private void SetSeekBufferRanges(IEnumerable<PlaybackBufferRange> ranges, double duration)
         {

@@ -97,8 +97,9 @@
       <Button x:Name="PlayerSurface" Click="PlayerSurface_Click" IsTabStop="False" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" UseSystemFocusVisuals="False" AutomationProperties.Name="暂停或播放视频">
         <Button.Template><ControlTemplate TargetType="Button"><Grid Background="Transparent" /></ControlTemplate></Button.Template>
       </Button>
-      <!-- Buffering overlay: frosted dark pill centered over video. -->
-      <Border x:Name="BufferingOverlay" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{ThemeResource ThBD9000000}" CornerRadius="20" Padding="36,24" Visibility="Collapsed" IsHitTestVisible="False">
+      <!-- Buffering overlay: frosted dark pill centered over video (dark in
+           either interface theme, like everything drawn over the picture). -->
+      <Border x:Name="BufferingOverlay" RequestedTheme="Dark" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{ThemeResource ThBD9000000}" CornerRadius="20" Padding="36,24" Visibility="Collapsed" IsHitTestVisible="False">
         <StackPanel Spacing="12" HorizontalAlignment="Center">
           <ProgressRing x:Name="PlayerBusy" IsActive="False" Width="48" Height="48" Foreground="{ThemeResource ThBFFF2F2F7}" />
           <TextBlock x:Name="BufferingLabel" Text="正在加载视频…" FontSize="16" Foreground="{ThemeResource ThBFFF2F2F7}" HorizontalAlignment="Center" />
@@ -106,7 +107,7 @@
         </StackPanel>
       </Border>
       <!-- Playback error panel: same dark glass, wider. -->
-      <Border x:Name="ErrorPanel" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="680" Padding="32,28" CornerRadius="20" Background="{ThemeResource ThBE6000000}" Visibility="Collapsed">
+      <Border x:Name="ErrorPanel" RequestedTheme="Dark" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="680" Padding="32,28" CornerRadius="20" Background="{ThemeResource ThBE6000000}" Visibility="Collapsed">
         <StackPanel Spacing="18">
           <TextBlock x:Name="PlaybackError" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource ThBFFF2F2F7}" FontSize="18" />
           <!-- Paid-episode preview ended: B-coin balance and a QR code for the official purchase page. -->
@@ -123,7 +124,7 @@
           </StackPanel>
         </StackPanel>
       </Border>
-      <ContentControl x:Name="PlaybackChrome" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+      <ContentControl x:Name="PlaybackChrome" RequestedTheme="Dark" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
       <Grid>
         <!-- Top vignette -->
         <Border Height="180" VerticalAlignment="Top" IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="{ThemeResource ThCCC000000}" /><GradientStop Color="{ThemeResource ThC00000000}" Offset="1" /></LinearGradientBrush></Border.Background></Border>

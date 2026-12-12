@@ -111,22 +111,23 @@ namespace BiliXbox.Controls
             _watch.Children.Add(_surface);
             _overlay = new DanmakuOverlay(); _watch.Children.Add(_overlay);
             _overlay.RichContentFactory = LiveRichContent.Overlay;
-            _chrome = new Grid { Padding = new Thickness(44, 28, 44, 24), RowSpacing = 12 };
+            // Over the video: always the dark design, whatever the interface theme.
+            _chrome = new Grid { Padding = new Thickness(44, 28, 44, 24), RowSpacing = 12, RequestedTheme = ElementTheme.Dark };
             _chrome.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _chrome.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             _chrome.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _chrome.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _chrome.Background = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1),
-                GradientStops = { AppTheme.Stop(Color.FromArgb(190, 0, 0, 0), 0),
-                    AppTheme.Stop(Colors.Transparent, .3), AppTheme.Stop(Colors.Transparent, .65),
-                    AppTheme.Stop(Color.FromArgb(220, 0, 0, 0), 1) } };
+                GradientStops = { new GradientStop { Color = Color.FromArgb(190, 0, 0, 0), Offset = 0 },
+                    new GradientStop { Color = Colors.Transparent, Offset = .3 }, new GradientStop { Color = Colors.Transparent, Offset = .65 },
+                    new GradientStop { Color = Color.FromArgb(220, 0, 0, 0), Offset = 1 } } };
             var header = new Grid { ColumnSpacing = 18 };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             _leave = MakeButton("返回", () => LeaveRoom(), "LiveLeaveButton"); header.Children.Add(_leave);
-            var info = new StackPanel { Spacing = 5 }; _roomTitle = Text("直播间", 27, true); _roomTitle.TextTrimming = TextTrimming.CharacterEllipsis;
+            var info = new StackPanel { Spacing = 5 }; _roomTitle = Text("直播间", 27, true); _roomTitle.Foreground = AppTheme.Fixed(242, 255, 255, 255); _roomTitle.TextTrimming = TextTrimming.CharacterEllipsis;
             AutomationProperties.SetAutomationId(_roomTitle, "LiveRoomTitle");
-            _roomMeta = Text("", 15); _roomMeta.Foreground = Brush(200, 242, 242, 247); info.Children.Add(_roomTitle); info.Children.Add(_roomMeta);
+            _roomMeta = Text("", 15); _roomMeta.Foreground = AppTheme.Fixed(200, 242, 242, 247); info.Children.Add(_roomTitle); info.Children.Add(_roomMeta);
             Add(header, info, 0, 1); _chrome.Children.Add(header);
             var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
             _play = MakeButton("暂停", TogglePlayback, "LivePlayButton");
@@ -140,12 +141,12 @@ namespace BiliXbox.Controls
             Add(_chrome, controls, 2, 0);
             _watchNotice = Text(ControlHints.LivePanelNav, 13); _watchNotice.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetAutomationId(_watchNotice, "LiveWatchStatus");
-            _watchNotice.Foreground = Brush(190, 242, 242, 247); Add(_chrome, _watchNotice, 3, 0);
+            _watchNotice.Foreground = AppTheme.Fixed(190, 242, 242, 247); Add(_chrome, _watchNotice, 3, 0);
             _watch.Children.Add(_chrome);
-            var buffer = new StackPanel { Background = Brush(180, 0, 0, 0), Padding = new Thickness(28), CornerRadius = new CornerRadius(18),
+            var buffer = new StackPanel { Background = AppTheme.Fixed(180, 0, 0, 0), RequestedTheme = ElementTheme.Dark, Padding = new Thickness(28), CornerRadius = new CornerRadius(18),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 12, IsHitTestVisible = false };
             _loading = new ProgressRing { Width = 42, Height = 42, IsActive = false }; buffer.Children.Add(_loading);
-            var bufferText = Text("正在加载直播…", 18); bufferText.HorizontalAlignment = HorizontalAlignment.Center; buffer.Children.Add(bufferText);
+            var bufferText = Text("正在加载直播…", 18); bufferText.Foreground = AppTheme.Fixed(242, 255, 255, 255); bufferText.HorizontalAlignment = HorizontalAlignment.Center; buffer.Children.Add(bufferText);
             _loading.Tag = buffer; buffer.Visibility = Visibility.Collapsed; _watch.Children.Add(buffer);
 
             _drawer = new Grid { Width = 470, HorizontalAlignment = HorizontalAlignment.Right, Background = Brush(242, 0, 0, 0),
