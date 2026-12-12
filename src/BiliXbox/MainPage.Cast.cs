@@ -25,7 +25,7 @@ namespace BiliXbox
         // Xbox the local phone-cast receiver only runs in developer-mode test builds
         // (Store builds cast through DanmuDeck Relay). Windows has no such limit:
         // the receiver runs there in every build.
-        private static bool LanFeaturesAvailable => AppVersionInfo.IsTestBuild || DeviceLabel.IsDesktop;
+        private static bool LanFeaturesAvailable => !RetailSimulation.BlockListeners && (AppVersionInfo.IsTestBuild || DeviceLabel.IsDesktop);
 
         private async void StartCastReceiver()
         {

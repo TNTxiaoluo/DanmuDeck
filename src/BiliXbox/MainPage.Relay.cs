@@ -42,6 +42,7 @@ namespace BiliXbox
             link.StateChanged += () => IfCurrent(OnRelayStateChanged);
             _relay = link;
             await link.StartAsync();
+            if (RetailSimulation.ScanOnStart && !RelayLink.IsPaired && _relay == link) link.StartPairingScan();
         }
 
         private void StopRelayLink()

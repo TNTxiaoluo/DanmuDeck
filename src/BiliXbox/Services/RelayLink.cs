@@ -49,9 +49,9 @@ namespace BiliXbox.Services
 
         // Only Xbox uses the relay: retail Xbox cannot accept inbound LAN connections,
         // while 弹幕舱 for Windows receives casts directly (CastReceiver).
-        internal static bool Supported => !DeviceLabel.IsDesktop;
+        internal static bool Supported => !DeviceLabel.IsDesktop || RetailSimulation.ForceXbox;
 
-        internal static string Platform => DeviceLabel.IsDesktop ? "windows" : "xbox";
+        internal static string Platform => DeviceLabel.IsDesktop && !RetailSimulation.ForceXbox ? "windows" : "xbox";
 
         private static string Setting(string key)
         {
@@ -211,10 +211,9 @@ namespace BiliXbox.Services
             DatagramSocket ssdp = null;
             try
             {
-                // Test builds only: LocalState\relay-no-ssdp.flag skips multicast
-                // to reproduce a retail console in developer mode.
-                if (AppVersionInfo.IsTestBuild && await ApplicationData.Current.LocalFolder.TryGetItemAsync("relay-no-ssdp.flag") != null)
-                    throw new InvalidOperationException("ssdp disabled by relay-no-ssdp.flag");
+                // Test builds only (tools/Retail-Sandbox.ps1): a retail console
+                // never receives the multicast.
+                if (RetailSimulation.BlockMulticast) throw new InvalidOperationException("ssdp disabled by retail-sim.json");
                 ssdp = new DatagramSocket();
                 // Share udp/1900 with CastReceiver and the system's SSDP listener.
                 ssdp.Control.MulticastOnly = true;
