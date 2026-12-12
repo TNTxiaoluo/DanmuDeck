@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
             if (checked) RelayService.start(this) else RelayService.stop(this)
         }
         findViewById<MaterialButton>(R.id.add_device).setOnClickListener { startActivity(Intent(this, PairActivity::class.java)) }
+        findViewById<View>(R.id.screenshots_card).setOnClickListener { startActivity(Intent(this, ScreenshotsActivity::class.java)) }
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -119,6 +120,8 @@ class MainActivity : AppCompatActivity() {
             }
             devices.addView(row)
         }
+        val count = Screenshots.list().size
+        findViewById<TextView>(R.id.screenshots_count).text = if (count == 0) getString(R.string.screenshots_none) else getString(R.string.screenshots_count, count)
         activity.text = RelayHub.recent(8).joinToString("\n").ifEmpty { getString(R.string.activity_empty) }
     }
 }

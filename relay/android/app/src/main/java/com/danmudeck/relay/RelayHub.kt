@@ -66,6 +66,14 @@ object RelayHub {
     // files/relay.log: kept across logcat rotation for diagnostics (adb run-as).
     @Volatile var logFile: java.io.File? = null
 
+    // Set by the service: posts the 收到截图 notification.
+    @Volatile var onScreenshot: ((Screenshots.Shot) -> Unit)? = null
+
+    fun screenshotReceived(shot: Screenshots.Shot) {
+        onScreenshot?.invoke(shot)
+        main.post { for (l in listeners) l() }
+    }
+
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
     fun addPairListener(l: (PairEvent) -> Unit) = pairListeners.add(l)

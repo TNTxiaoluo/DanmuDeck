@@ -50,4 +50,19 @@
     <string name="share_unsupported">已收到 %1$s，暂不支持这种内容</string>
     <string name="share_not_found">分享的内容里没有找到视频链接</string>
     <string name="notification_permission">允许通知后，中转服务会常驻在通知栏</string>
+
+    <string name="channel_screenshots">收到的截图</string>
+    <string name="screenshot_received">收到来自 %1$s 的截图</string>
+    <string name="screenshots_title">截图</string>
+    <string name="screenshots_card">从弹幕舱传来的截图</string>
+    <string name="screenshots_count">共 %1$d 张</string>
+    <string name="screenshots_none">还没有收到截图</string>
+    <string name="screenshots_open">查看截图</string>
+    <string name="screenshots_empty">还没有截图。\n在弹幕舱的 个人中心 > 已保存的截图 里打开一张，选「传到手机」。</string>
+    <string name="screenshot_save">保存到相册</string>
+    <string name="screenshot_saved">已保存到 相册 / Pictures/DanmuDeck</string>
+    <string name="screenshot_save_failed">保存失败</string>
+    <string name="screenshot_share">分享</string>
+    <string name="screenshot_delete">删除</string>
+    <string name="screenshot_delete_confirm">删除这张截图？已保存到相册的不受影响。</string>
 </resources>

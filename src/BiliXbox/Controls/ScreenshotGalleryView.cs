@@ -15,7 +15,7 @@ using Windows.UI.Xaml.Media.Imaging;
 namespace BiliXbox.Controls
 {
     // 个人中心 > 已保存的截图: a grid of the screenshots kept on this device.
-    // A (or a click) opens one full screen; ←/→ switch pictures there. Delete
+    // A (or a click) opens one full screen; ←/→ move along its buttons. Delete
     // and 全部删除 ask for a second press within 4 seconds. Navigation is
     // driven by AccountLibraryView like the offline cache list.
     public sealed class ScreenshotGalleryView : UserControl
@@ -41,7 +41,8 @@ namespace BiliXbox.Controls
         private readonly Grid _viewer;
         private readonly Image _viewerImage = new Image { Stretch = Stretch.Uniform };
         private readonly TextBlock _viewerCaption, _viewerHint;
-        private readonly Button _viewerPrevious, _viewerDelete, _viewerNext, _viewerClose;
+        private readonly Button _viewerPrevious, _viewerDelete, _viewerSend, _viewerNext, _viewerClose;
+        private bool _sending;
         private DateTimeOffset _deleteArmed = DateTimeOffset.MinValue;
         private int _viewerIndex = -1;
 
@@ -68,7 +69,7 @@ namespace BiliXbox.Controls
             _empty.Foreground = Secondary(); _empty.TextWrapping = TextWrapping.Wrap; _empty.TextAlignment = TextAlignment.Center;
             _empty.HorizontalAlignment = HorizontalAlignment.Center; _empty.VerticalAlignment = VerticalAlignment.Center; _empty.MaxWidth = 760;
             Grid.SetRow(_empty, 1); root.Children.Add(_empty);
-            _hint = Text("A 查看大图 · Y 全部删除 · 最多保留最近 " + ScreenshotStore.MaximumKept + " 张，截图只保存在本机", 15); _hint.Foreground = Secondary();
+            _hint = Text("A 查看大图 · Y 全部删除 · 最多保留最近 " + ScreenshotStore.MaximumKept + " 张 · 大图里可「传到手机」（需配对 DanmuDeck Relay）", 15); _hint.Foreground = Secondary();
             Grid.SetRow(_hint, 2); root.Children.Add(_hint);
 
             _viewer = new Grid { Background = new SolidColorBrush(Color.FromArgb(250, 0, 0, 0)), Visibility = Visibility.Collapsed, Padding = new Thickness(24, 12, 24, 12), RowSpacing = 10 };
@@ -81,10 +82,11 @@ namespace BiliXbox.Controls
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
             _viewerPrevious = MakeButton("‹ 上一张", () => Step(-1));
             _viewerDelete = MakeButton("删除", DeleteCurrent);
+            _viewerSend = MakeButton("传到手机", SendCurrent);
             _viewerNext = MakeButton("下一张 ›", () => Step(1));
             _viewerClose = MakeButton("返回", () => CloseViewer());
-            foreach (var button in new[] { _viewerPrevious, _viewerDelete, _viewerNext, _viewerClose }) buttons.Children.Add(button);
-            _viewerHint = Text("←/→ 切换 · Y 删除 · B 返回", 14); _viewerHint.Foreground = Secondary(); _viewerHint.VerticalAlignment = VerticalAlignment.Center;
+            foreach (var button in new[] { _viewerPrevious, _viewerDelete, _viewerSend, _viewerNext, _viewerClose }) buttons.Children.Add(button);
+            _viewerHint = Text("←/→ 选择 · A 确认 · Y 删除 · B 返回", 14); _viewerHint.Foreground = Secondary(); _viewerHint.VerticalAlignment = VerticalAlignment.Center;
             buttons.Children.Add(_viewerHint);
             Grid.SetRow(buttons, 2); _viewer.Children.Add(buttons);
             Grid.SetRowSpan(_viewer, 3); root.Children.Add(_viewer);
@@ -173,9 +175,9 @@ namespace BiliXbox.Controls
         {
             if (ViewerOpen)
             {
-                if (direction == PlayerDirection.Left) Step(-1);
-                else if (direction == PlayerDirection.Right) Step(1);
-                else MoveViewerButton(direction == PlayerDirection.Down ? 1 : -1);
+                // ←/→ move along the button row; ↑/↓ stay in the viewer.
+                if (direction == PlayerDirection.Left) MoveViewerButton(-1);
+                else if (direction == PlayerDirection.Right) MoveViewerButton(1);
                 return true;
             }
             var focused = FocusManager.GetFocusedElement();
@@ -201,9 +203,12 @@ namespace BiliXbox.Controls
 
         private void MoveViewerButton(int step)
         {
-            var row = new[] { _viewerPrevious, _viewerDelete, _viewerNext, _viewerClose };
+            var row = new[] { _viewerPrevious, _viewerDelete, _viewerSend, _viewerNext, _viewerClose };
             int index = Array.IndexOf(row, FocusManager.GetFocusedElement() as Button);
-            row[Math.Max(0, Math.Min(row.Length - 1, (index < 0 ? 3 : index) + step))].Focus(FocusState.Keyboard);
+            if (index < 0) index = row.Length - 1;
+            // Skip 上一张 / 下一张 when they are disabled at either end.
+            for (int next = index + step; next >= 0 && next < row.Length; next += step)
+                if (row[next].IsEnabled) { row[next].Focus(FocusState.Keyboard); return; }
         }
 
         public bool Confirm()
@@ -214,6 +219,7 @@ namespace BiliXbox.Controls
                 if (focused == _viewerPrevious) Step(-1);
                 else if (focused == _viewerNext) Step(1);
                 else if (focused == _viewerDelete) DeleteCurrent();
+                else if (focused == _viewerSend) SendCurrent();
                 else CloseViewer();
                 return true;
             }
@@ -315,6 +321,29 @@ namespace BiliXbox.Controls
             _viewerIndex = _index = Math.Min(at, _tiles.Count - 1);
             _viewerClose.Focus(FocusState.Keyboard);
             await ShowViewerImageAsync();
+        }
+
+        // 传到手机: through the paired DanmuDeck Relay (works on retail Xbox).
+        private async void SendCurrent()
+        {
+            if (_sending || _viewerIndex < 0 || _viewerIndex >= _tiles.Count) return;
+            var entry = _tiles[_viewerIndex].Entry;
+            var link = RelayLink.Current;
+            if (link == null || !link.Online)
+            {
+                _viewerCaption.Text = link == null || !RelayLink.IsPaired ? RelayLink.NotPairedMessage
+                    : "手机上的 DanmuDeck Relay 不在线：请在手机上打开它，并连接到同一局域网。";
+                return;
+            }
+            _sending = true;
+            _viewerSend.Content = "正在传输…";
+            string failure;
+            try { failure = await link.SendFileAsync(entry.File, entry.Title); }
+            catch (Exception ex) when (!(ex is OutOfMemoryException)) { failure = "传输失败：" + ex.Message; }
+            _sending = false;
+            _viewerSend.Content = "传到手机";
+            if (!ViewerOpen) return;
+            _viewerCaption.Text = failure ?? "已传到手机「" + RelayLink.PairedRelayName + "」，在 DanmuDeck Relay 的「截图」里查看";
         }
 
         private void ResetDelete() { _deleteArmed = DateTimeOffset.MinValue; _viewerDelete.Content = "删除"; }

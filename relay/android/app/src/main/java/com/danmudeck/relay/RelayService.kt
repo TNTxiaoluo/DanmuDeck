@@ -65,6 +65,7 @@ class RelayService : Service() {
         val nva = NvaReceiver()
         receiver = nva
         RelayHub.onOnlineChanged = { online -> nva.setAdvertising(online) }
+        RelayHub.onScreenshot = { shot -> notifyScreenshot(shot) }
         nva.start()
         server = RelayServer(Protocol.WS_PORT).also { it.start() }
         announcer = Executors.newSingleThreadScheduledExecutor().also { it.scheduleWithFixedDelay({ announce() }, 0, 3, TimeUnit.SECONDS) }
@@ -80,6 +81,7 @@ class RelayService : Service() {
         RelayHub.removeListener(listener)
         RelayHub.running = false
         RelayHub.onOnlineChanged = null
+        RelayHub.onScreenshot = null
         announcer?.shutdownNow()
         try { announceSocket?.close() } catch (e: Exception) { }
         try { server?.stop(500) } catch (e: Exception) { }
@@ -129,6 +131,20 @@ class RelayService : Service() {
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .build()
+    }
+
+    private fun notifyScreenshot(shot: Screenshots.Shot) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel("screenshots", getString(R.string.channel_screenshots), NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(this, 1, Intent(this, ScreenshotsActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(this, "screenshots")
+            .setSmallIcon(R.drawable.ic_image)
+            .setContentTitle(getString(R.string.screenshot_received, shot.from))
+            .setContentText(shot.title.ifBlank { shot.file.name })
+            .setAutoCancel(true)
+            .setContentIntent(open)
+        Screenshots.thumbnail(shot.file, 512)?.let { builder.setLargeIcon(it).setStyle(NotificationCompat.BigPictureStyle().bigPicture(it).bigLargeIcon(null as android.graphics.Bitmap?)) }
+        try { manager.notify(1000 + (shot.time % 1000).toInt(), builder.build()) } catch (e: SecurityException) { }
     }
 
     private fun updateNotification() {

@@ -31,6 +31,7 @@ class RelayServer(port: Int) : WebSocketServer(InetSocketAddress(port)) {
     override fun onClose(conn: WebSocket, code: Int, reason: String?, remote: Boolean) {
         val peer = peer(conn) ?: return
         RelayHub.peers.remove(peer)
+        Screenshots.abortAll(peer)
         RelayHub.record("断开：${peer.name.ifEmpty { peer.address }}")
         if (peer.state == PeerState.PAIRING) RelayHub.pairEvent(PairEvent.Candidates(RelayHub.pairingCandidates()))
         RelayHub.changed()
@@ -134,6 +135,16 @@ class RelayServer(port: Int) : WebSocketServer(InetSocketAddress(port)) {
         when (m.optString("t")) {
             "ack" -> RelayHub.ack(m.optInt("id"), m.optBoolean("ok", true), m.optJSONObject("result"))
             "status" -> peer.status = m
+            "file_begin" -> if (!Screenshots.begin(peer, m)) peer.send(JSONObject().put("t", "file_saved").put("id", m.optInt("id")).put("ok", false))
+            "file_chunk" -> Screenshots.chunk(peer, m)
+            "file_end" -> {
+                val shot = Screenshots.end(peer, m)
+                peer.send(JSONObject().put("t", "file_saved").put("id", m.optInt("id")).put("ok", shot != null))
+                if (shot != null) {
+                    RelayHub.record("收到截图：${shot.file.name}（${peer.name}）")
+                    RelayHub.screenshotReceived(shot)
+                }
+            }
             "focus" -> {
                 if (m.optBoolean("foreground")) peer.foregroundAt = System.currentTimeMillis()
                 RelayHub.changed()

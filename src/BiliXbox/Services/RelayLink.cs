@@ -190,6 +190,7 @@ namespace BiliXbox.Services
             }
             _relayAddress = Setting(PairedAddressKey);
             _timer = new Timer(OnTick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            Current = this;
             PlaybackDiagnosticsLog.Record("relay-listening ssdp=" + (_ssdp != null) + " paired=" + IsPaired + " platform=" + Platform);
         }
 
@@ -197,6 +198,7 @@ namespace BiliXbox.Services
         {
             if (_disposed) return;
             _disposed = true;
+            if (Current == this) Current = null;
             var timer = _timer; _timer = null;
             try { timer?.Dispose(); } catch (Exception) { }
             var ssdp = _ssdp; _ssdp = null;
@@ -334,23 +336,73 @@ namespace BiliXbox.Services
             if (wasOnline) StateChanged?.Invoke();
         }
 
-        private async void Send(JObject message)
+        private async void Send(JObject message) => await SendAsync(message);
+
+        private async Task<bool> SendAsync(JObject message)
         {
             DataWriter writer;
             lock (_sync) writer = _writer;
-            if (writer == null) return;
+            if (writer == null) return false;
             await _write.WaitAsync();
             try
             {
                 writer.WriteString(message.ToString(Formatting.None));
                 await writer.StoreAsync();
+                return true;
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
                 PlaybackDiagnosticsLog.Record("relay-send-failed hresult=" + ex.HResult.ToString("X8"));
+                return false;
             }
             finally { _write.Release(); }
         }
+
+        // ------------------------------------------------------------ files
+
+        private const int FileChunkBytes = 192 * 1024;
+        private int _nextFileId;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<bool>> _fileAcks
+            = new System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<bool>>();
+
+        // Sends a screenshot to the phone, which keeps it in the relay app's 截图 page.
+        // Returns null on success, otherwise a message for the user.
+        internal async Task<string> SendFileAsync(Windows.Storage.StorageFile file, string title)
+        {
+            if (!Online) return IsPaired ? "手机上的 DanmuDeck Relay 不在线：请在手机上打开它，并连接到同一局域网。" : NotPairedMessage;
+            byte[] bytes;
+            try
+            {
+                var buffer = await Windows.Storage.FileIO.ReadBufferAsync(file);
+                bytes = new byte[buffer.Length];
+                using (var reader = DataReader.FromBuffer(buffer)) reader.ReadBytes(bytes);
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException)) { return "截图读取失败（" + ex.HResult.ToString("X8") + "）"; }
+            int id = Interlocked.Increment(ref _nextFileId);
+            var ack = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _fileAcks[id] = ack;
+            try
+            {
+                bool ok = await SendAsync(new JObject
+                {
+                    ["t"] = "file_begin", ["id"] = id, ["name"] = file.Name, ["mime"] = file.ContentType ?? "image/png", ["size"] = bytes.Length,
+                    ["title"] = title ?? "", ["taken"] = file.DateCreated.ToUnixTimeMilliseconds()
+                });
+                for (int offset = 0; ok && offset < bytes.Length; offset += FileChunkBytes)
+                    ok = await SendAsync(new JObject { ["t"] = "file_chunk", ["id"] = id, ["data"] = Convert.ToBase64String(bytes, offset, Math.Min(FileChunkBytes, bytes.Length - offset)) });
+                ok = ok && await SendAsync(new JObject { ["t"] = "file_end", ["id"] = id });
+                if (!ok) return "传输中断，请重试。";
+                if (await Task.WhenAny(ack.Task, Task.Delay(20000)) != ack.Task) return "手机没有确认收到，请在手机上查看。";
+                PlaybackDiagnosticsLog.Record("relay-file-sent bytes=" + bytes.Length + " ok=" + ack.Task.Result);
+                return ack.Task.Result ? null : "手机保存失败，请检查手机存储空间。";
+            }
+            finally { _fileAcks.TryRemove(id, out _); }
+        }
+
+        internal const string NotPairedMessage = "需要先在安卓手机上安装 DanmuDeck Relay，并在 设置 > DanmuDeck Relay 投屏 与这台设备配对。";
+
+        // The link that is running now (screens outside MainPage use it to send files).
+        internal static RelayLink Current { get; private set; }
 
         private void OnMessage(MessageWebSocket sender, MessageWebSocketMessageReceivedEventArgs args)
         {
@@ -468,6 +520,12 @@ namespace BiliXbox.Services
                     _pairCooldown = DateTimeOffset.UtcNow.AddSeconds(10);
                     Close("relay-unpaired", false);
                     StateChanged?.Invoke();
+                    break;
+                }
+                case "file_saved":
+                {
+                    TaskCompletionSource<bool> ack;
+                    if (_fileAcks.TryGetValue(m.Value<int>("id"), out ack)) ack.TrySetResult(m.Value<bool?>("ok") ?? true);
                     break;
                 }
                 case "cmd":
