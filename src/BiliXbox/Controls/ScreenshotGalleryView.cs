@@ -72,12 +72,13 @@ namespace BiliXbox.Controls
             _hint = Text("A 查看大图 · Y 全部删除 · 最多保留最近 " + ScreenshotStore.MaximumKept + " 张" + (RelayLink.Supported ? " · 大图里可传到手机或电脑（需配对 DanmuDeck Relay）" : " · 截图保存在本机"), 15); _hint.Foreground = Secondary();
             Grid.SetRow(_hint, 2); root.Children.Add(_hint);
 
-            _viewer = new Grid { Background = new SolidColorBrush(Color.FromArgb(250, 0, 0, 0)), Visibility = Visibility.Collapsed, Padding = new Thickness(24, 12, 24, 12), RowSpacing = 10 };
+            // Full-screen picture viewer: dark in either interface theme.
+            _viewer = new Grid { Background = new SolidColorBrush(Color.FromArgb(250, 0, 0, 0)), RequestedTheme = ElementTheme.Dark, Visibility = Visibility.Collapsed, Padding = new Thickness(24, 12, 24, 12), RowSpacing = 10 };
             _viewer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             _viewer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _viewer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _viewer.Children.Add(_viewerImage);
-            _viewerCaption = Text("", 17, true); _viewerCaption.HorizontalAlignment = HorizontalAlignment.Center; _viewerCaption.TextTrimming = TextTrimming.CharacterEllipsis;
+            _viewerCaption = Text("", 17, true); _viewerCaption.Foreground = AppTheme.Fixed(255, 242, 242, 247); _viewerCaption.HorizontalAlignment = HorizontalAlignment.Center; _viewerCaption.TextTrimming = TextTrimming.CharacterEllipsis;
             Grid.SetRow(_viewerCaption, 1); _viewer.Children.Add(_viewerCaption);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
             _viewerPrevious = MakeButton("‹ 上一张", () => Step(-1));
@@ -87,7 +88,7 @@ namespace BiliXbox.Controls
             _viewerNext = MakeButton("下一张 ›", () => Step(1));
             _viewerClose = MakeButton("返回", () => CloseViewer());
             foreach (var button in new[] { _viewerPrevious, _viewerDelete, _viewerSend, _viewerNext, _viewerClose }) buttons.Children.Add(button);
-            _viewerHint = Text("←/→ 选择 · A 确认 · Y 删除 · B 返回", 14); _viewerHint.Foreground = Secondary(); _viewerHint.VerticalAlignment = VerticalAlignment.Center;
+            _viewerHint = Text("←/→ 选择 · A 确认 · Y 删除 · B 返回", 14); _viewerHint.Foreground = AppTheme.Fixed(255, 142, 142, 147); _viewerHint.VerticalAlignment = VerticalAlignment.Center;
             buttons.Children.Add(_viewerHint);
             Grid.SetRow(buttons, 2); _viewer.Children.Add(buttons);
             Grid.SetRowSpan(_viewer, 3); root.Children.Add(_viewer);
@@ -137,7 +138,7 @@ namespace BiliXbox.Controls
                 BorderThickness = new Thickness(3), BorderBrush = new SolidColorBrush(Colors.Transparent), CornerRadius = new CornerRadius(14),
                 HorizontalContentAlignment = HorizontalAlignment.Left, UseSystemFocusVisuals = false, RequiresPointer = RequiresPointer.Never
             };
-            button.GotFocus += (s, e) => { button.BorderBrush = new SolidColorBrush(Colors.White); int i = _tiles.FindIndex(t => t.Button == button); if (i >= 0) _index = i; };
+            button.GotFocus += (s, e) => { button.BorderBrush = AppTheme.Brush(Colors.White); int i = _tiles.FindIndex(t => t.Button == button); if (i >= 0) _index = i; };
             button.LostFocus += (s, e) => button.BorderBrush = new SolidColorBrush(Colors.Transparent);
             button.Click += (s, e) => { int i = _tiles.FindIndex(t => t.Button == button); if (i >= 0) OpenViewer(i); };
             _ = LoadThumbAsync(entry, image);

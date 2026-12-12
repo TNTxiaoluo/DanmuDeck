@@ -16,14 +16,19 @@ namespace BiliXbox.Services
     internal static class AppTheme
     {
         private const string SettingKey = "appTheme";
-        private static readonly List<Tracked> _tracked = new List<Tracked>();
-        private static int _registrations;
+        // Strong references: a WeakReference to a XAML brush only holds its
+        // managed wrapper, which can be collected while the native brush is
+        // still painting an element, so a later theme switch missed it.
+        // Brushes are shared per design colour (nothing mutates them), which
+        // bounds the cache by the number of distinct colours.
+        private static readonly Dictionary<Color, SolidColorBrush> _brushes = new Dictionary<Color, SolidColorBrush>();
+        private static readonly List<Tracked> _stops = new List<Tracked>();
         private static AppThemeChoice? _choice;
         private static bool? _light;
 
         private struct Tracked
         {
-            public WeakReference<DependencyObject> Target;
+            public GradientStop Target;
             public Color Dark;
         }
 
@@ -78,30 +83,30 @@ namespace BiliXbox.Services
             _light = light;
             if (root != null) root.RequestedTheme = ElementTheme;
             if (!changed) return false;
-            for (int index = _tracked.Count - 1; index >= 0; --index)
-            {
-                DependencyObject target;
-                if (!_tracked[index].Target.TryGetTarget(out target)) { _tracked.RemoveAt(index); continue; }
-                var color = Map(_tracked[index].Dark);
-                if (target is SolidColorBrush brush) brush.Color = color;
-                else if (target is GradientStop stop) stop.Color = color;
-            }
+            foreach (var pair in _brushes) pair.Value.Color = Map(pair.Key);
+            foreach (var stop in _stops) stop.Target.Color = Map(stop.Dark);
             return true;
         }
 
         public static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => Brush(Color.FromArgb(a, r, g, b));
 
+        // Shared brush for a colour of the dark design, repainted on a theme
+        // switch. Do not change its Color: other elements use the same brush.
         public static SolidColorBrush Brush(Color dark)
         {
-            var brush = new SolidColorBrush(Map(dark));
-            Track(brush, dark);
+            SolidColorBrush brush;
+            if (!_brushes.TryGetValue(dark, out brush)) _brushes[dark] = brush = new SolidColorBrush(Map(dark));
             return brush;
         }
+
+        // Brushes for UI drawn over video (player chrome, live room): always
+        // the dark design, whatever the interface theme.
+        public static SolidColorBrush Fixed(byte a, byte r, byte g, byte b) => new SolidColorBrush(Color.FromArgb(a, r, g, b));
 
         public static GradientStop Stop(Color dark, double offset)
         {
             var stop = new GradientStop { Color = Map(dark), Offset = offset };
-            Track(stop, dark);
+            _stops.Add(new Tracked { Target = stop, Dark = dark });
             return stop;
         }
 
@@ -116,12 +121,6 @@ namespace BiliXbox.Services
             if (dictionaries.TryGetValue(IsLight ? "Light" : "Default", out value) && value is ResourceDictionary themed
                 && themed.TryGetValue(key, out value)) return value;
             return Application.Current.Resources[key];
-        }
-
-        private static void Track(DependencyObject target, Color dark)
-        {
-            if (++_registrations % 256 == 0) _tracked.RemoveAll(item => { DependencyObject alive; return !item.Target.TryGetTarget(out alive); });
-            _tracked.Add(new Tracked { Target = new WeakReference<DependencyObject>(target), Dark = dark });
         }
 
         // The dark design inverted for a light page. Neutral greys flip their
