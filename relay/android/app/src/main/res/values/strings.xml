@@ -10,7 +10,7 @@
     <string name="status_running">正在运行</string>
     <string name="status_stopped">未运行</string>
     <string name="status_detail_stopped">打开开关后，手机会作为弹幕舱的投屏中转。</string>
-    <string name="status_detail_waiting">没有在线的弹幕舱。打开 Xbox 或电脑上的弹幕舱，它会自动连上来。</string>
+    <string name="status_detail_waiting">没有在线的弹幕舱。打开 Xbox 上的弹幕舱，它会自动连上来。</string>
     <string name="status_detail_online">哔哩哔哩 App 里投屏到「我的小电视」，将在 %1$s 上播放。</string>
 
     <string name="devices_title">已配对的设备</string>
@@ -43,9 +43,9 @@
     <string name="pair_reset">错误次数太多，弹幕舱会显示新的配对码</string>
     <string name="pair_success">已与「%1$s」配对</string>
     <string name="pair_back">取消</string>
-    <string name="pair_tip">没有弹出配对码？确认手机和设备在同一个 Wi-Fi，并且弹幕舱是最新测试版。</string>
+    <string name="pair_tip">没有弹出配对码？确认手机和设备在同一个 Wi-Fi，并且弹幕舱是最新版。</string>
 
-    <string name="share_no_device">没有在线的弹幕舱，先打开 Xbox 或电脑上的弹幕舱</string>
+    <string name="share_no_device">没有在线的弹幕舱，先打开 Xbox 上的弹幕舱</string>
     <string name="share_sent">已发送到 %1$s：%2$s</string>
     <string name="share_unsupported">已收到 %1$s，暂不支持这种内容</string>
     <string name="share_not_found">分享的内容里没有找到视频链接</string>
