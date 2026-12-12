@@ -46,16 +46,9 @@ namespace BiliXbox.Services
 
         // Only Xbox uses the relay: retail Xbox cannot accept inbound LAN connections,
         // while 弹幕舱 for Windows receives casts directly (CastReceiver).
-        internal static bool Supported => Platform == "xbox";
+        internal static bool Supported => !DeviceLabel.IsDesktop;
 
-        internal static string Platform
-        {
-            get
-            {
-                try { return Windows.System.Profile.AnalyticsInfo.VersionInfo.DeviceFamily == "Windows.Xbox" ? "xbox" : "windows"; }
-                catch (Exception) { return "windows"; }
-            }
-        }
+        internal static string Platform => DeviceLabel.IsDesktop ? "windows" : "xbox";
 
         private static string Setting(string key)
         {

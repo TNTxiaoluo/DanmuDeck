@@ -54,10 +54,6 @@ namespace BiliXbox.Services
 
         internal static string UndecodableTag => $"  ·  这台{Machine}无法解码";
 
-        internal static string LanHint => $"请将手机与{Name}连接至同一局域网";
-
-        internal static string LanFailureHint => $"未能开启局域网下载，请确认{Name}已连接到局域网。";
-
         internal static string BackgroundAudioNotice => $"后台音频开启后，回到{Home}或切换应用继续收听。系统退出或终止应用后停止。";
 
         internal static string ScaledSdrNotice => $"\n正在使用 4K 视频源 · 按{System}当前分辨率输出";
@@ -96,7 +92,7 @@ namespace BiliXbox.Services
 
         internal static string LoginVerificationBack => IsDesktop ? "" : "按 B 或";
 
-        internal static string ImageViewer => IsDesktop ? "双击放大 / 还原 · ← / → 换图 · 拖动移动 · Esc 返回评论" : "A 放大 / 还原 · LB / RB 换图 · 右摇杆移动 · B 返回评论";
+        internal static string ImageViewer => IsDesktop ? "Enter 放大 / 还原 · ← / → 换图 · Esc 返回评论" : "A 放大 / 还原 · LB / RB 换图 · 右摇杆移动 · B 返回评论";
 
         internal static string CommentReader => IsDesktop ? "↑ / ↓ / 滚轮 阅读全文 · Enter 查看图片 / 选择操作 · Esc 返回" : "↑ / ↓ 阅读全文 · A 查看图片 / 选择操作 · B 返回";
 
@@ -104,25 +100,25 @@ namespace BiliXbox.Services
 
         internal static string CreatorHubCompose => IsDesktop ? "方向键 / 鼠标选择 · Enter 确认 · Esc 返回 · 点「写评论」发动态评论" : "左摇杆 / 方向键选择 · A 确认 · B 返回 · X 写动态评论";
 
-        internal static string CreatorHubReplyTarget => IsDesktop ? "Enter 选择图片或赞踩 · 点「回复」回复选中的用户 · Esc 返回" : "A 选择图片或赞踩 · X 回复选中的用户 · B 返回";
+        internal static string CreatorHubReplyTarget => IsDesktop ? "Enter 选择图片或赞踩 · Esc 返回" : "A 选择图片或赞踩 · X 回复选中的用户 · B 返回";
 
-        internal static string CreatorHubReplyCurrent => IsDesktop ? "Enter 选择操作 · 点「回复」回复当前用户。" : "A 选择操作 · X 回复当前用户。";
+        internal static string CreatorHubReplyCurrent => IsDesktop ? "Enter 选择操作。" : "A 选择操作 · X 回复当前用户。";
 
         internal static string CreatorHubRepliesNav => IsDesktop
-            ? "方向键 / 鼠标选择 · Enter 选择图片 / 赞踩 · 点「回复」回复当前用户 · Esc 返回评论"
+            ? "方向键 / 鼠标选择 · Enter 选择图片 / 赞踩 · Esc 返回评论"
             : "方向键选择 · A 选择图片 / 赞踩 · X 回复当前用户 · B 返回评论";
 
         internal static string CreatorHubDetailNav => IsDesktop
-            ? "方向键 / 鼠标选择 · Enter 查看评论和回复 · 点「写评论」评论动态 · 点「回复」回复用户 · Esc 返回动态"
+            ? "方向键 / 鼠标选择 · Enter 查看评论和回复 · 点「写评论」评论动态 · Esc 返回动态"
             : "方向键选择 · A 查看评论和回复 · X 评论动态 · LB+X 回复用户 · B 返回动态";
 
         internal static string LiveCategories => IsDesktop ? "上下选择 · Enter 查看分区 / 确认分类 · 左右切换 · Esc 返回" : "上下选择 · A 查看分区 / 确认分类 · 左右切换 · B 返回";
 
         internal static string LivePanelNav => IsDesktop
-            ? "方向键 / 鼠标选择 · Enter 确认 · ↑↓滚动面板 · Esc 隐藏控件 / 返回"
+            ? "方向键 / 鼠标选择 · Enter 确认 · 滚轮滚动面板 · Esc 隐藏控件 / 返回"
             : "左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回";
 
-        internal static string LiveChatScroll => IsDesktop ? "↑↓滚动消息，方向键上下阅读，点击输入框编写弹幕。" : "右摇杆滚动消息，方向键上下阅读，向左编写弹幕。";
+        internal static string LiveChatScroll => IsDesktop ? "滚轮滚动消息，方向键上下阅读，点击输入框编写弹幕。" : "右摇杆滚动消息，方向键上下阅读，向左编写弹幕。";
 
         internal static string DanmakuSettingsToggle => IsDesktop ? "Enter 切换选项，即时生效并自动保存 · Esc 返回。" : "A 切换选项，即时生效并自动保存 · B 返回。";
 
@@ -132,7 +128,7 @@ namespace BiliXbox.Services
 
         internal static string ThemePreviewSelect => IsDesktop ? " · 单击选用" : " · 按 A 选用";
 
-        internal static string AppearanceNavBar => IsDesktop ? "导航栏 · Enter 显示/隐藏 · 点击箭头调整顺序" : "导航栏 · A 显示/隐藏 · LB 上移 · RB 下移";
+        internal static string AppearanceNavBar => IsDesktop ? "导航栏 · Enter 显示/隐藏 · PageUp 上移 · PageDown 下移" : "导航栏 · A 显示/隐藏 · LB 上移 · RB 下移";
 
         internal static string Confirm => IsDesktop ? "Enter 确认" : "A 确认";
 
@@ -141,16 +137,16 @@ namespace BiliXbox.Services
         internal static string AppearanceSections => IsDesktop ? "点击切换分区" : "LB / RB 分区";
 
         internal static string CastPlayback => IsDesktop
-            ? "空格 暂停/继续    ← 后退    → 快进（按住连续）    点击 弹幕    Esc 退出"
+            ? "空格 / 单击 暂停/继续    ← 后退    → 快进    弹幕开关在手机上    Esc 退出"
             : "A 暂停/继续    LB / ← 后退    RB / → 快进（按住连续）    X 弹幕    B 退出";
 
         internal static string MessageOpenBack => IsDesktop ? " · Enter 打开 · Esc 返回" : " · A 打开 · B 返回";
 
         internal static string MessageInput => IsDesktop ? "点击输入框输入消息…" : "按 A 输入消息…";
 
-        internal static string StickerSwitch => IsDesktop ? "  ·  点击切换表情包" : "  ·  LB / RB 切换表情包";
+        internal static string StickerSwitch => IsDesktop ? "  ·  PageUp / PageDown 切换表情包" : "  ·  LB / RB 切换表情包";
 
-        internal static string MessageRecall => IsDesktop ? "↑↓ 选择消息 · 右键撤回自己 2 分钟内的消息" : "↑↓ 选择消息 · A / X 撤回自己 2 分钟内的消息";
+        internal static string MessageRecall => IsDesktop ? "↑↓ 选择消息 · 在自己 2 分钟内的消息上按 Enter 或单击可撤回" : "↑↓ 选择消息 · A / X 撤回自己 2 分钟内的消息";
 
         internal static string PausedPagination => IsDesktop
             ? "点击切换分页 · 左右选择 · Enter 确认（标签上按 Enter 搜索）· ↑ 回到分页标签 · Esc 返回"
@@ -164,19 +160,19 @@ namespace BiliXbox.Services
 
         internal static string EpisodeOrderToggle => IsDesktop ? "（单击切换）" : "（按 A 切换）";
 
-        internal static string VolumeAdjust => IsDesktop ? "↑↓调节视频音量 · Enter 或 Esc 返回底栏" : "左右调节视频音量 · A 或 B 返回底栏";
+        internal static string VolumeAdjust => IsDesktop ? "← / → 调节视频音量 · Enter 或 Esc 返回底栏" : "左右调节视频音量 · A 或 B 返回底栏";
 
         internal static string BackKey => IsDesktop ? "Esc" : "B";
 
         internal static string HelpHeading => IsDesktop ? "键盘 / 鼠标操作" : "手柄操作";
 
         internal static string HelpBody => IsDesktop
-            ? "方向键 / 鼠标：移动焦点\nEnter / 单击：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nEsc：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\n点击弹幕入口：发弹幕　Ctrl+F：搜索\nF11 / 双击：全屏；截图请用系统截图工具\n首页点击分区标签：切换分区；播放器 ← / →：前后 5 秒\nAlt+Enter / F11：全屏；Shift：简介 / 选集\n↑↓：滚动列表 / 聊天\n\n"
-            : "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\nView（视图键）：截图，用手机扫码保存\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n首页按住 LB 再按上：打开播放历史\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n";
+            ? "方向键 / 鼠标：移动焦点\nEnter / 单击：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页；点击分区标签切换分区\n播放器：空格 播放 / 暂停；← / → 快退快进，按住 → 2 倍速；滚轮调节音量\n控制栏：左右选按钮；上进进度条，再上到顶栏；下返回\nShift：简介 / 选集\nEsc：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nCtrl+F：搜索　F12：截图（个人中心 > 已保存的截图）\nF11 / Alt+Enter / 双击画面：全屏\nPageUp / PageDown：面板里的上移 / 下移、切换表情包\n滚轮：滚动列表 / 聊天\n\n"
+            : "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\nView（视图键）：截图（个人中心 > 已保存的截图，可传到手机）\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n首页按住 LB 再按上：打开播放历史\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n";
 
         internal static string ReleaseNotesScroll => IsDesktop ? "更新日志 · ↑↓ / 滚轮滚动 · Esc 关闭" : "更新日志 · ↑↓ / 右摇杆滚动 · B 关闭";
 
-        internal static string PlayerHintDesktop => "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    Shift 简介 / 选集    ↑↓ 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏";
+        internal static string PlayerHintDesktop => "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    Shift 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏    F12 截图";
 
         internal static string PlayerHintGamepadPlayback => "A 播放 / 暂停    左摇杆 / 方向键选择    B 返回    X 发弹幕    Y 搜索    View 截图";
 
@@ -186,7 +182,7 @@ namespace BiliXbox.Services
 
         internal static string ProfileHint => IsDesktop ? "点击查看主页" : "A 查看主页";
 
-        internal static string VolumeEditHint => IsDesktop ? "↑↓调节音量 · Esc 返回" : "左右调节音量 · B 返回";
+        internal static string VolumeEditHint => IsDesktop ? "← / → 调节音量 · Esc 返回" : "左右调节音量 · B 返回";
 
         internal static string AutoNextCancelHint => IsDesktop ? "按 Esc 取消" : "按 B 取消";
 
@@ -204,7 +200,7 @@ namespace BiliXbox.Services
             ? "Enter 图片 / 互动 · ← / → 选择 · Esc 返回楼层 · 点「回复」回复"
             : "A 图片 / 互动 · ← / → 选择 · B 返回楼层 · X 回复";
 
-        internal static string VolumeAutomationName => IsDesktop ? "视频音量，↑↓调节" : "视频音量，按 A 后左右调节，B 退出";
+        internal static string VolumeAutomationName => IsDesktop ? "视频音量，按 Enter 后左右调节，Esc 退出" : "视频音量，按 A 后左右调节，B 退出";
 
         internal static string SpeedAutomationName => IsDesktop ? "播放倍速，按住 → 临时 2 倍速" : "播放倍速，按住 RT 临时 2 倍速";
 

@@ -94,7 +94,7 @@ namespace BiliXbox
             card.Children.Add(new TextBlock { Text = "配对 DanmuDeck Relay", FontSize = 34, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Center });
             card.Children.Add(new TextBlock
             {
-                Text = "「" + relayName + "」请求配对" + (RelayLink.Platform == "xbox" ? "这台 Xbox" : "这台电脑"),
+                Text = "「" + relayName + "」请求配对这台 Xbox",
                 FontSize = 20, Opacity = .8, Foreground = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0)
             });
             card.Children.Add(digits);
