@@ -5,9 +5,15 @@
     // Add the new version here with every Store release.
     internal static class ReleaseNotes
     {
-        internal static readonly string[] Versions = { "1.0.10", "1.0.9", "1.0.8", "1.0.7", "1.0.6", "1.0.5", "1.0.4" };
+        internal static readonly string[] Versions = { "1.0.12", "1.0.10", "1.0.9", "1.0.8", "1.0.7", "1.0.6", "1.0.5", "1.0.4" };
         internal static readonly string[][] Items =
         {
+            new[]
+            {
+                "零售模式的 Xbox 现在可以通过 DanmuDeck Relay 投屏。打开“个人中心 → 设置”后，弹幕舱会自动扫描局域网里的中转，在电脑或安卓手机的中转上点“添加设备”，电视上就会弹出六位配对码。扫不到时，可以选“手动连接中转”，输入中转设备的局域网 IPv4 地址。配对成功后弹幕舱会记住地址，下次启动自动重连。",
+                "设置中新增连接状态和错误提示。配对码显示期间，手柄操作不会再误触下方的设置，按 B 可以取消。",
+                "修复浅色模式下个人中心、播放历史、UP 主页、直播和离线缓存等页面文字看不清、两侧出现白边的问题。播放页和直播间的控制栏在浅色模式下保持深色。",
+            },
             new[]
             {
                 "新增 DanmuDeck Relay 投屏，Xbox 正式版也能用手机投屏了：在安卓手机或 Windows 电脑上安装 DanmuDeck Relay（在弹幕舱的 GitHub 发布页下载），点“添加设备”并输入 Xbox 上弹出的 6 位配对码；之后在手机哔哩哔哩 App 播放页点“投屏”选择“我的小电视”，就会在 Xbox 上播放，手机可暂停、拖动进度、切换清晰度和开关弹幕。",

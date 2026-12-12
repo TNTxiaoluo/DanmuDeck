@@ -242,7 +242,7 @@ function Invoke-Scenario($pkg) {
     Write-Host ''
     $hit = Wait-Log $pkg 'relay-scan-sweep' 30 $t0
     Add-Result 'LAN sweep (outbound TCP 9959)' $(if ($hit) { 'PASS' } else { 'FAIL' }) $hit
-    Write-Host 'Manual step: on the relay tap 添加设备 → Xbox (the app keeps scanning for 60 s).'
+    Write-Host 'Manual step: on the relay tap 添加设备 → Xbox (the app keeps scanning).'
     Write-Host 'Waiting up to 90 s for a pairing code or an existing pairing to come online...'
     $hit = Wait-Log $pkg 'relay-pairing-code-shown|relay-online' 90 $t0
     Add-Result 'scan finds relay' $(if ($hit) { 'PASS' } else { 'FAIL' }) $hit

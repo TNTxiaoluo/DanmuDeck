@@ -2,7 +2,7 @@
 
 开发测试签名和正式商店身份采用独立流程。开源代码不包含发布者的私钥、真实商店关联文件或既有商店上传包。
 
-本次准备送审版本为 `1.0.10`，包版本为 `1.0.10.0`。配套测试版显示 `1.0.10b`。 [1.0.10 发布说明](RELEASE-NOTES-1.0.10.md)
+本次准备送审版本为 `1.0.12`，包版本为 `1.0.12.0`。配套测试版显示 `1.0.12b`。 [1.0.12 发布说明](RELEASE-NOTES-1.0.12.md)
 
 ## 配置自己的产品身份
 
@@ -25,7 +25,7 @@ Copy-Item -LiteralPath tools/Package.StoreAssociation.example.xml -Destination t
 按 [BUILDING.md](BUILDING.md) 安装工具后执行：
 
 ```powershell
-pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Package.StoreAssociation.xml -Version 1.0.10.0 -Msix
+pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Package.StoreAssociation.xml -Version 1.0.12.0 -Msix
 ```
 
 工具使用微软 MSBuild 的 `StoreUpload` 模式，在隔离副本中覆盖商店身份、显示名称和版本，输出到 `artifacts/StoreUpload/`。指定 `-Msix` 时生成包含 `.msix` 和调试符号的 `.msixupload`。构建同时校验包身份、版本、品牌资源、符号及数据块。
@@ -40,12 +40,14 @@ pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Pa
 
 ### Relay 首次配对与零售实机验证
 
-商店版 `1.0.10` 首次配对依赖 Xbox 收到 Relay 发往 `239.255.255.250:1900` 的 UDP 组播，随后 Xbox 主动连接 `ws://<中转 IPv4>:9959/dd`。开发中的「手动连接中转」允许 Xbox 直接发起该连接，仍需六位码认证，操作见[中转配对](../README.md#xbox-投屏与中转配对)。
+商店版 `1.0.10` 首次配对依赖 Xbox 收到 Relay 发往 `239.255.255.250:1900` 的 UDP 组播，零售 Xbox 收不到，随后才由 Xbox 主动连接 `ws://<中转 IPv4>:9959/dd`。从 `1.0.12` 起，打开设置时 Xbox 用主动 TCP 连接扫描本网段 9959 端口（`RelayLink` 网段扫描，设置页打开期间每 3 秒一轮，离开设置页即停），找到等待配对的中转就直接弹出六位码；扫不到时可「手动连接中转」。两种方式仍需六位码认证，操作见[中转配对](../README.md#xbox-投屏与中转配对)。电脑上可用 `tools/Retail-Sandbox.ps1` 模拟零售环境（关闭组播、入站防火墙拦截、挂起/终止、断网）。
 
-**手动连接仍待零售 Xbox 实机验证。** Xbox Edge 访问同一地址的 HTTP 服务返回 404 只能说明浏览器能到达该端口。Windows 本机回环测试也无法确认零售应用的局域网权限和 WebSocket 握手。送审前请在零售 Xbox 上分别搭配 Windows、安卓 Relay 核对以下项目。
+**手动连接已由用户在零售 Xbox 上验证可用；网段扫描已在电脑模拟零售环境中验证，仍待零售 Xbox 实机验证。** Xbox Edge 访问同一地址的 HTTP 服务返回 404 只能说明浏览器能到达该端口。Windows 本机回环测试也无法确认零售应用的局域网权限和 WebSocket 握手。送审前请在零售 Xbox 上分别搭配 Windows、安卓 Relay 核对以下项目。
 
 - [ ] 首次配对时，保留自动发现路径，在能收到组播的环境中确认 Xbox 自动显示配对码。
-- [ ] 无历史配对且收不到组播时，在 Relay 点「添加设备」，从 Xbox 手动输入中转 IPv4，确认 Xbox 显示六位码。
+- [ ] 无历史配对且收不到组播时，打开 Xbox 设置后在 Relay 点「添加设备」，确认 Xbox 不填 IP 也在几秒内显示六位码（网段扫描）。
+- [x] 无历史配对且收不到组播时，在 Relay 点「添加设备」，从 Xbox 手动输入中转 IPv4，确认 Xbox 显示六位码。
+- [ ] 配对后更换中转 IP（重连 Wi-Fi），重启弹幕舱，确认 Xbox 扫描后自动重连到新地址。
 - [ ] 输错配对码或按 B 取消时，确认没有保存新配对。重试并输入正确配对码后，确认两端均显示在线。
 - [ ] 验证手机能发现投屏目标、开始播放和暂停。重启弹幕舱并保持中转地址不变，确认没有组播时也能自动重连。
 

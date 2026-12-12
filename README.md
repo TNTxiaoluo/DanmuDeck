@@ -44,7 +44,7 @@
 让 Xbox、手机和运行 DanmuDeck Relay 的设备连到同一局域网。在 Xbox 弹幕舱的「个人中心 → 设置」里确认「DanmuDeck Relay 投屏」已开启。
 
 1. 在[安卓手机](relay/android/README.md)或 [Windows 电脑](relay/windows/README.md)上打开 Relay，记下首页显示的局域网 IPv4 地址。点「添加设备」，保持配对窗口打开。
-2. 打开弹幕舱的「设置」，Xbox 会自动扫描同一网段的 TCP 9959，找到等待配对的中转就弹出配对码（扫描持续约一分钟，也可选「扫描局域网中转」重新开始）。如果扫不到，选「手动连接中转」，只填运行 Relay 的手机或电脑的 IPv4 地址，例如 `192.168.1.20`，无需填写端口。**自动扫描和手动连接目前仅在开发版本中提供，商店版 1.0.10 没有这两项。**
+2. 打开弹幕舱的「设置」，Xbox 会自动扫描同一网段的 TCP 9959，找到等待配对的中转就弹出配对码（设置页开着就一直扫描，也可选「停止扫描」/「扫描局域网中转」）。如果扫不到，选「手动连接中转」，只填运行 Relay 的手机或电脑的 IPv4 地址，例如 `192.168.1.20`，无需填写端口。**自动扫描和手动连接从商店版 1.0.12 起提供。**
 3. 把 Xbox 显示的 6 位配对码输入 Relay。配对成功后，Xbox 会记住中转地址。等 Relay 显示 Xbox 在线，再打开手机哔哩哔哩 App 的「投屏」，选择「我的小电视」或名称带有「云视听小电视-Xbox」的设备。
 
 ## 快速开始
@@ -113,7 +113,7 @@ THIRD-PARTY-NOTICES.txt     第三方依赖声明
 pwsh -NoProfile -File tools/Package-Source.ps1
 ```
 
-导出脚本只收集公开源码和文档，校验文件哈希并生成独立清单。当前默认 ZIP 名称为 `DanmuCabin-1.0.10-source.zip`。ZIP 内的项目目录包含 `README.md`、`BiliXbox.sln`、`src/`、`relay/`、`tools/`、`docs/`、`.github/` 和 `.gitignore`。ZIP 可作为 GitHub Release 的源码附件。
+导出脚本只收集公开源码和文档，校验文件哈希并生成独立清单。当前默认 ZIP 名称为 `DanmuCabin-1.0.12-source.zip`。ZIP 内的项目目录包含 `README.md`、`BiliXbox.sln`、`src/`、`relay/`、`tools/`、`docs/`、`.github/` 和 `.gitignore`。ZIP 可作为 GitHub Release 的源码附件。
 
 源码包排除维护者的签名材料、账号数据、真实商店关联信息、构建产物及本机工具链；使用自己的证书和产品身份构建。构建与导出脚本不自动上传 GitHub 或提交商店。
 

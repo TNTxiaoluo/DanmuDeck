@@ -340,9 +340,9 @@ namespace BiliXbox.Services
         // ------------------------------------------------------------ LAN scan
 
         // The settings panel is open and no relay is online: sweep the subnet
-        // every 3 s for up to a minute, so opening 「添加设备」 on the relay
-        // a few seconds later still pops the code here.
-        internal void StartPairingScan() => StartScan(TimeSpan.FromSeconds(60), false);
+        // every 3 s until the panel closes (StopScan), so opening 「添加设备」
+        // on the relay at any time still pops the code here.
+        internal void StartPairingScan() => StartScan(Timeout.InfiniteTimeSpan, false);
 
         internal void StopScan()
         {
@@ -372,7 +372,8 @@ namespace BiliXbox.Services
             }
             ScanStatus = reconnectOnly ? "" : "正在扫描局域网里的中转…";
             StateChanged?.Invoke();
-            _ = ScanAsync(scan, DateTimeOffset.UtcNow + duration, reconnectOnly);
+            var until = duration == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : DateTimeOffset.UtcNow + duration;
+            _ = ScanAsync(scan, until, reconnectOnly);
         }
 
         private async Task ScanAsync(CancellationTokenSource scan, DateTimeOffset until, bool reconnectOnly)
