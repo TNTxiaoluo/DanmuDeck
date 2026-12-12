@@ -1991,6 +1991,7 @@ namespace BiliXbox
         private async void Back_Requested(object sender, BackRequestedEventArgs e)
         {
             if (_disposed) return;
+            if (HandleRelayPairingKey(VirtualKey.GamepadB)) { e.Handled = true; return; }
             if (_dialogOpen)
             {
                 e.Handled = true;

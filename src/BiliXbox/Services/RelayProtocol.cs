@@ -17,6 +17,36 @@ namespace BiliXbox.Services
     {
         internal const string NotifyType = "urn:danmudeck:relay:1";
         internal const int MaxPairAttempts = 5;
+        internal const int RelayPort = 9959;
+
+        // A manual connection accepts only canonical private IPv4 addresses.
+        // Never allow URI components, hostnames or alternate numeric notations.
+        internal static bool IsLanAddress(string address)
+        {
+            if (string.IsNullOrEmpty(address) || address.Length > 15) return false;
+            string[] parts = address.Split('.');
+            if (parts.Length != 4) return false;
+            var octets = new byte[4];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                if (part.Length == 0 || part.Length > 3 || (part.Length > 1 && part[0] == '0')) return false;
+                foreach (char c in part) if (c < '0' || c > '9') return false;
+                if (!byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out octets[i])) return false;
+            }
+            return octets[0] == 10 || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
+                || (octets[0] == 192 && octets[1] == 168);
+        }
+
+        // A manually entered address has no SSDP identity. Both Relay 1.0.0
+        // implementations supply it in pair_begin, before the PIN is shown.
+        internal static bool IsPairingIdentity(string advertisedId, string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length > 64) return false;
+            foreach (char c in id)
+                if (!(c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '-' || c == '_')) return false;
+            return string.IsNullOrEmpty(advertisedId) || advertisedId == id;
+        }
 
         internal static string Nonce()
         {

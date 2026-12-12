@@ -39,6 +39,14 @@
   />
 </a>
 
+## Xbox 投屏与中转配对
+
+让 Xbox、手机和运行 DanmuDeck Relay 的设备连到同一局域网。在 Xbox 弹幕舱的「个人中心 → 设置」里确认「DanmuDeck Relay 投屏」已开启。
+
+1. 在[安卓手机](relay/android/README.md)或 [Windows 电脑](relay/windows/README.md)上打开 Relay，记下首页显示的局域网 IPv4 地址。点「添加设备」，保持配对窗口打开。
+2. 如果 Xbox 没有自动显示配对码，可在弹幕舱的「设置」里选「手动连接中转」，只填运行 Relay 的手机或电脑的 IPv4 地址，例如 `192.168.1.20`，无需填写端口。**手动连接目前仅在开发版本中提供，商店版 1.0.10 没有此选项。**
+3. 把 Xbox 显示的 6 位配对码输入 Relay。配对成功后，Xbox 会记住中转地址。等 Relay 显示 Xbox 在线，再打开手机哔哩哔哩 App 的「投屏」，选择「我的小电视」或名称带有「云视听小电视-Xbox」的设备。
+
 ## 快速开始
 
 需要 Windows、**Visual Studio 2022 UWP 开发工具**（C# UWP、.NET Native）、**Windows 10 SDK 10.0.19041.0** 和 **PowerShell 7**。

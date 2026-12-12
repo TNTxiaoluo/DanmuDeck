@@ -49,7 +49,7 @@ namespace BiliXbox
         {
             get
             {
-                if (!_gamepadStarted || _disposed || !_gamepadWindowActive || !_gamepadWindowVisible ||
+                if (!_gamepadStarted || _disposed || _relayPairingLayer != null || !_gamepadWindowActive || !_gamepadWindowVisible ||
                     (_dialogOpen && !OwnsTvPanelNavigation) || _inputPaneVisible || IsNativeGamepadEditorActive) return false;
                 return _activeGamepad != null && _gamepadCount > 0;
             }
@@ -319,6 +319,7 @@ namespace BiliXbox
 
         private bool DispatchPlayerGamepadKey(VirtualKey key, bool repeat)
         {
+            if (HandleRelayPairingKey(key)) return true;
             if (IsTvPanelOpen) return HandleTvPanelKey(key, repeat);
             ReconcileHomeScrollBeforeNavigation();
             if (_liveVisible) return DispatchLiveSectionKey(key, repeat);

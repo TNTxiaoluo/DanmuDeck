@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using BiliXbox.Services;
 using Windows.System;
 using Windows.UI;
@@ -18,6 +20,7 @@ namespace BiliXbox
         private bool _relayHooks;
         private Grid _relayPairingLayer;
         private DispatcherTimer _relayPairingTimeout;
+        private Action _refreshRelaySettings;
 
         private async void StartRelayLink()
         {
@@ -32,10 +35,11 @@ namespace BiliXbox
             }
             if (_disposed || _relay != null || !RelayLink.Enabled || !RelayLink.Supported) return;
             var link = new RelayLink(HandleCastCommandAsync, ReadCastStatus);
-            link.PairingCodeShown += (code, name) => RunOnUi(() => ShowRelayPairingCode(code, name));
-            link.PairingSucceeded += name => RunOnUi(() => { CloseRelayPairingCode(); SetStatus("已与" + RelayLink.RelayDeviceWord + "「" + name + "」配对，在哔哩哔哩 App 里投屏到「我的小电视」即可。"); });
-            link.PairingClosed += reason => RunOnUi(() => { CloseRelayPairingCode(); if (!string.IsNullOrEmpty(reason)) SetStatus("配对没有完成：" + reason); });
-            link.StateChanged += () => RunOnUi(OnRelayStateChanged);
+            void IfCurrent(Action action) => RunOnUi(() => { if (_relay == link) action(); });
+            link.PairingCodeShown += (code, name) => IfCurrent(() => ShowRelayPairingCode(code, name));
+            link.PairingSucceeded += name => IfCurrent(() => { CloseRelayPairingCode(); SetStatus("已与" + RelayLink.RelayDeviceWord + "「" + name + "」配对，在哔哩哔哩 App 里投屏到「我的小电视」即可。"); });
+            link.PairingClosed += reason => IfCurrent(() => { CloseRelayPairingCode(); if (!string.IsNullOrEmpty(reason)) SetStatus("配对没有完成：" + reason); });
+            link.StateChanged += () => IfCurrent(OnRelayStateChanged);
             _relay = link;
             await link.StartAsync();
         }
@@ -59,6 +63,7 @@ namespace BiliXbox
         private void OnRelayStateChanged()
         {
             if (_disposed) return;
+            _refreshRelaySettings?.Invoke();
             if (RelayOnline) { if (_cast != null) { PlaybackDiagnosticsLog.Record("cast-local-paused reason=relay-online"); StopCastReceiver(); } }
             else if (_cast == null && LanFeaturesAvailable && CastReceiver.Enabled) StartCastReceiver();
         }
@@ -66,17 +71,106 @@ namespace BiliXbox
         private string RelayStateText()
         {
             if (!RelayLink.Enabled) return "已关闭";
-            if (!RelayLink.IsPaired) return "尚未配对";
             var link = _relay;
-            string name = "「" + RelayLink.PairedRelayName + "」";
-            if (link == null) return name + " · 未启动";
-            return name + (link.Online ? " · 在线（" + link.RelayAddress + "）" : " · 离线") + (link.Failure.Length > 0 ? " · " + link.Failure : "");
+            if (link == null) return "中转接收未启动";
+            if (link.Online) return "已连接「" + RelayLink.PairedRelayName + "」 · " + link.RelayAddress;
+            string stage = link.ConnectionStage;
+            if (stage.Length > 0) return stage;
+            if (link.Failure.Length > 0) return link.Failure;
+            if (link.DiscoveryFailure.Length > 0) return link.DiscoveryFailure;
+            return RelayLink.IsPaired ? "「" + RelayLink.PairedRelayName + "」离线 · 等待重连" : "尚未配对 · 等待发现中转";
+        }
+
+        private void AddManualRelayControls(StackPanel panel, List<Button> rows, Button relayRow, Func<bool> enabled, Action refreshPairing)
+        {
+            string address = RelayLink.LastPairedAddress;
+            bool pending = false;
+            var input = new Grid();
+            var status = new TextBlock { FontSize = 17, TextWrapping = TextWrapping.Wrap };
+            Button edit = null, connect = null;
+            edit = CreateTvPanelRow("手动连接中转", () => { _ = EditAsync(); });
+            connect = CreateTvPanelRow("连接", () => { _ = ConnectAsync(); });
+            input.Children.Add(edit);
+            panel.Children.Add(new TextBlock { Text = DeviceLabel.RelayNotice, FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(input);
+            panel.Children.Add(connect);
+            panel.Children.Add(status);
+            rows.Add(edit);
+            rows.Add(connect);
+
+            void Refresh()
+            {
+                refreshPairing();
+                bool show = enabled() && RelayLink.Enabled && !RelayOnline;
+                var focused = Windows.UI.Xaml.Input.FocusManager.GetFocusedElement();
+                if (!show && (focused == edit || focused == connect)) FocusGamepadControl(relayRow);
+                edit.IsEnabled = show && !pending;
+                input.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                connect.Visibility = show && address.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                connect.Content = pending ? "取消连接" : "连接 " + address;
+                status.Text = enabled() != RelayLink.Enabled ? "请保存设置使更改生效。" : RelayStateText();
+            }
+            _refreshRelaySettings = Refresh;
+            Refresh();
+
+            async Task EditAsync()
+            {
+                if (pending || _activeInlineTextInput != null) return;
+                var editor = new TextBox
+                {
+                    Text = address, PlaceholderText = "中转 IPv4，例如 192.168.1.20", MaxLength = 64,
+                    FontSize = 20, MinHeight = 56, Padding = new Thickness(16, 10, 16, 10),
+                    IsSpellCheckEnabled = false, IsTextPredictionEnabled = false
+                };
+                input.Children.Add(editor);
+                edit.Visibility = Visibility.Collapsed;
+                bool submit;
+                try { submit = await ShowInlineTextInputAsync(editor, true); }
+                finally
+                {
+                    input.Children.Remove(editor);
+                    edit.Visibility = Visibility.Visible;
+                    // The native keyboard can consume the remote's confirm release.
+                    _tvPanelGate?.KeyUp();
+                }
+                if (!IsTvPanelOpen || _disposed || _refreshRelaySettings != Refresh) return;
+                address = editor.Text.Trim();
+                Refresh();
+                if (RelayOnline) { FocusGamepadControl(relayRow); return; }
+                FocusGamepadControl(address.Length > 0 ? connect : edit);
+                if (submit && address.Length > 0 && _relayPairingLayer == null) await ConnectAsync();
+            }
+
+            async Task ConnectAsync()
+            {
+                var link = _relay;
+                if (link == null || !enabled()) { Refresh(); return; }
+                if (pending) { link.CancelManualConnect(); return; }
+                if (!RelayProtocol.IsLanAddress(address))
+                {
+                    status.Text = "请填写局域网 IPv4，例如 192.168.1.20，不带端口。";
+                    FocusGamepadControl(edit);
+                    status.StartBringIntoView();
+                    return;
+                }
+                pending = true;
+                Refresh();
+                string error;
+                try { error = await link.ConnectManualAsync(address); }
+                catch (Exception ex) { error = "连接失败（" + ex.HResult.ToString("X8") + "），请重试。"; }
+                finally { pending = false; }
+                if (_disposed || _refreshRelaySettings != Refresh || _relay != link) return;
+                Refresh();
+                if (error != null) status.Text = error;
+                status.StartBringIntoView();
+            }
         }
 
         // ------------------------------------------------------------ pairing code
 
         private void ShowRelayPairingCode(string code, string relayName)
         {
+            _activeInlineTextInput?.Cancel();
             CloseRelayPairingCode();
             var digits = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 14, Margin = new Thickness(0, 28, 0, 28) };
             foreach (char c in code)
@@ -135,16 +229,18 @@ namespace BiliXbox
 
         private void CancelRelayPairing()
         {
+            _lastBack = DateTimeOffset.UtcNow;
             CloseRelayPairingCode();
             _relay?.CancelPairing();
         }
 
-        // B / Esc dismisses the code (checked before any other key handling).
+        // The code covers a live settings panel. Never send A or navigation
+        // through to the controls beneath it.
         private bool HandleRelayPairingKey(VirtualKey key)
         {
             if (_relayPairingLayer == null) return false;
-            if (key == VirtualKey.GamepadB || key == VirtualKey.Escape || key == VirtualKey.NavigationCancel) { CancelRelayPairing(); return true; }
-            return false;
+            if (key == VirtualKey.GamepadB || key == VirtualKey.Escape || key == VirtualKey.NavigationCancel) CancelRelayPairing();
+            return true;
         }
     }
 }

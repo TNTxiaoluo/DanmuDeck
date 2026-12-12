@@ -38,6 +38,17 @@ pwsh -NoProfile -File tools/Build-StoreUpload.ps1 -StoreAssociationPath tools/Pa
 
 手机投屏（SSDP udp 1900、HTTP tcp 9958）需要接收局域网入站连接。清单同时声明 `privateNetworkClientServer` 和 `internetClientServer`：Xbox 零售模式下网络可能被归为公用网络，只有前者时手机无法发现设备（开发者模式下网络隔离较宽松，不会暴露此问题）。实测零售 Xbox 即使声明两者仍不接收入站连接，因此商店版在 Xbox 上隐藏本机投屏，改由弹幕舱主动连接 DanmuDeck Relay（`relay/`，安卓或 Windows）中转；Windows 上的商店版照常在本机接收投屏。
 
+### Relay 首次配对与零售实机验证
+
+商店版 `1.0.10` 首次配对依赖 Xbox 收到 Relay 发往 `239.255.255.250:1900` 的 UDP 组播，随后 Xbox 主动连接 `ws://<中转 IPv4>:9959/dd`。开发中的「手动连接中转」允许 Xbox 直接发起该连接，仍需六位码认证，操作见[中转配对](../README.md#xbox-投屏与中转配对)。
+
+**手动连接仍待零售 Xbox 实机验证。** Xbox Edge 访问同一地址的 HTTP 服务返回 404 只能说明浏览器能到达该端口。Windows 本机回环测试也无法确认零售应用的局域网权限和 WebSocket 握手。送审前请在零售 Xbox 上分别搭配 Windows、安卓 Relay 核对以下项目。
+
+- [ ] 首次配对时，保留自动发现路径，在能收到组播的环境中确认 Xbox 自动显示配对码。
+- [ ] 无历史配对且收不到组播时，在 Relay 点「添加设备」，从 Xbox 手动输入中转 IPv4，确认 Xbox 显示六位码。
+- [ ] 输错配对码或按 B 取消时，确认没有保存新配对。重试并输入正确配对码后，确认两端均显示在线。
+- [ ] 验证手机能发现投屏目标、开始播放和暂停。重启弹幕舱并保持中转地址不变，确认没有组播时也能自动重连。
+
 ## Xbox HEVC / 4K / HDR10
 
 当前清单声明 `hevcPlayback`，对应现有 Xbox HEVC、4K/HDR10 播放路径。此受限能力需要按微软流程申请审批，并说明实际使用场景；源码能够构建和开发者模式测试，不代表商店已批准该能力。

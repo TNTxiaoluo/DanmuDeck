@@ -15,7 +15,8 @@ namespace BiliXbox.Services
     // Link to the DanmuDeck Relay Android app. A retail Xbox cannot accept
     // inbound LAN connections, so the phone hosts the 「我的小电视」 cast target
     // and this app connects out to it: the relay announces itself by SSDP
-    // multicast (urn:danmudeck:relay:1), the console opens ws://<phone>:9959/dd,
+    // multicast (urn:danmudeck:relay:1) or the user enters its LAN IP.
+    // The console opens ws://<relay>:9959/dd,
     // pairs once with a 6-digit code shown on screen (or authenticates with the
     // stored key), then receives the same CastCommand actions as CastReceiver
     // and reports playback state every second. Protocol: Services/RelayProtocol.cs.
@@ -146,7 +147,8 @@ namespace BiliXbox.Services
         private DataWriter _writer;
         private LinkState _state;
         private string _relayId = "", _relayName = "", _relayAddress = "", _nonceD = "", _nonceR = "", _relayPlatform = "android";
-        private int _relayPort;
+        private TaskCompletionSource<string> _manualConnect;
+        private DateTimeOffset _handshakeDeadline;
         private string _code;
         private int _failures;
         private bool _disposed;
@@ -171,29 +173,52 @@ namespace BiliXbox.Services
         internal bool Online { get { lock (_sync) return _state == LinkState.Online; } }
         internal string RelayName { get { lock (_sync) return _relayName; } }
         internal string RelayAddress { get { lock (_sync) return _relayAddress; } }
+        internal string DiscoveryFailure { get; private set; } = "";
         internal string Failure { get; private set; } = "";
+        internal static string LastPairedAddress => Setting(PairedAddressKey);
+        internal string ConnectionStage
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    if (_state == LinkState.Hello) return (_writer == null ? "正在连接 " : "正在等待中转响应 ") + _relayAddress;
+                    if (_state == LinkState.Challenged) return "正在验证配对";
+                    if (_state == LinkState.Pairing) return "等待输入配对码";
+                    return "";
+                }
+            }
+        }
 
         internal async Task StartAsync()
         {
+            // Direct connections and reconnects must work even when the OS
+            // cannot bind the multicast socket.
+            _relayAddress = LastPairedAddress;
+            _timer = new Timer(OnTick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            Current = this;
+            DatagramSocket ssdp = null;
             try
             {
-                var ssdp = new DatagramSocket();
+                ssdp = new DatagramSocket();
                 // Share udp/1900 with CastReceiver and the system's SSDP listener.
                 ssdp.Control.MulticastOnly = true;
                 ssdp.MessageReceived += OnSsdpMessage;
                 await ssdp.BindServiceNameAsync(SsdpPort);
+                if (_disposed) return;
                 ssdp.JoinMulticastGroup(new HostName(SsdpAddress));
                 _ssdp = ssdp;
+                ssdp = null;
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
-                Failure = "局域网发现无法启动（" + ex.HResult.ToString("X8") + "）";
+                DiscoveryFailure = "自动发现无法启动（" + ex.HResult.ToString("X8") + "），请手动连接";
                 PlaybackDiagnosticsLog.Record("relay-start-failed stage=ssdp hresult=" + ex.HResult.ToString("X8"));
             }
-            _relayAddress = Setting(PairedAddressKey);
-            _timer = new Timer(OnTick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-            Current = this;
+            finally { ssdp?.Dispose(); }
+            if (_disposed) return;
             PlaybackDiagnosticsLog.Record("relay-listening ssdp=" + (_ssdp != null) + " paired=" + IsPaired + " platform=" + Platform);
+            StateChanged?.Invoke();
         }
 
         public void Dispose()
@@ -241,10 +266,9 @@ namespace BiliXbox.Services
                 if (announcement == null || _disposed || !Enabled) return;
                 var now = DateTimeOffset.UtcNow;
                 bool known = announcement.Id == PairedRelayId;
-                if (known && announcement.Address != Setting(PairedAddressKey)) SetSetting(PairedAddressKey, announcement.Address);
                 lock (_sync)
                 {
-                    if (_state != LinkState.None) return;
+                    if (_disposed || _state != LinkState.None) return;
                     if (known) { if (now < _nextAttempt) return; }
                     else if (!RelayProtocol.WantsPairing(announcement, Platform) || now < _pairCooldown) return;
                     _state = LinkState.Hello;
@@ -256,6 +280,42 @@ namespace BiliXbox.Services
         }
 
         // ------------------------------------------------------------ connection
+
+        // A successful TCP upgrade alone is not a successful handshake. Wait
+        // for the code prompt or verified re-authentication before returning.
+        internal Task<string> ConnectManualAsync(string address)
+        {
+            address = address?.Trim();
+            if (!RelayProtocol.IsLanAddress(address))
+                return Task.FromResult("请输入手机或电脑的局域网 IPv4 地址，不要带网址或端口。");
+            var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_sync)
+            {
+                if (_disposed || !Enabled || !Supported) return Task.FromResult("请先开启中转接收并保存设置。");
+                if (_state == LinkState.Online) return Task.FromResult("中转已在线，如需更换请先取消配对。");
+                if (_state != LinkState.None) return Task.FromResult("已有连接正在建立，请稍后重试。");
+                _state = LinkState.Hello;
+                _manualConnect = ready;
+            }
+            // Leave the stored identity intact. A new relay supplies its ID in
+            // pair_begin. An existing relay must prove possession of its key.
+            _ = ConnectAsync(address, RelayProtocol.RelayPort, "", address);
+            return ready.Task;
+        }
+
+        internal void CancelManualConnect()
+        {
+            MessageWebSocket socket;
+            lock (_sync) socket = _manualConnect != null ? _socket : null;
+            if (socket != null) Close("cancelled", false, socket, handshakeOnly: true);
+        }
+
+        private void CompleteManualConnect(string error)
+        {
+            // Called with _sync held. Continuations always run asynchronously.
+            _manualConnect?.TrySetResult(error);
+            _manualConnect = null;
+        }
 
         // UnconsumedBufferLength counts bytes, ReadString counts characters: decode
         // the bytes so names and titles in Chinese do not break the read.
@@ -271,52 +331,62 @@ namespace BiliXbox.Services
 
         private async Task ConnectAsync(string address, int port, string relayId, string relayName)
         {
-            var socket = new MessageWebSocket();
-            socket.Control.MessageType = SocketMessageType.Utf8;
-            socket.MessageReceived += OnMessage;
-            socket.Closed += (s, e) => { if (s == _socket) Close("closed " + e.Code, true); };
-            lock (_sync)
-            {
-                _socket = socket;
-                _relayId = relayId;
-                _relayName = relayName ?? "";
-                _relayAddress = address;
-                _relayPort = port;
-                _nonceD = RelayProtocol.Nonce();
-                _nonceR = "";
-                _code = null;
-                _failures = 0;
-            }
+            MessageWebSocket socket = null;
             try
             {
+                lock (_sync)
+                {
+                    if (_disposed || _state != LinkState.Hello) return;
+                    Failure = "";
+                    _relayId = relayId;
+                    _relayName = relayName ?? "";
+                    _relayAddress = address;
+                    _nonceD = RelayProtocol.Nonce();
+                    _nonceR = "";
+                    _code = null;
+                    _failures = 0;
+                    _socket = socket = new MessageWebSocket();
+                    socket.Control.MessageType = SocketMessageType.Utf8;
+                    socket.MessageReceived += OnMessage;
+                    socket.Closed += (s, e) => Close("closed " + e.Code, true, socket);
+                    _handshakeDeadline = DateTimeOffset.UtcNow.AddSeconds(12);
+                }
+                StateChanged?.Invoke();
                 var connect = socket.ConnectAsync(new Uri("ws://" + address + ":" + port.ToString(CultureInfo.InvariantCulture) + "/dd")).AsTask();
                 if (await Task.WhenAny(connect, Task.Delay(6000)) != connect) throw new TimeoutException();
                 await connect;
                 lock (_sync) { if (_socket != socket) return; _writer = new DataWriter(socket.OutputStream); }
-                PlaybackDiagnosticsLog.Record("relay-connected address=" + address + " paired=" + (relayId == PairedRelayId));
-                Send(new JObject
+                StateChanged?.Invoke();
+                PlaybackDiagnosticsLog.Record("relay-connected address=" + address + " manual=" + (relayId.Length == 0));
+                if (!await SendAsync(new JObject
                 {
                     ["t"] = "hello", ["deviceId"] = DeviceId, ["platform"] = Platform, ["name"] = DeviceName,
                     ["appVersion"] = AppVersionInfo.DisplayVersion, ["nonce"] = _nonceD
-                });
+                }, socket)) Close("hello-failed", true, socket, "发送配对请求失败，请重试。");
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
                 PlaybackDiagnosticsLog.Record("relay-connect-failed address=" + address + " error=" + ex.GetType().Name + " hresult=" + ex.HResult.ToString("X8"));
-                if (_socket == socket) Close("connect-failed", true);
+                string cause = ex is TimeoutException ? "连接超时" : "无法连接（" + ex.HResult.ToString("X8") + "）";
+                Close("connect-failed", true, socket, cause + "，请检查中转 IP、同一局域网和 TCP 9959。");
             }
         }
 
-        private void Close(string reason, bool retry)
+        private void Close(string reason, bool retry, MessageWebSocket expected = null, string error = null, bool handshakeOnly = false)
         {
             MessageWebSocket socket;
             DataWriter writer;
-            bool wasOnline, wasPairing;
+            bool wasPairing;
             lock (_sync)
             {
+                if (expected != null && _socket != expected) return;
+                bool handshaking = _state == LinkState.Hello || _state == LinkState.Challenged;
+                if (handshakeOnly && !handshaking) return;
+                if (error == null && handshaking && retry) error = "连接中断，请确认中转已打开「添加设备」。";
+                Failure = error ?? "";
+                CompleteManualConnect(error ?? "连接已取消。");
                 socket = _socket; _socket = null;
                 writer = _writer; _writer = null;
-                wasOnline = _state == LinkState.Online;
                 wasPairing = _state == LinkState.Pairing;
                 _state = LinkState.None;
                 _code = null;
@@ -327,23 +397,23 @@ namespace BiliXbox.Services
                     _backoff = TimeSpan.FromSeconds(Math.Min(30, _backoff.TotalSeconds * 2));
                 }
             }
-            if (socket == null) return;
+            if (socket == null) { if (error != null) StateChanged?.Invoke(); return; }
             if (retry && wasPairing) _pairCooldown = DateTimeOffset.UtcNow.AddSeconds(5);
             try { writer?.DetachStream(); } catch (Exception) { }
             try { socket.Close(1000, "bye"); } catch (Exception) { }
             try { socket.Dispose(); } catch (Exception) { }
             PlaybackDiagnosticsLog.Record("relay-closed reason=" + reason);
-            if (wasPairing) PairingClosed?.Invoke(reason == "pair-cancel" || reason == "pairing-cancelled" ? null
-                : reason == "pair-attempts" ? "配对码错误次数过多，请在 DanmuDeck Relay 里重新开始配对。" : "与 DanmuDeck Relay 的连接已断开。");
-            if (wasOnline) StateChanged?.Invoke();
+            if (wasPairing) PairingClosed?.Invoke(error ?? (reason == "pair-cancel" || reason == "pairing-cancelled" ? null
+                : reason == "pair-attempts" ? "配对码错误次数过多，请在 DanmuDeck Relay 里重新开始配对。" : "与 DanmuDeck Relay 的连接已断开。"));
+            StateChanged?.Invoke();
         }
 
         private async void Send(JObject message) => await SendAsync(message);
 
-        private async Task<bool> SendAsync(JObject message)
+        private async Task<bool> SendAsync(JObject message, MessageWebSocket expected = null)
         {
             DataWriter writer;
-            lock (_sync) writer = _writer;
+            lock (_sync) writer = expected == null || _socket == expected ? _writer : null;
             if (writer == null) return false;
             await _write.WaitAsync();
             try
@@ -414,30 +484,44 @@ namespace BiliXbox.Services
             {
                 message = JObject.Parse(ReadUtf8(args.GetDataReader()));
             }
-            catch (Exception) { if (sender == _socket) Close("read-failed", true); return; }
+            catch (Exception) { Close("read-failed", true, sender); return; }
             if (sender != _socket) return;
-            try { Handle(message); }
+            try { Handle(sender, message); }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
-            { PlaybackDiagnosticsLog.Record("relay-message-failed type=" + message.Value<string>("t") + " error=" + ex.GetType().Name); }
+            {
+                string type = message["t"]?.ToString();
+                PlaybackDiagnosticsLog.Record("relay-message-failed type=" + type + " error=" + ex.GetType().Name);
+                if (type == "pair_proof")
+                    Close("pair-failed", true, sender, "验证或保存配对失败（" + ex.HResult.ToString("X8") + "），请重新配对。");
+            }
         }
 
-        private void Handle(JObject m)
+        private void Handle(MessageWebSocket sender, JObject m)
         {
             string type = m.Value<string>("t") ?? "";
             switch (type)
             {
                 case "pair_begin":
                 {
+                    string id = m.Value<string>("relayId");
+                    string nonce = m.Value<string>("nonce") ?? "";
+                    if (!RelayProtocol.IsPairingIdentity(_relayId, id) || nonce.Length < 16 || nonce.Length > 64)
+                    {
+                        Close("invalid-pair-begin", true, sender, "中转身份无效，请确认地址和中转版本。", handshakeOnly: true);
+                        return;
+                    }
                     string code;
                     lock (_sync)
                     {
-                        if (_state != LinkState.Hello) return;
-                        _nonceR = m.Value<string>("nonce") ?? "";
+                        if (_socket != sender || _state != LinkState.Hello) return;
+                        _relayId = id;
+                        _nonceR = nonce;
                         if (!string.IsNullOrWhiteSpace(m.Value<string>("relayName"))) _relayName = m.Value<string>("relayName");
                         _relayPlatform = m.Value<string>("relayPlatform") ?? "android";
                         _code = code = RelayProtocol.PairingCode();
                         _failures = 0;
                         _state = LinkState.Pairing;
+                        CompleteManualConnect(null);
                     }
                     PlaybackDiagnosticsLog.Record("relay-pairing-code-shown");
                     PairingCodeShown?.Invoke(code, RelayName);
@@ -448,7 +532,7 @@ namespace BiliXbox.Services
                     string code, nonceR, nonceD, relayId, relayName;
                     lock (_sync)
                     {
-                        if (_state != LinkState.Pairing || _code == null) return;
+                        if (_socket != sender || _state != LinkState.Pairing || _code == null) return;
                         code = _code; nonceR = _nonceR; nonceD = _nonceD; relayId = _relayId; relayName = _relayName;
                     }
                     if (!RelayProtocol.Same(m.Value<string>("mac"), RelayProtocol.PairProof(code, nonceR, nonceD)))
@@ -461,17 +545,24 @@ namespace BiliXbox.Services
                         {
                             // The code is void; a fresh one appears on the next connection.
                             _pairCooldown = DateTimeOffset.UtcNow.AddSeconds(2);
-                            Task.Delay(300).ContinueWith(_ => Close("pair-attempts", false));
+                            lock (_sync) _code = null;
+                            Task.Delay(300).ContinueWith(_ => Close("pair-attempts", false, sender));
                         }
                         return;
                     }
                     var key = RelayProtocol.PairKey(code, nonceR, nonceD);
-                    SaveKey(relayId, key);
-                    SetSetting(PairedIdKey, relayId);
-                    SetSetting(PairedNameKey, relayName);
-                    lock (_sync) SetSetting(PairedPlatformKey, _relayPlatform);
-                    SetSetting(PairedAddressKey, RelayAddress);
-                    lock (_sync) { _state = LinkState.Online; _code = null; _backoff = TimeSpan.FromSeconds(1); }
+                    lock (_sync)
+                    {
+                        if (_socket != sender || _state != LinkState.Pairing || _code != code) return;
+                        SaveKey(relayId, key);
+                        SetSetting(PairedIdKey, relayId);
+                        SetSetting(PairedNameKey, relayName);
+                        SetSetting(PairedPlatformKey, _relayPlatform);
+                        SetSetting(PairedAddressKey, _relayAddress);
+                        _state = LinkState.Online;
+                        _code = null;
+                        _backoff = TimeSpan.FromSeconds(1);
+                    }
                     Send(new JObject { ["t"] = "paired", ["mac"] = RelayProtocol.DeviceMac(key, nonceR, nonceD) });
                     Send(new JObject { ["t"] = "focus", ["foreground"] = _foreground });
                     PlaybackDiagnosticsLog.Record("relay-paired");
@@ -480,7 +571,7 @@ namespace BiliXbox.Services
                     break;
                 }
                 case "pair_cancel":
-                    Close("pair-cancel", false);
+                    Close("pair-cancel", false, sender);
                     _pairCooldown = DateTimeOffset.UtcNow.AddSeconds(3);
                     break;
                 case "challenge":
@@ -488,28 +579,39 @@ namespace BiliXbox.Services
                     string relayId, nonceD;
                     lock (_sync)
                     {
-                        if (_state != LinkState.Hello) return;
-                        relayId = _relayId; nonceD = _nonceD;
+                        if (_socket != sender || _state != LinkState.Hello) return;
+                        // The challenge contains no ID. Only the stored key can
+                        // authenticate a known relay after its IP changes.
+                        relayId = _relayId.Length == 0 ? PairedRelayId : _relayId;
+                        nonceD = _nonceD;
                     }
                     string nonceR = m.Value<string>("nonce") ?? "";
-                    var key = LoadKey(relayId);
+                    var key = relayId.Length > 0 && relayId == PairedRelayId ? LoadKey(relayId) : null;
                     if (key == null || nonceR.Length < 16 || !RelayProtocol.Same(m.Value<string>("mac"), RelayProtocol.RelayMac(key, nonceD, nonceR)))
                     {
                         PlaybackDiagnosticsLog.Record("relay-challenge-rejected haveKey=" + (key != null));
-                        Close("challenge-rejected", true);
+                        Close("challenge-rejected", true, sender, "配对记录不匹配，请在中转端移除旧记录，再点「添加设备」。");
                         return;
                     }
-                    lock (_sync) { _nonceR = nonceR; _state = LinkState.Challenged; }
+                    lock (_sync)
+                    {
+                        if (_socket != sender || _state != LinkState.Hello) return;
+                        _relayId = relayId;
+                        _nonceR = nonceR;
+                        _state = LinkState.Challenged;
+                    }
                     Send(new JObject { ["t"] = "auth", ["mac"] = RelayProtocol.DeviceMac(key, nonceR, nonceD) });
                     break;
                 }
                 case "authed":
                     lock (_sync)
                     {
-                        if (_state != LinkState.Challenged) return;
+                        if (_socket != sender || _state != LinkState.Challenged) return;
                         _state = LinkState.Online;
                         _backoff = TimeSpan.FromSeconds(1);
                         if (!string.IsNullOrWhiteSpace(m.Value<string>("relayName"))) _relayName = m.Value<string>("relayName");
+                        SetSetting(PairedAddressKey, _relayAddress);
+                        CompleteManualConnect(null);
                     }
                     SetSetting(PairedNameKey, RelayName);
                     if (m.Value<string>("relayPlatform") is string platform && platform.Length > 0) SetSetting(PairedPlatformKey, platform);
@@ -519,13 +621,17 @@ namespace BiliXbox.Services
                     break;
                 case "unpaired":
                 {
-                    string relayId;
-                    lock (_sync) relayId = _relayId;
-                    // The phone removed this console: forget its key.
-                    if (relayId == PairedRelayId) ForgetPairing();
+                    bool removed;
+                    lock (_sync)
+                    {
+                        if (_socket != sender) return;
+                        // An idle relay, or an unrelated host at an old IP,
+                        // must never erase the pairing before authentication.
+                        removed = _state == LinkState.Online && _relayId == PairedRelayId;
+                        if (removed) ForgetPairing();
+                    }
                     _pairCooldown = DateTimeOffset.UtcNow.AddSeconds(10);
-                    Close("relay-unpaired", false);
-                    StateChanged?.Invoke();
+                    Close("relay-unpaired", true, sender, removed ? null : "中转已响应，请先在中转端点「添加设备」再重试。");
                     break;
                 }
                 case "file_saved":
@@ -571,12 +677,23 @@ namespace BiliXbox.Services
                 }
                 // Reconnect to the paired phone's last address even if its
                 // multicast announcements are not reaching this device.
-                string address = Setting(PairedAddressKey);
-                bool idle;
-                lock (_sync) idle = _state == LinkState.None;
-                if (!idle || !Enabled || !IsPaired || address.Length == 0 || DateTimeOffset.UtcNow < _nextAttempt || _ticks % 5 != 0) return;
-                lock (_sync) { if (_state != LinkState.None) return; _state = LinkState.Hello; }
-                var ignored = ConnectAsync(address, 9959, PairedRelayId, PairedRelayName);
+                MessageWebSocket expired;
+                lock (_sync)
+                    expired = (_state == LinkState.Hello || _state == LinkState.Challenged)
+                        && DateTimeOffset.UtcNow >= _handshakeDeadline ? _socket : null;
+                if (expired != null)
+                {
+                    Close("handshake-timeout", true, expired, "中转响应超时，请确认已打开「添加设备」。", handshakeOnly: true);
+                    return;
+                }
+                if (_ticks % 5 != 0 || !Enabled || !IsPaired) return;
+                string address = LastPairedAddress;
+                lock (_sync)
+                {
+                    if (_disposed || _state != LinkState.None || address.Length == 0 || DateTimeOffset.UtcNow < _nextAttempt) return;
+                    _state = LinkState.Hello;
+                }
+                var ignored = ConnectAsync(address, RelayProtocol.RelayPort, PairedRelayId, PairedRelayName);
             }
             catch (Exception) { }
         }

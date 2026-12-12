@@ -37,7 +37,7 @@ namespace BiliXbox
             return button;
         }
 
-        private bool AcceptTvPanelClick() => OwnsTvPanelNavigation && _tvPanelGate?.Armed == true
+        private bool AcceptTvPanelClick() => _relayPairingLayer == null && OwnsTvPanelNavigation && _tvPanelGate?.Armed == true
             && !_rawGamepadInput.SuppressesClick(_gamepadClock.Elapsed);
 
         private async Task<bool> ShowTvPanelAsync(string title, FrameworkElement content, IReadOnlyList<Button> rows, Button initial = null)

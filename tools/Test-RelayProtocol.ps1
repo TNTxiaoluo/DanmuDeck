@@ -48,7 +48,19 @@ namespace BiliXbox.Services
             True(RelayProtocol.ParseNotify(notify.Replace("X-DD-PORT: 9959", "X-DD-PORT: 99999"), "x") == null, "bad port rejected");
             True(RelayProtocol.ParseNotify(notify.Replace("X-DD-ID: abc123\r\n", ""), "x") == null, "missing id rejected");
             True(RelayProtocol.ParseNotify("M-SEARCH * HTTP/1.1\r\nST: ssdp:all\r\n\r\n", "x") == null, "M-SEARCH ignored");
-            return "PASS: " + _checks + " relay protocol checks (HMAC vectors shared with Android, codes, NOTIFY parsing, platform targeting).";
+            foreach (string ip in new[] { "192.168.1.8", "10.0.0.1", "172.16.0.1", "172.31.255.254" })
+                True(RelayProtocol.IsLanAddress(ip), "manual LAN address " + ip);
+            foreach (string ip in new[] { null, "", "192.168.1", "10.1", "10.0.0.01", "172.15.0.1", "172.32.0.1",
+                "127.0.0.1", "0.0.0.0", "224.0.0.1", "8.8.8.8", "192.168.256.1", "192.168.1.-1", "192.168.1.8:9959",
+                "192.168.1.8/dd", "192.168.1.8@localhost", "ws://10.0.0.1", "localhost", "::1", "10.0.0.1\0" })
+                True(!RelayProtocol.IsLanAddress(ip), "reject manual address " + ip);
+            True(RelayProtocol.RelayPort == 9959, "manual connects to the Relay v1 port");
+            True(RelayProtocol.IsPairingIdentity("", "78f51b4dc3af418aab0cb4c61cbf9626"), "direct pair_begin supplies identity");
+            True(RelayProtocol.IsPairingIdentity("abc123", "abc123"), "discovered identity matches");
+            True(!RelayProtocol.IsPairingIdentity("abc123", "xyz"), "reject different identity");
+            foreach (string id in new[] { null, "", " ", "name\r\n", new string('a', 65) })
+                True(!RelayProtocol.IsPairingIdentity("", id), "invalid pair_begin identity");
+            return "PASS: " + _checks + " relay protocol checks (HMAC, codes, discovery, manual IPv4, pairing identity).";
         }
     }
 }

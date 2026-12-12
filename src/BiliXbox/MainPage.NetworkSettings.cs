@@ -37,9 +37,9 @@ namespace BiliXbox
             bool relay = RelayLink.Enabled, unpairRelay = false;
             Button relayRow = null, relayUnpairRow = null;
             string RelayLabel() => "DanmuDeck Relay 投屏 · " + (relay ? "接收已开启" : "接收已关闭");
-            relayRow = CreateTvPanelRow(RelayLabel(), () => { relay = !relay; relayRow.Content = RelayLabel(); });
+            relayRow = CreateTvPanelRow(RelayLabel(), () => { relay = !relay; relayRow.Content = RelayLabel(); _refreshRelaySettings?.Invoke(); });
             string RelayUnpairLabel() => unpairRelay ? "取消与 DanmuDeck Relay 的配对 · 保存后生效" : "取消与" + RelayLink.RelayDeviceWord + "「" + RelayLink.PairedRelayName + "」的配对";
-            if (RelayLink.IsPaired) relayUnpairRow = CreateTvPanelRow(RelayUnpairLabel(), () => { unpairRelay = !unpairRelay; relayUnpairRow.Content = RelayUnpairLabel(); });
+            if (RelayLink.Supported) relayUnpairRow = CreateTvPanelRow(RelayUnpairLabel(), () => { unpairRelay = !unpairRelay; relayUnpairRow.Content = RelayUnpairLabel(); _refreshRelaySettings?.Invoke(); });
             bool cast = CastReceiver.Enabled;
             Button castRow = null;
             string CastLabel() => "手机投屏 · " + (cast ? "已开启" : "已关闭");
@@ -81,13 +81,19 @@ namespace BiliXbox
                 Text = "开启后，个人中心会出现「消息」：回复与 @、收到的赞、新增粉丝和私信，视频简介页也可以把视频分享给私信联系人。",
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
-            if (RelayLink.Supported) panel.Children.Add(relayRow);
-            if (RelayLink.Supported) panel.Children.Add(new TextBlock
+            var rows = new System.Collections.Generic.List<Button> { appearance, toggle, hdmi, socialRow };
+            if (RelayLink.Supported)
             {
-                Text = DeviceLabel.RelayNotice + RelayStateText(),
-                FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
-            });
-            if (relayUnpairRow != null && RelayLink.Supported) panel.Children.Add(relayUnpairRow);
+                panel.Children.Add(relayRow);
+                rows.Add(relayRow);
+                AddManualRelayControls(panel, rows, relayRow, () => relay && !unpairRelay, () =>
+                {
+                    relayUnpairRow.Visibility = RelayLink.IsPaired ? Visibility.Visible : Visibility.Collapsed;
+                    relayUnpairRow.Content = RelayUnpairLabel();
+                });
+                panel.Children.Add(relayUnpairRow);
+                rows.Add(relayUnpairRow);
+            }
             if (LanFeaturesAvailable) panel.Children.Add(castRow);
             if (LanFeaturesAvailable) panel.Children.Add(new TextBlock
             {
@@ -104,12 +110,17 @@ namespace BiliXbox
             panel.Children.Add(cancel);
             try
             {
-                var rows = new System.Collections.Generic.List<Button> { appearance, toggle, hdmi, socialRow };
-                if (RelayLink.Supported) rows.Add(relayRow);
-                if (relayUnpairRow != null && RelayLink.Supported) rows.Add(relayUnpairRow);
                 if (LanFeaturesAvailable) { rows.Add(castRow); rows.Add(phoneAccountRow); }
                 rows.Add(save); rows.Add(cancel);
-                if (!await ShowTvPanelAsync("设置", panel, rows, appearance) || _disposed) return;
+                try
+                {
+                    if (!await ShowTvPanelAsync("设置", panel, rows, appearance) || _disposed) return;
+                }
+                finally
+                {
+                    _refreshRelaySettings = null;
+                    _relay?.CancelManualConnect();
+                }
                 NetworkAccelerationSettings.Enabled = enabled;
                 bool hdmiChanged = HdmiOutputSettings.FollowSystem != followSystemHdmi;
                 HdmiOutputSettings.FollowSystem = followSystemHdmi;
