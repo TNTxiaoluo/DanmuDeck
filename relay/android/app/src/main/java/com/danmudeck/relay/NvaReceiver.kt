@@ -167,7 +167,7 @@ class NvaReceiver {
                 }
             }
         } catch (e: Exception) {
-            if (!stopped) { RelayHub.failure = "局域网发现（SSDP）无法启动"; RelayHub.record("SSDP 失败：$e") }
+            if (!stopped) { RelayHub.failure = "局域网发现端口（1900）被占用，手机可能搜不到"; RelayHub.record("SSDP 失败：$e"); RelayHub.changed() }
         }
     }
 

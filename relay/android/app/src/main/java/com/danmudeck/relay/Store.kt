@@ -48,6 +48,11 @@ object Store {
         get() = prefs.getBoolean("serviceEnabled", true)
         set(value) = prefs.edit().putBoolean("serviceEnabled", value).apply()
 
+    // The user opened the vendor auto-start settings once (we cannot read that state back).
+    var autoStartVisited: Boolean
+        get() = prefs.getBoolean("autoStartVisited", false)
+        set(value) = prefs.edit().putBoolean("autoStartVisited", value).apply()
+
     var welcomed: Boolean
         get() = prefs.getBoolean("welcomed", false)
         set(value) = prefs.edit().putBoolean("welcomed", value).apply()

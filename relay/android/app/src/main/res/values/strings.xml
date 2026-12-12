@@ -65,4 +65,11 @@
     <string name="screenshot_share">分享</string>
     <string name="screenshot_delete">删除</string>
     <string name="screenshot_delete_confirm">删除这张截图？已保存到相册的不受影响。</string>
+
+    <string name="background_title">让中转在后台一直运行</string>
+    <string name="background_battery_text">系统的电池优化可能在锁屏后暂停中转，手机就搜不到「云视听小电视」、Xbox 也会断开。请把 DanmuDeck Relay 设为「不限制」。</string>
+    <string name="background_autostart_text">这台手机的系统还会限制应用在后台运行：请在接下来的设置里允许 DanmuDeck Relay「自启动」或「后台运行」。</string>
+    <string name="background_battery">取消电池优化</string>
+    <string name="background_autostart">允许自启动</string>
+    <string name="background_autostart_done">已打开设置，找到 DanmuDeck Relay 并允许自启动 / 后台运行</string>
 </resources>

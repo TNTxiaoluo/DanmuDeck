@@ -2,7 +2,11 @@ package com.danmudeck.relay
 
 import android.Manifest
 import android.content.Intent
+import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -56,6 +60,8 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<MaterialButton>(R.id.add_device).setOnClickListener { startActivity(Intent(this, PairActivity::class.java)) }
         findViewById<View>(R.id.screenshots_card).setOnClickListener { startActivity(Intent(this, ScreenshotsActivity::class.java)) }
+        findViewById<MaterialButton>(R.id.background_battery).setOnClickListener { requestBatteryExemption() }
+        findViewById<MaterialButton>(R.id.background_autostart).setOnClickListener { openAutoStart() }
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -97,6 +103,7 @@ class MainActivity : AppCompatActivity() {
             else -> getString(R.string.status_detail_online, target.name)
         }
 
+        renderBackgroundCard()
         devices.removeAllViews()
         val list = Store.pairings()
         devicesEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
@@ -123,5 +130,58 @@ class MainActivity : AppCompatActivity() {
         val count = Screenshots.list().size
         findViewById<TextView>(R.id.screenshots_count).text = if (count == 0) getString(R.string.screenshots_none) else getString(R.string.screenshots_count, count)
         activity.text = RelayHub.recent(8).joinToString("\n").ifEmpty { getString(R.string.activity_empty) }
+    }
+
+    // ---- background limits -------------------------------------------
+
+    private val oemRestricts: Boolean
+        get() = Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco", "oppo", "realme", "oneplus", "vivo", "iqoo", "huawei", "honor", "meizu")
+
+    private val batteryRestricted: Boolean
+        get() = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    private fun renderBackgroundCard() {
+        val battery = batteryRestricted
+        val autoStart = oemRestricts && !Store.autoStartVisited
+        findViewById<View>(R.id.background_card).visibility = if (battery || autoStart) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.background_battery).visibility = if (battery) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.background_autostart).visibility = if (oemRestricts) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.background_text).text = listOfNotNull(
+            if (battery) getString(R.string.background_battery_text) else null,
+            if (oemRestricts) getString(R.string.background_autostart_text) else null).joinToString("\n")
+    }
+
+    private fun requestBatteryExemption() {
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+        if (!tryStart(direct)) tryStart(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+
+    // Each vendor hides its auto-start list somewhere else; fall back to the app's details page.
+    private fun openAutoStart() {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+            ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+            ComponentName("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity"))
+        val opened = candidates.any { tryStart(Intent().setComponent(it)) } ||
+            tryStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        if (opened) {
+            Store.autoStartVisited = true
+            Snackbar.make(devices, R.string.background_autostart_done, Snackbar.LENGTH_LONG).show()
+        }
+    }
+
+    private fun tryStart(intent: Intent): Boolean = try {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: Exception) {
+        false
     }
 }
