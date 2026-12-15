@@ -110,7 +110,6 @@ namespace BiliXbox
             InitializeDesktop();
             ApplyStaticHints();
             ControlHints.ModeChanged += ControlHints_ModeChanged;
-            if (AppVersionInfo.IsTestBuild) PlaybackDiagnosticsLog.Record("input-mode initial=" + ControlHints.Mode + " desktop=" + DeviceLabel.IsDesktop);
             ApplySubtitleStyle();
             InitializeVideoInteractions();
             AppTheme.Apply(this);
@@ -1642,9 +1641,6 @@ namespace BiliXbox
             CreatorHub.RefreshHint();
             InteractionSide.RefreshHint();
             LiveHub.RefreshHint();
-            if (AppVersionInfo.IsTestBuild)
-                PlaybackDiagnosticsLog.Record("input-mode applied mode=" + ControlHints.Mode + " footer=" + string.Join("|", ControlHints.FooterHints.Take(3))
-                    + " player=" + PlayerInputHint.Text.Substring(0, Math.Min(24, PlayerInputHint.Text.Length)));
         }
 
         private void FocusPlayerInput()
