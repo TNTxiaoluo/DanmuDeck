@@ -35,7 +35,7 @@ namespace BiliXbox
                 var button = new Button
                 {
                     Style = (Style)Application.Current.Resources["TvRowButtonStyle"],
-                    Content = new TextBlock { Text = (_playback.AudioMode == option.Mode ? "?  " : "") + option.Label
+                    Content = new TextBlock { Text = (_playback.AudioMode == option.Mode ? "✓  " : "") + option.Label
                         + (badge.Length > 0 ? " · " + badge : !option.IsAvailable && !string.IsNullOrWhiteSpace(option.Reason) ? " · " + option.Reason : ""),
                         TextWrapping = TextWrapping.Wrap },
                     Tag = option.Mode, IsEnabled = option.IsAvailable && badge.Length == 0,
