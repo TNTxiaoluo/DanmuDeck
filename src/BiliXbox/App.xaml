@@ -10,6 +10,7 @@
         <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#00000000" />
         <SolidColorBrush x:Key="TvFocusFillBrush" Color="#FFF5F5F7" />
         <SolidColorBrush x:Key="TvFocusForegroundBrush" Color="#FF111216" />
+        <SolidColorBrush x:Key="TvFocusRingBrush" Color="#FFFFFFFF" />
         <SolidColorBrush x:Key="TvSecondaryTextBrush" Color="#99FFFFFF" />
         <SolidColorBrush x:Key="SliderTrackFill" Color="#40FFFFFF" />
         <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#55FFFFFF" />
@@ -72,6 +73,7 @@
         <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#00F2F2F7" />
         <SolidColorBrush x:Key="TvFocusFillBrush" Color="#FF141416" />
         <SolidColorBrush x:Key="TvFocusForegroundBrush" Color="#FFFFFFFF" />
+        <SolidColorBrush x:Key="TvFocusRingBrush" Color="#FF141414" />
         <SolidColorBrush x:Key="TvSecondaryTextBrush" Color="#99141414" />
         <SolidColorBrush x:Key="SliderTrackFill" Color="#40141414" />
         <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#55141414" />
@@ -374,7 +376,7 @@
                               ContentTransitions="{TemplateBinding ContentTransitions}" Padding="{TemplateBinding Padding}"
                               HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-              <Border Tag="TvFocusRing" IsHitTestVisible="False" BorderBrush="{ThemeResource ThBFFFFFFFF}" BorderThickness="3" CornerRadius="14" Margin="8,4,8,8" Opacity="0" />
+              <Border Tag="TvFocusRing" IsHitTestVisible="False" BorderBrush="{ThemeResource TvFocusRingBrush}" BorderThickness="3" CornerRadius="14" Margin="8,4,8,8" Opacity="0" />
             </Grid>
           </ControlTemplate>
         </Setter.Value>
@@ -391,7 +393,7 @@
         <ControlTemplate TargetType="ListViewItem">
           <Grid>
           <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-            <Border Tag="TvFocusRing" IsHitTestVisible="False" BorderBrush="{ThemeResource ThBFFFFFFFF}" BorderThickness="3" CornerRadius="14" Margin="4" Opacity="0" />
+            <Border Tag="TvFocusRing" IsHitTestVisible="False" BorderBrush="{ThemeResource TvFocusRingBrush}" BorderThickness="3" CornerRadius="14" Margin="4" Opacity="0" />
           </Grid>
         </ControlTemplate>
       </Setter.Value></Setter>

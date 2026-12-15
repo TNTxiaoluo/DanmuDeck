@@ -158,6 +158,7 @@ namespace BiliXbox.Controls
             TvFocusEffects.AttachCardFocus(_videoList);
             _videoList.ItemClick += (s, e) => RequestFeedVideo(_videos.IndexOf(e.ClickedItem as VideoItem));
             Add(_browse, _videoList, 1, 0);
+            InitializeVideoFeedLayout();
             _dynamicList = MakeList();
             _dynamicList.Padding = new Thickness(20, 18, 20, 24);
             _dynamicList.ItemContainerStyle = (Style)Application.Current.Resources["TvDynamicItemStyle"];

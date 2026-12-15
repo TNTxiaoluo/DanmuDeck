@@ -6,6 +6,7 @@ using BiliXbox.Models;
 using BiliXbox.Services;
 using Windows.Storage;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
 
 namespace BiliXbox.Controls
 {
@@ -84,6 +85,31 @@ namespace BiliXbox.Controls
             catch (OperationCanceledException) when (owner.IsCancellationRequested) { }
             catch (Exception ex) { if (Current(owner)) SetBrowseNotice(HubPane.Videos, "视频动态加载失败：" + Friendly(ex) + "。可选择刷新重试。"); }
             finally { if (Current(owner)) { _videosBusy = false; UpdateActions(); } }
+        }
+
+        private const double VideoCardSlot = 224;
+
+        // The 动态 page sits beside the author list, so the grid is narrower
+        // than the creator page: drop the side padding (the card margins
+        // already leave room for the focus scale) and spread the columns so
+        // the row reaches the right edge instead of leaving a gap.
+        private void InitializeVideoFeedLayout()
+        {
+            _videoList.SizeChanged += (s, e) => ApplyVideoGridLayout();
+            _videoList.Loaded += (s, e) => ApplyVideoGridLayout();
+            _videoList.LayoutUpdated += (s, e) => ApplyVideoGridLayout();
+        }
+
+        private void ApplyVideoGridLayout()
+        {
+            var padding = _activityMode ? new Thickness(0, 12, 0, 16) : new Thickness(12, 12, 12, 16);
+            if (_videoList.Padding != padding) _videoList.Padding = padding;
+            var wrap = _videoList.ItemsPanelRoot as ItemsWrapGrid;
+            double available = _videoList.ActualWidth - padding.Left - padding.Right;
+            if (wrap == null || available < VideoCardSlot) return;
+            int columns = Math.Max(1, (int)Math.Floor(available / VideoCardSlot));
+            double width = Math.Floor(available / columns);
+            if (Math.Abs(wrap.ItemWidth - width) > .5) wrap.ItemWidth = width;
         }
 
         private void RequestFeedVideo(int index)

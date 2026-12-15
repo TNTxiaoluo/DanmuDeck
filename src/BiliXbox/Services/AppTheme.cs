@@ -147,8 +147,9 @@ namespace BiliXbox.Services
 
         public static Color AccentColor => AccentColors[Accent];
 
-        // Focused buttons fill with the accent colour instead of white (dark
-        // theme) or near-black (light theme).
+        // Focused buttons and card rings use the accent colour instead of white
+        // (dark theme) or near-black (light theme). Until set by hand it
+        // follows the accent: on for any colour other than the default pink.
         public static bool FocusAccent
         {
             get
@@ -156,7 +157,7 @@ namespace BiliXbox.Services
                 if (_focusAccent == null)
                 {
                     object saved;
-                    _focusAccent = ApplicationData.Current.LocalSettings.Values.TryGetValue(FocusAccentKey, out saved) && saved is bool value && value;
+                    _focusAccent = ApplicationData.Current.LocalSettings.Values.TryGetValue(FocusAccentKey, out saved) && saved is bool value ? value : Accent != 0;
                 }
                 return _focusAccent.Value;
             }
@@ -189,6 +190,7 @@ namespace BiliXbox.Services
                 SetBrush(themed, "ThBFFFB7299", accent);
                 bool light = name == "Light";
                 SetBrush(themed, "TvFocusFillBrush", FocusAccent ? accent : light ? Color.FromArgb(255, 20, 20, 22) : Color.FromArgb(255, 245, 245, 247));
+                SetBrush(themed, "TvFocusRingBrush", FocusAccent ? accent : light ? Color.FromArgb(255, 20, 20, 20) : Color.FromArgb(255, 255, 255, 255));
                 SetBrush(themed, "TvFocusForegroundBrush", FocusAccent ? OnAccent : light ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 17, 18, 22));
             }
             SetBrush(resources, "SystemControlHighlightAccentBrush", accent);

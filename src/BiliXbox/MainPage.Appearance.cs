@@ -77,7 +77,7 @@ namespace BiliXbox
             var draftTabs = _navTabs.Select(entry => new NavTabEntry(entry.Tab, entry.Visible)).ToList();
             var draftTheme = AppTheme.Choice;
             int draftDim = AppTheme.DimLevel, draftAccent = AppTheme.Accent;
-            bool draftFocusAccent = AppTheme.FocusAccent;
+            bool draftFocusAccent = AppTheme.FocusAccent, focusAccentTouched = false;
             AppThemeChoice? previewTheme = null;
             var dimButtons = new List<Button>();
             var accentButtons = new List<Button>();
@@ -205,7 +205,10 @@ namespace BiliXbox
                 int value = index;
                 var button = CreateTvPanelRow("", () =>
                 {
-                    draftAccent = value; UpdateLookButtons(); RenderPreview();
+                    draftAccent = value;
+                    // A new colour should show at once: focus follows it unless the switch was set by hand.
+                    if (!focusAccentTouched) draftFocusAccent = value != 0;
+                    UpdateLookButtons(); RenderPreview();
                     Notice("强调色：" + AppTheme.AccentNames[value]);
                 });
                 button.HorizontalAlignment = HorizontalAlignment.Left; button.MinWidth = 46; button.Padding = new Thickness(10, 8, 10, 8);
@@ -215,7 +218,7 @@ namespace BiliXbox
             }
             focusAccentRow = CreateTvPanelRow("", () =>
             {
-                draftFocusAccent = !draftFocusAccent; UpdateLookButtons(); RenderPreview();
+                draftFocusAccent = !draftFocusAccent; focusAccentTouched = true; UpdateLookButtons(); RenderPreview();
             });
             focusAccentRow.HorizontalAlignment = HorizontalAlignment.Left; focusAccentRow.Padding = new Thickness(16, 8, 16, 8);
             focusAccentRow.GotFocus += LeavePreviewTheme;
