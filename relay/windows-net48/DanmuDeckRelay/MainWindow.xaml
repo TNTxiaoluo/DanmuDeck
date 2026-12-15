@@ -109,6 +109,25 @@
                 </Grid>
             </Button>
 
+            <!-- Logs -->
+            <Button x:Name="LogsCard" Click="Logs_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="20,14" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="40" Height="40" CornerRadius="10" Background="{DynamicResource SubtleFillColorSecondaryBrush}" Margin="0,0,14,0">
+                        <TextBlock Text="&#xE9F9;" Style="{StaticResource Glyph}" FontSize="18" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="从弹幕舱传来的日志" FontSize="14" FontWeight="SemiBold" />
+                        <TextBlock x:Name="LogCount" Style="{StaticResource Caption}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+
             <!-- Settings -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>

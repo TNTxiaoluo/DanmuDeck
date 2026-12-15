@@ -199,6 +199,17 @@ namespace DanmuDeck.Relay.Tests
             File.Delete(copy);
             if (!Directory.EnumerateFileSystemEntries(Screenshots.SavedFolder).Any()) Directory.Delete(Screenshots.SavedFolder);
 
+            // Log bundle: kept apart from screenshots.
+            var zip = new byte[20_000];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(zip);
+            await console.SendAsync(new JsonObject { ["t"] = "file_begin", ["id"] = 8, ["kind"] = "log", ["name"] = "DanmuDeck_Log_20261215_120000.zip", ["mime"] = "application/zip", ["size"] = zip.Length, ["title"] = "弹幕舱日志" });
+            await console.SendAsync(new JsonObject { ["t"] = "file_chunk", ["id"] = 8, ["data"] = Convert.ToBase64String(zip) });
+            await console.SendAsync(new JsonObject { ["t"] = "file_end", ["id"] = 8 });
+            var logSaved = console.Next("file_saved");
+            Check(logSaved != null && (bool)logSaved["ok"], "log file_saved ok");
+            string logPath = Path.Combine(Screenshots.LogFolder, "DanmuDeck_Log_20261215_120000.zip");
+            Check(File.Exists(logPath) && File.ReadAllBytes(logPath).SequenceEqual(zip) && Screenshots.List().Count == 1, "log stored in Logs, not among screenshots");
+
             // Reconnect with the stored key.
             console.Dispose();
             await Task.Delay(300);
@@ -209,7 +220,9 @@ namespace DanmuDeck.Relay.Tests
             string nonce2 = (string)challenge?["nonce"];
             Check(challenge != null && (string)challenge["mac"] == RelayProtocol.RelayMac(again.Key, again.Nonce, nonce2), "reconnect: relay proves the key");
             await again.SendAsync(new JsonObject { ["t"] = "auth", ["mac"] = RelayProtocol.DeviceMac(again.Key, nonce2, again.Nonce) });
-            Check(again.Next("authed") != null && RelayHub.IsOnline("fake-xbox-1"), "reconnect: console authenticated");
+            var authed = again.Next("authed");
+            Check(authed != null && RelayHub.IsOnline("fake-xbox-1"), "reconnect: console authenticated");
+            Check(authed?["features"] is JsonArray features && features.Any(item => (string)item == "logs"), "authed announces the logs feature");
 
             // A wrong code on a second console.
             RelayHub.BeginPairing("xbox");

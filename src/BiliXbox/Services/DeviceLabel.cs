@@ -244,13 +244,18 @@ namespace BiliXbox.Services
         // One keyboard wording for every host. F11 full screen and the Shift
         // panel chord stay PC-only, so they are not advertised here; F12 and
         // Ctrl+F run on every host and are listed.
-        private const string KeyboardHelpBody = "方向键 / 鼠标：移动焦点\nEnter / 单击：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页；点击分区标签切换分区\n播放器：空格 播放 / 暂停；← / → 快退快进，按住 → 2 倍速；滚轮调节音量\n控制栏：左右选按钮；上进进度条，再上到顶栏；下返回\nEsc：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\n/ 或 Ctrl+F：搜索　F12 / View：截图（个人中心 > 已保存的截图）\n滚轮：滚动列表 / 聊天\n\n";
+        private const string KeyboardHelpBody = "方向键 / 鼠标：移动焦点\nEnter / 单击：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页；点击分区标签切换分区\n播放器：空格 播放 / 暂停；← / → 快退快进，按住 → 2 倍速；滚轮调节音量\n控制栏：左右选按钮；上进进度条，再上到顶栏；下返回\n";
+
+        // Shortcuts that only the Windows build handles.
+        private const string DesktopOnlyHelp = "Shift：简介 / 选集\nF11 / Alt+Enter / 双击画面：全屏\nPageUp / PageDown：面板里的上移 / 下移、切换表情包\n";
+
+        private const string KeyboardHelpTail = "Esc：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\n/ 或 Ctrl+F：搜索　F12 / View：截图（个人中心 > 已保存的截图）\n滚轮：滚动列表 / 聊天\n\n";
 
         private const string GamepadHelpBody = "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\nView（视图键）：截图（个人中心 > 已保存的截图，可传到手机）\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n首页按住 LB 再按上：打开播放历史\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n";
 
         internal static string HelpHeading => Keyboard ? "键盘 / 鼠标操作" : "手柄操作";
 
-        internal static string HelpBody => Keyboard ? KeyboardHelpBody : GamepadHelpBody;
+        internal static string HelpBody => Keyboard ? KeyboardHelpBody + (DeviceLabel.IsDesktop ? DesktopOnlyHelp : "") + KeyboardHelpTail : GamepadHelpBody;
 
         // Footer hint chips. The gamepad list mirrors the XAML defaults so a
         // switch back from keyboard mode can restore the collapsed chips.
@@ -266,11 +271,18 @@ namespace BiliXbox.Services
             "Enter / 单击 确认", "Esc / 右键 返回", "方向键 / 鼠标 选择", "/ 搜索", "F12 截图"
         };
 
-        internal static string[] FooterHints => Keyboard ? KeyboardFooterHints : GamepadFooterHints;
+        private static readonly string[] DesktopFooterHints =
+        {
+            "Enter / 单击 确认", "Esc / 右键 返回", "方向键 / 鼠标 选择", "Ctrl+F 搜索", "F11 全屏", "F12 截图"
+        };
+
+        internal static string[] FooterHints => !Keyboard ? GamepadFooterHints : DeviceLabel.IsDesktop ? DesktopFooterHints : KeyboardFooterHints;
 
         internal static string ReleaseNotesScroll => Keyboard ? "更新日志 · ↑↓ / 滚轮滚动 · Esc 关闭" : "更新日志 · ↑↓ / 右摇杆滚动 · B 关闭";
 
-        internal static string PlayerHintKeyboard => "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    滚轮 音量    Enter 控制栏    Esc 返回    F12 截图";
+        internal static string PlayerHintKeyboard => DeviceLabel.IsDesktop
+            ? "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    Shift 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏    F12 截图"
+            : "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    滚轮 音量    Enter 控制栏    Esc 返回    F12 截图";
 
         internal static string PlayerHintGamepadPlayback => "A 播放 / 暂停    左摇杆 / 方向键选择    B 返回    X 发弹幕    Y 搜索    View 截图";
 

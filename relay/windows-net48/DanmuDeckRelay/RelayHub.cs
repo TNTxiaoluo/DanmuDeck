@@ -84,6 +84,8 @@ namespace DanmuDeck.Relay
         internal static void RaisePair(PairEvent e) => PairEventRaised?.Invoke(e);
 
         internal static void RaiseScreenshot(Screenshots.Shot shot) { ScreenshotReceived?.Invoke(shot); Changed?.Invoke(); }
+        internal static event Action<Screenshots.Shot> LogReceived;
+        internal static void RaiseLog(Screenshots.Shot shot) { LogReceived?.Invoke(shot); Changed?.Invoke(); }
 
         internal static void Record(string text)
         {
