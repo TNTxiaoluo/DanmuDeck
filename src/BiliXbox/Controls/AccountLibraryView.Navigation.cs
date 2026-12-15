@@ -41,8 +41,8 @@ namespace BiliXbox.Controls
             if (_state.Pane == LibraryPane.Screenshots) { FocusScreenshots(); return; }
             if (_state.Pane == LibraryPane.Overview)
             {
-                var sections = new Control[] { _history, _favorites, _follows, _watchLater, _activity, _screenshots };
-                Focus(IsAvailable(_lastFocus) ? _lastFocus : sections[Math.Max(0, Math.Min(5, _state.SelectedIndex))]); return;
+                var sections = new Control[] { _history, _favorites, _follows, _watchLater, _activity };
+                Focus(IsAvailable(_lastFocus) ? _lastFocus : sections[Math.Max(0, Math.Min(4, _state.SelectedIndex))]); return;
             }
             if (ActiveList.Items.Count > 0) FocusItem(ActiveList, Math.Min(_state.SelectedIndex, ActiveList.Items.Count - 1));
             else FocusFirst();
@@ -71,16 +71,16 @@ namespace BiliXbox.Controls
                 else target = index + columns;
                 FocusItem(list, target); return;
             }
-            var sections = new Control[] { _history, _favorites, _follows, _watchLater, _activity, _screenshots };
+            var sections = new Control[] { _history, _favorites, _follows, _watchLater, _activity };
             int sectionIndex = Array.IndexOf(sections, current);
             if (sectionIndex >= 0 && _state.Pane == LibraryPane.Overview)
             {
                 if (direction == PlayerDirection.Up) Focus(_back);
                 else if (direction == PlayerDirection.Left || direction == PlayerDirection.Right)
-                    Focus(sections[Math.Max(0, Math.Min(5, sectionIndex + (direction == PlayerDirection.Left ? -1 : 1)))]);
+                    Focus(sections[Math.Max(0, Math.Min(4, sectionIndex + (direction == PlayerDirection.Left ? -1 : 1)))]);
                 return;
             }
-            var header = new Control[] { _back, _profile, _followingButton, _followersButton, _messagesButton, _settings, _signOut }.Where(IsAvailable).ToArray();
+            var header = new Control[] { _back, _profile, _followingButton, _followersButton, _messagesButton, _screenshots, _settings, _signOut }.Where(IsAvailable).ToArray();
             int headerIndex = Array.IndexOf(header, current);
             if (headerIndex >= 0)
             {

@@ -15,8 +15,7 @@ namespace BiliXbox
         {
             var decoder = PlaybackPreferences.VideoDecoder;
             var audio = PlaybackPreferences.DefaultAudio;
-            bool logging = DiagnosticsSettings.UserLogging;
-            Button decoderRow = null, audioRow = null, loggingRow = null, exportRow = null;
+            Button decoderRow = null, audioRow = null;
             decoderRow = CreateTvPanelRow("", () =>
             {
                 decoder = decoder == VideoDecoderChoice.System ? VideoDecoderChoice.Ffmpeg : VideoDecoderChoice.System;
@@ -39,6 +38,19 @@ namespace BiliXbox
                     : "要直通到功放或回音壁：在 Xbox 设置 > 常规 > 音量和音频输出 里把 HDMI 音频设为位流输出，位流格式选杜比全景声（家庭影院）或杜比数字，并在「高级」里允许位流直通。")
                 + "视频没有杜比 / Hi-Res 音轨，或需要大会员而未登录时，自动用标准音轨。也可以在播放时的「画质」面板里单独切换。"));
             rows.Add(decoderRow); rows.Add(audioRow);
+            return () =>
+            {
+                PlaybackPreferences.VideoDecoder = decoder;
+                if (PlaybackPreferences.DefaultAudio != audio) _preferredAudioMode = audio;
+                PlaybackPreferences.DefaultAudio = audio;
+            };
+        }
+
+        // 诊断日志: the Store-build switch and the export row.
+        private Action AddDiagnosticsRows(StackPanel panel, List<Button> rows)
+        {
+            bool logging = DiagnosticsSettings.UserLogging;
+            Button loggingRow = null, exportRow = null;
             if (!AppVersionInfo.IsTestBuild)
             {
                 loggingRow = CreateTvPanelRow("", () =>
@@ -66,9 +78,6 @@ namespace BiliXbox
             rows.Add(exportRow);
             return () =>
             {
-                PlaybackPreferences.VideoDecoder = decoder;
-                if (PlaybackPreferences.DefaultAudio != audio) _preferredAudioMode = audio;
-                PlaybackPreferences.DefaultAudio = audio;
                 if (!AppVersionInfo.IsTestBuild && DiagnosticsSettings.UserLogging != logging)
                 {
                     DiagnosticsSettings.UserLogging = logging;

@@ -14,8 +14,6 @@ namespace BiliXbox.Controls
 
         private void InitializeScreenshotPane()
         {
-            _screenshots = SectionButton("\uE722", "已保存的截图", "View 键截下的图片", OpenScreenshots, "AccountScreenshots");
-            Add(_overview, _screenshots, 0, 5);
             _screenshotView = new ScreenshotGalleryView { Visibility = Visibility.Collapsed, Margin = new Thickness(20, 8, 20, 0) };
             Add(_root, _screenshotView, 1, 0);
         }

@@ -88,6 +88,7 @@ namespace BiliXbox.Controls
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _back = MakeButton("返回", () => { if (!Back()) CloseRequested?.Invoke(this, EventArgs.Empty); }, "AccountBackButton");
             header.Children.Add(_back);
             _avatar = new AvatarView { Width = 56, Height = 56, VerticalAlignment = VerticalAlignment.Center };
@@ -110,10 +111,12 @@ namespace BiliXbox.Controls
             Add(header, identity, 0, 2);
             _signOut = MakeButton("退出登录", () => SignOutRequested?.Invoke(this, EventArgs.Empty), "AccountSignOutButton");
             _settings = MakeButton("设置", () => SettingsRequested?.Invoke(this, EventArgs.Empty), "AccountSettingsButton");
-            Add(header, _settings, 0, 3); Add(header, _signOut, 0, 4); _root.Children.Add(header);
+            // 截图 sits beside 设置 on the overview (works without an account).
+            _screenshots = MakeButton("截图", OpenScreenshots, "AccountScreenshots");
+            Add(header, _screenshots, 0, 3); Add(header, _settings, 0, 4); Add(header, _signOut, 0, 5); _root.Children.Add(header);
 
             _overview = new Grid { ColumnSpacing = 18, Padding = new Thickness(20, 38, 20, 24), VerticalAlignment = VerticalAlignment.Center };
-            for (int i = 0; i < 6; ++i) _overview.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (int i = 0; i < 5; ++i) _overview.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             _history = SectionButton("\uE81C", "播放历史", "从上次看到的地方继续", () => OpenSection(LibraryPane.History), "AccountHistoryButton");
             _favorites = SectionButton("\uE8B7", "收藏", "浏览收藏夹与收藏的视频", () => OpenSection(LibraryPane.Folders), "AccountFavoritesButton");
             _follows = SectionButton("\uE8F2", "追番追剧", "番剧、电视剧、电影与纪录片", () => OpenSection(LibraryPane.Follows), "AccountFollowsButton");
@@ -275,6 +278,7 @@ namespace BiliXbox.Controls
             _activityHost.Visibility = _state.Pane == LibraryPane.Activity ? Visibility.Visible : Visibility.Collapsed;
             _history.IsEnabled = _favorites.IsEnabled = _follows.IsEnabled = _watchLater.IsEnabled = _activity.IsEnabled = _signOut.IsEnabled = HasAccount;
             _accountActions.Visibility = overview && HasAccount ? Visibility.Visible : Visibility.Collapsed;
+            _screenshots.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
             _sectionTitle.Text = _state.Title;
             _tabs.Visibility = _state.Pane == LibraryPane.Follows ? Visibility.Visible : Visibility.Collapsed;
             SetTab(_anime, !_state.Drama); SetTab(_drama, _state.Drama);
