@@ -107,6 +107,7 @@ namespace BiliXbox
             InitializePointerInput();
             InitializeDesktop();
             ApplyStaticHints();
+            ControlHints.ModeChanged += ControlHints_ModeChanged;
             ApplySubtitleStyle();
             InitializeVideoInteractions();
             AppTheme.Apply(this);
@@ -1610,10 +1611,34 @@ namespace BiliXbox
 
         private void UpdatePlayerInputHint()
         {
-            PlayerSurface.IsTabStop = false;
-            PlayerInputHint.Text = IsDesktop ? ControlHints.PlayerHintDesktop : _playerInput.Mode == PlayerInputMode.Playback
-                ? ControlHints.PlayerHintGamepadPlayback
-                : ControlHints.PlayerHintGamepadNavigate;
+            // Once the chrome hides, the surface is the only player control left
+            // to hold focus, and UWP ignores Focus() on an IsTabStop=false
+            // control. Keep it a tab stop while hidden, otherwise focus dies
+            // with the collapsed button and WatchView stops seeing routed keys.
+            PlayerSurface.IsTabStop = !_playerUi.ControlsVisible;
+            PlayerInputHint.Text = ControlHints.Mode == ControlInputMode.Gamepad
+                ? (_playerInput.Mode == PlayerInputMode.Playback
+                    ? ControlHints.PlayerHintGamepadPlayback
+                    : ControlHints.PlayerHintGamepadNavigate)
+                : ControlHints.PlayerHintKeyboard;
+        }
+
+        // Prompts on long-lived controls are refreshed in place when the active
+        // input device changes; panels created later read the new mode directly.
+        private void ControlHints_ModeChanged()
+        {
+            if (_disposed) return;
+            if (!Dispatcher.HasThreadAccess)
+            {
+                var _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ControlHints_ModeChanged);
+                return;
+            }
+            ApplyStaticHints();
+            UpdatePlayerInputHint();
+            AccountLibrary.RefreshHint();
+            CreatorHub.RefreshHint();
+            InteractionSide.RefreshHint();
+            LiveHub.RefreshHint();
         }
 
         private void FocusPlayerInput()
@@ -2110,7 +2135,11 @@ namespace BiliXbox
             return true;
         }
         private async void Core_KeyDown(CoreWindow sender, KeyEventArgs e)
-            => await DispatchCoreKeyDownAsync(e.VirtualKey, e.KeyStatus.WasKeyDown, handled => e.Handled = handled);
+        {
+            if (IsPhysicalKeyboardKey(e.VirtualKey)) ControlHints.ObserveKeyboard();
+            else ControlHints.ObserveGamepad();
+            await DispatchCoreKeyDownAsync(e.VirtualKey, e.KeyStatus.WasKeyDown, handled => e.Handled = handled);
+        }
 
         // The CoreWindow key path, shared by real input and the test-build
         // remote-control simulator (which has no KeyEventArgs to hand over).
@@ -2342,6 +2371,7 @@ namespace BiliXbox
             DisposeViewingExperience();
             DisposeDesktop();
             ClosePausedRecommendations(false, true);
+            ControlHints.ModeChanged -= ControlHints_ModeChanged;
             Window.Current.CoreWindow.KeyDown -= Core_KeyDown;
             Window.Current.CoreWindow.KeyUp -= Core_KeyUp;
             SystemNavigationManager.GetForCurrentView().BackRequested -= Back_Requested;

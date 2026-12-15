@@ -86,6 +86,8 @@ namespace BiliXbox.Controls
             Render();
         }
 
+        internal void RefreshHint() => _hint.Text = ControlHints.SelectConfirmBack;
+
         public void Initialize(BilibiliClient api) => _api = api ?? throw new ArgumentNullException(nameof(api));
 
         public async Task ShowAsync(long aid, long ownerMid, string ownerName,

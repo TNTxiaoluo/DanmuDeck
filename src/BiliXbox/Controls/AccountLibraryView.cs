@@ -171,6 +171,8 @@ namespace BiliXbox.Controls
             Render();
         }
 
+        internal void RefreshHint() => _hint.Text = ControlHints.SelectConfirmBack;
+
         public void Initialize(BilibiliClient api, DataTemplate videoTemplate = null, Style itemStyle = null)
         {
             if (api == null) throw new ArgumentNullException(nameof(api));

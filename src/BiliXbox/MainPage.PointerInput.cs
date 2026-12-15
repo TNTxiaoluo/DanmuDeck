@@ -60,6 +60,7 @@ namespace BiliXbox
 
         private void EnterPointerMode()
         {
+            ControlHints.ObservePointer();
             if (!_loggedPointer && AppVersionInfo.IsTestBuild) { _loggedPointer = true; PlaybackDiagnosticsLog.Record("pointer-input mouse=detected"); }
             if (_pointerMode && Window.Current.CoreWindow.PointerCursor != null) return;
             _pointerMode = true;
@@ -88,6 +89,12 @@ namespace BiliXbox
             => !GamepadKeyRouting.IsNavigationKey(args.OriginalKey) && args.OriginalKey == args.Key
                 && (args.Key < VirtualKey.GamepadA || args.Key > VirtualKey.GamepadRightThumbstickLeft)
                 && (args.Key < VirtualKey.NavigationView || args.Key > VirtualKey.NavigationCancel);
+
+        // CoreWindow keys have no OriginalKey to compare; the same virtual-key
+        // ranges still separate physical keyboard input from gamepad/remote.
+        private static bool IsPhysicalKeyboardKey(VirtualKey key)
+            => (key < VirtualKey.GamepadA || key > VirtualKey.GamepadRightThumbstickLeft)
+                && (key < VirtualKey.NavigationView || key > VirtualKey.NavigationCancel);
 
         private bool IsEditingText()
             => _inputPaneVisible || IsNativeGamepadEditorActive || FocusManager.GetFocusedElement() is TextBox;

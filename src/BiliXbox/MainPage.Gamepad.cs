@@ -91,6 +91,9 @@ namespace BiliXbox
             Gamepad.GamepadAdded += GamepadDevice_Added;
             Gamepad.GamepadRemoved += GamepadDevice_Removed;
             foreach (var pad in Gamepad.Gamepads) TrackGamepadDevice(pad);
+            // A pad that arrived between the page constructor and these hooks
+            // produces no Added event for us; re-derive the prompt wording once.
+            ControlHints.RefreshFromDevices();
             Window.Current.Activated += GamepadWindow_Activated;
             Window.Current.VisibilityChanged += GamepadWindow_VisibilityChanged;
             _gamepadWindowVisible = Window.Current.Visible;
@@ -201,11 +204,18 @@ namespace BiliXbox
                 if (_gamepadHooksInstalled && !_disposed && !_connectedGamepads.Contains(pad)) _connectedGamepads.Add(pad);
         }
 
-        private void GamepadDevice_Added(object sender, Gamepad pad) => TrackGamepadDevice(pad);
+        // Connecting or unplugging a controller changes the wording the
+        // prompts should use; that is device presence, not real input.
+        private void GamepadDevice_Added(object sender, Gamepad pad)
+        {
+            TrackGamepadDevice(pad);
+            ControlHints.RefreshFromDevices();
+        }
 
         private void GamepadDevice_Removed(object sender, Gamepad pad)
         {
             lock (_gamepadDevicesLock) _connectedGamepads.Remove(pad);
+            ControlHints.RefreshFromDevices();
         }
 
         private void RefreshGamepadDevices()
@@ -267,9 +277,14 @@ namespace BiliXbox
                 }
 
                 var frame = _rawGamepadInput.Sample(_gamepadClock.Elapsed, _activeGamepad, buttons, enabled);
-                // Real controller input leaves mouse pointer mode.
-                if (_pointerMode && enabled && (frame.Direction.HasValue || frame.ConfirmPressed || reading.Buttons != GamepadButtons.None
-                    || Math.Abs(reading.RightThumbstickY) > .5)) ExitPointerMode();
+                // Real controller input leaves mouse pointer mode and flips the
+                // prompt wording to gamepad even on a Windows PC.
+                if (enabled && (frame.Direction.HasValue || frame.ConfirmPressed || reading.Buttons != GamepadButtons.None
+                    || Math.Abs(reading.RightThumbstickY) > .5))
+                {
+                    ControlHints.ObserveGamepad();
+                    if (_pointerMode) ExitPointerMode();
+                }
                 if (frame.ConfirmReleased)
                 {
                     _playerInput.ConfirmKeyUp(DateTimeOffset.UtcNow);
