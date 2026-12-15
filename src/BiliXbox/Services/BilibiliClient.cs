@@ -706,36 +706,45 @@ namespace BiliXbox.Services
             {
                 if (track.Annotation<DashManifestBuilder.DolbyVisionCompatibilityCheck>() != null) continue;
                 var check = new DashManifestBuilder.DolbyVisionCompatibilityCheck();
-                try
+                int attempts = 0;
+                var segment = track["SegmentBase"] ?? track["segment_base"];
+                var parts = (Str(segment, "Initialization") + Str(segment, "initialization")).Split('-');
+                ulong first, last;
+                if (parts.Length == 2 && ulong.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out first)
+                    && ulong.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out last)
+                    && last >= first && last - first < 65536)
                 {
-                    var segment = track["SegmentBase"] ?? track["segment_base"];
-                    var parts = (Str(segment, "Initialization") + Str(segment, "initialization")).Split('-');
-                    ulong first, last;
-                    Uri uri;
-                    if (parts.Length == 2 && ulong.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out first)
-                        && ulong.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out last)
-                        && last >= first && last - first < 65536
-                        && Uri.TryCreate(DashManifestBuilder.Url(track), UriKind.Absolute, out uri) && uri.Scheme == "https")
+                    // A slow or refused CDN host used to hide the quality for
+                    // the whole session: try the backup hosts too, 8 s each.
+                    foreach (var url in DashManifestBuilder.Urls(track).Take(3))
                     {
-                        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
-                        using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
+                        Uri uri;
+                        if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri.Scheme != "https") continue;
+                        ++attempts;
+                        try
                         {
-                            timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                            request.Headers.TryAppendWithoutValidation("Range", "bytes=" + first + "-" + last);
-                            using (var response = await _http.SendRequestAsync(request, HttpCompletionOption.ResponseContentRead).AsTask(timeout.Token))
+                            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                            using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
                             {
-                                var buffer = await response.Content.ReadAsBufferAsync().AsTask(timeout.Token);
-                                var init = buffer.ToArray();
-                                check.Compatibility = DashManifestBuilder.DolbyVisionCompatibility(init);
-                                check.HlgPatchable = check.Compatibility == 4 && DashManifestBuilder.FindHlgTransferPatch(init) != null;
+                                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+                                request.Headers.TryAppendWithoutValidation("Range", "bytes=" + first + "-" + last);
+                                using (var response = await _http.SendRequestAsync(request, HttpCompletionOption.ResponseContentRead).AsTask(timeout.Token))
+                                {
+                                    if (!response.IsSuccessStatusCode) continue;
+                                    var buffer = await response.Content.ReadAsBufferAsync().AsTask(timeout.Token);
+                                    var init = buffer.ToArray();
+                                    check.Compatibility = DashManifestBuilder.DolbyVisionCompatibility(init);
+                                    check.HlgPatchable = check.Compatibility == 4 && DashManifestBuilder.FindHlgTransferPatch(init) != null;
+                                }
                             }
+                            if (check.Compatibility >= 0) break;
                         }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                        catch (Exception) { /* Next host; unconfirmed base layers stay hidden. */ }
                     }
                 }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch (Exception) { /* Unconfirmed base layers stay hidden. */ }
                 track.AddAnnotation(check);
-                PublishPlaybackDiagnostic("dolby-vision-profile8 compat=" + check.Compatibility
+                PublishPlaybackDiagnostic("dolby-vision-profile8 attempts=" + attempts + " compat=" + check.Compatibility
                     + " hlgPatchable=" + check.HlgPatchable + " codec=" + SafePlaybackCodec(Str(track, "codecs"))
                     + " playable=" + DashManifestBuilder.IsDolbyVisionBaseLayer(track));
             }
