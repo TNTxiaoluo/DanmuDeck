@@ -77,8 +77,9 @@ namespace BiliXbox
 
         public MainPage()
         {
+            AppTheme.ApplyAccent();
             InitializeComponent();
-            PlaybackDiagnosticsLog.Enabled = AppVersionInfo.IsTestBuild;
+            PlaybackDiagnosticsLog.Enabled = AppVersionInfo.IsTestBuild || DiagnosticsSettings.UserLogging;
             if (AppVersionInfo.IsTestBuild) InitializePlaybackDiagnostics();
             if (AppVersionInfo.IsTestBuild) BilibiliClient.PlaybackCatalogueProbe = DolbyVisionProbe.Start;
             BilibiliClient.DolbyVisionProfile8OutputEnabled = AppVersionInfo.IsTestBuild;
@@ -109,6 +110,8 @@ namespace BiliXbox
             ApplySubtitleStyle();
             InitializeVideoInteractions();
             AppTheme.Apply(this);
+            InitializeInterfaceDim();
+            _preferredAudioMode = PlaybackPreferences.DefaultAudio;
             ApplyNavTabs();
             InitializeSections();
             InitializeViewingExperience();
@@ -653,6 +656,11 @@ namespace BiliXbox
                         {
                             _source = await CreateFfmpegVideoSourceAsync(_stream, playback, token);
                             if (_source == null) playback = await FallBackFromFfmpegAsync(_stream, playback, token);
+                        }
+                        else if (PrefersFfmpegDecoder(playback))
+                        {
+                            _source = await CreateFfmpegVideoSourceAsync(_stream, playback, token);
+                            if (_source == null) { _stream.Seek(0); RecordPlaybackTrack("ffmpeg-decoder-fallback", playback, " to=system"); }
                         }
                         if (_source == null) _source = MediaSource.CreateFromStream(_stream, "video/mp4");
                         _splitAudio = new SplitAudioFollower(_media, audioStream);
@@ -1709,6 +1717,7 @@ namespace BiliXbox
                 + (_playback.FourKDisplayVerified ? "\n已通过独立的 4K 显示能力查询" : "")
                 + (_playback.AllowsScaledSdrOutput && _playbackDisplay?.Diagnostic == "action=default-sdr-downscale"
                     ? DeviceLabel.ScaledSdrNotice : "")
+                + (_ffmpegVideo != null && !_playback.DolbyVisionHlgFfmpeg ? "\n视频解码：FFmpeg 硬解（D3D11）" : "")
                 + (_playback.DolbyVisionBaseLayer ? (_playback.DolbyVisionHlgFfmpeg ? "\n视频源：杜比视界 Profile 8.4 · HLG 基础层经 FFmpeg 硬解以 HDR 播放" : _playback.IsHdr10 ? "\n视频源：杜比视界 Profile 8.1 · 以 HDR10 基础层播放" : "\n视频源：杜比视界 Profile 8.4 · HLG 基础层按 SDR 兼容画面播放")
                     : _playback.IsHdr10 ? "\n视频源：HDR10" +(_playback.UsesSdrToneMapping ? " → SDR（系统色调映射）" : "") : "")
                 + (_playback.IsDolbyVision ? (_playback.DolbyVisionProfile8Output > 0 ? "\n视频源：杜比视界 Profile " + (_playback.DolbyVisionHlgTransferPatch ? "8.4（HLG 基础层，传输特性 " + BilibiliClient.DolbyVisionHlgTransferTarget + "）" : "8.1") + " · 实验性杜比视界输出" : "\n视频源：杜比视界 Profile 5（实验性）") : "")

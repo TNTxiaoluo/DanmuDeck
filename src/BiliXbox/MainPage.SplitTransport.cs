@@ -16,7 +16,8 @@ namespace BiliXbox
         // their SDR tone-mapped output variant) use separate video and audio
         // players. Every other source keeps the synchronized DASH transport.
         private static bool UsesSplitHdrTransport(PlaybackInfo playback, bool audioOnly)
-            => !audioOnly && playback != null && (playback.IsHdr10 || playback.IsDolbyVision || playback.DolbyVisionBaseLayer) && !string.IsNullOrEmpty(playback.DashManifest)
+            => !audioOnly && playback != null && (playback.IsHdr10 || playback.IsDolbyVision || playback.DolbyVisionBaseLayer || PrefersFfmpegDecoder(playback))
+                && !string.IsNullOrEmpty(playback.DashManifest)
                 && playback.DashVideoUrls != null && playback.DashVideoUrls.Count > 0
                 && playback.DashAudioUrls != null && playback.DashAudioUrls.Count > 0;
 

@@ -96,11 +96,15 @@ namespace BiliXbox.Services
                 .Select(group => new DynamicAuthorUpdate { Mid = group.Key, HasUpdate = group.Any(item => Flag(item, "has_update")) }).ToArray();
         }
 
-        public async Task<CreatorDynamicPage> GetFollowingDynamicsAsync(string offset = "", CancellationToken ct = default(CancellationToken))
+        public Task<CreatorDynamicPage> GetFollowingDynamicsAsync(string offset = "", CancellationToken ct = default(CancellationToken))
+            => GetFollowingDynamicsAsync(offset, false, ct);
+
+        // videoOnly: the web "视频投稿" feed (type=video), only video posts.
+        public async Task<CreatorDynamicPage> GetFollowingDynamicsAsync(string offset, bool videoOnly, CancellationToken ct)
         {
             long account = RequireLibraryAccount();
             if ((offset ?? "").Length > 16384) throw new ArgumentException("无效动态游标");
-            var data = RequireData(await GetJsonAsync(Api + "/x/polymer/web-dynamic/v1/feed/all?type=all&platform=web&features=itemOpusStyle&offset="
+            var data = RequireData(await GetJsonAsync(Api + "/x/polymer/web-dynamic/v1/feed/all?type=" + (videoOnly ? "video" : "all") + "&platform=web&features=itemOpusStyle&offset="
                 + Uri.EscapeDataString(offset ?? ""), ct));
             EnsureLibraryAccount(account, ct);
             var raw = data["items"] as JArray;

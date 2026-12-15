@@ -46,6 +46,8 @@ namespace BiliXbox.CreatorProfileRefreshTests
         private string _profileNotice = "", _draft = "";
         private bool _videosBusy = false, _dynamicsBusy = false, _commentsBusy = false, _repliesBusy = false;
         private bool _videoHasMore = false, _dynamicHasMore = false, _commentClosed = false, _posting = false, _writing = false;
+        private bool _videoFeedHasMore = false;
+        private bool IsVideoFeed => false;
         private Target _target = null;
         private DraftState _draftState = null;
         private Reply _composeReply = null;

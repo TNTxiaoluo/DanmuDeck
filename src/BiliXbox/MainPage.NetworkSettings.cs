@@ -55,7 +55,7 @@ namespace BiliXbox
             panel.Children.Add(appearance);
             panel.Children.Add(new TextBlock
             {
-                Text = "深色 / 浅色 / 跟随系统主题，调整顶部导航标签的顺序和显示，带界面预览。",
+                Text = "深色 / 浅色 / 跟随系统主题、浅色压暗层、强调色，调整顶部导航标签的顺序和显示，带界面预览。",
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
             panel.Children.Add(toggle);
@@ -82,6 +82,7 @@ namespace BiliXbox
                 FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap
             });
             var rows = new System.Collections.Generic.List<Button> { appearance, toggle, hdmi, socialRow };
+            var savePlayback = AddPlaybackPreferenceRows(panel, rows);
             if (RelayLink.Supported)
             {
                 panel.Children.Add(relayRow);
@@ -122,6 +123,7 @@ namespace BiliXbox
                     _relay?.StopScan();
                     _relay?.CancelManualConnect();
                 }
+                savePlayback();
                 NetworkAccelerationSettings.Enabled = enabled;
                 bool hdmiChanged = HdmiOutputSettings.FollowSystem != followSystemHdmi;
                 HdmiOutputSettings.FollowSystem = followSystemHdmi;

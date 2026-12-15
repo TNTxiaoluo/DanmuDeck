@@ -4,6 +4,7 @@
       xmlns:models="using:BiliXbox.Models" xmlns:controls="using:BiliXbox.Controls"
       Background="{ThemeResource ThBFF0D0D10}" XYFocusKeyboardNavigation="Enabled" RequiresPointer="Never">
   <Page.Resources><controls:PlaybackTimeConverter x:Key="PlaybackTimeConverter" /></Page.Resources>
+  <Grid>
   <Viewbox Stretch="Uniform" SizeChanged="PageViewport_SizeChanged">
   <Grid x:Name="Root" Width="1280" Height="720" Padding="52,28,52,12">
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -25,7 +26,7 @@
       </StackPanel>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
         <Button x:Name="HeaderSearchButton" Content="搜索" Click="SearchFocus_Click" Padding="16,10" />
-        <Button x:Name="AccountButton" Content="扫码登录" Click="Account_Click" Padding="16,10" Background="#FB7299" Foreground="#0D0D10" FontWeight="SemiBold" />
+        <Button x:Name="AccountButton" Content="扫码登录" Click="Account_Click" Padding="16,10" Background="{ThemeResource ThBFFFB7299}" Foreground="#0D0D10" FontWeight="SemiBold" />
       </StackPanel>
     </Grid>
 
@@ -445,4 +446,7 @@
     </Canvas>
   </Grid>
   </Viewbox>
+  <!-- Optional dimming of the light interface; hidden while video plays. -->
+  <Rectangle x:Name="InterfaceDimLayer" Fill="Black" IsHitTestVisible="False" Visibility="Collapsed" />
+  </Grid>
 </Page>

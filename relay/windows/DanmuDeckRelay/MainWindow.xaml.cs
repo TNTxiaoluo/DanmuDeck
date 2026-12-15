@@ -80,6 +80,8 @@ namespace DanmuDeck.Relay
 
             int count = Screenshots.List().Count;
             ScreenshotCount.Text = count == 0 ? "还没有收到截图" : "共 " + count + " 张";
+            int logs = Screenshots.LogCount();
+            LogCount.Text = logs == 0 ? "还没有收到日志 · 在弹幕舱 设置 里导出" : "共 " + logs + " 份 · 文档\\DanmuDeck\\Logs";
             Activity.Text = string.Join(Environment.NewLine, RelayHub.Recent(12));
         }
 
@@ -127,6 +129,18 @@ namespace DanmuDeck.Relay
         }
 
         private void Screenshots_Click(object sender, RoutedEventArgs e) => OpenScreenshots();
+
+        private void Logs_Click(object sender, RoutedEventArgs e) => OpenLogFolder();
+
+        internal static void OpenLogFolder()
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(Screenshots.LogFolder);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + Screenshots.LogFolder + "\"") { UseShellExecute = true });
+            }
+            catch (Exception) { }
+        }
 
         internal void OpenScreenshots()
         {

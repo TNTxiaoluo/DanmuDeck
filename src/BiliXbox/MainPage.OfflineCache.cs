@@ -119,7 +119,11 @@ namespace BiliXbox
                     source = await CreateFfmpegVideoSourceAsync(videoStream, playback, token);
                     if (source == null) throw new InvalidOperationException("此离线视频需要 GPU 硬件解码（杜比视界 Profile 8.4），当前无法打开。");
                 }
-                else source = MediaSource.CreateFromStream(videoStream, "video/mp4");
+                else
+                {
+                    source = PrefersFfmpegDecoder(playback) ? await CreateFfmpegVideoSourceAsync(videoStream, playback, token) : null;
+                    if (source == null) { videoStream.Seek(0); source = MediaSource.CreateFromStream(videoStream, "video/mp4"); }
+                }
                 _offlineVideoStream = videoStream; videoStream = null;
                 _source = source;
                 _splitAudio = new SplitAudioFollower(_media, audioStream); audioStream = null;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -667,9 +668,21 @@ namespace BiliXbox.Services
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<bool>> _fileAcks
             = new System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<bool>>();
 
-        // Sends a screenshot to the phone, which keeps it in the relay app's 截图 page.
+        // Features the connected relay announced ("logs": Relay 1.0.2 keeps
+        // log files apart from screenshots). Older relays announce none.
+        private string[] _relayFeatures = new string[0];
+        internal bool RelayHas(string feature) { lock (_sync) return Array.IndexOf(_relayFeatures, feature) >= 0; }
+
+        private void ReadFeatures(JObject m)
+        {
+            var list = (m["features"] as JArray)?.Select(item => item.ToString()).Where(item => item.Length > 0 && item.Length <= 32).Take(16).ToArray();
+            lock (_sync) _relayFeatures = list ?? new string[0];
+        }
+
+        // Sends a screenshot (kind null) or a log bundle (kind "log") to the relay,
+        // which keeps it in its 截图 / 日志 page.
         // Returns null on success, otherwise a message for the user.
-        internal async Task<string> SendFileAsync(Windows.Storage.StorageFile file, string title)
+        internal async Task<string> SendFileAsync(Windows.Storage.StorageFile file, string title, string kind = null)
         {
             if (!Online) return IsPaired ? OfflineMessage : NotPairedMessage;
             byte[] bytes;
@@ -679,17 +692,19 @@ namespace BiliXbox.Services
                 bytes = new byte[buffer.Length];
                 using (var reader = DataReader.FromBuffer(buffer)) reader.ReadBytes(bytes);
             }
-            catch (Exception ex) when (!(ex is OutOfMemoryException)) { return "截图读取失败（" + ex.HResult.ToString("X8") + "）"; }
+            catch (Exception ex) when (!(ex is OutOfMemoryException)) { return (kind == "log" ? "日志" : "截图") + "读取失败（" + ex.HResult.ToString("X8") + "）"; }
             int id = Interlocked.Increment(ref _nextFileId);
             var ack = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _fileAcks[id] = ack;
             try
             {
-                bool ok = await SendAsync(new JObject
+                var begin = new JObject
                 {
-                    ["t"] = "file_begin", ["id"] = id, ["name"] = file.Name, ["mime"] = file.ContentType ?? "image/png", ["size"] = bytes.Length,
+                    ["t"] = "file_begin", ["id"] = id, ["name"] = file.Name, ["mime"] = kind == "log" ? "application/zip" : file.ContentType ?? "image/png", ["size"] = bytes.Length,
                     ["title"] = title ?? "", ["taken"] = file.DateCreated.ToUnixTimeMilliseconds()
-                });
+                };
+                if (kind != null) begin["kind"] = kind;
+                bool ok = await SendAsync(begin);
                 for (int offset = 0; ok && offset < bytes.Length; offset += FileChunkBytes)
                     ok = await SendAsync(new JObject { ["t"] = "file_chunk", ["id"] = id, ["data"] = Convert.ToBase64String(bytes, offset, Math.Min(FileChunkBytes, bytes.Length - offset)) });
                 ok = ok && await SendAsync(new JObject { ["t"] = "file_end", ["id"] = id });
@@ -760,6 +775,7 @@ namespace BiliXbox.Services
                         _nonceR = nonce;
                         if (!string.IsNullOrWhiteSpace(m.Value<string>("relayName"))) _relayName = m.Value<string>("relayName");
                         _relayPlatform = m.Value<string>("relayPlatform") ?? "android";
+                        _relayFeatures = (m["features"] as JArray)?.Select(item => item.ToString()).Where(item => item.Length > 0 && item.Length <= 32).Take(16).ToArray() ?? new string[0];
                         _code = code = RelayProtocol.PairingCode();
                         _failures = 0;
                         _state = LinkState.Pairing;
@@ -858,6 +874,7 @@ namespace BiliXbox.Services
                         CompleteManualConnect(null);
                     }
                     SetSetting(PairedNameKey, RelayName);
+                    ReadFeatures(m);
                     if (m.Value<string>("relayPlatform") is string platform && platform.Length > 0) SetSetting(PairedPlatformKey, platform);
                     PlaybackDiagnosticsLog.Record("relay-online address=" + RelayAddress);
                     Send(new JObject { ["t"] = "focus", ["foreground"] = _foreground });

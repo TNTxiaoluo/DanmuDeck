@@ -110,7 +110,98 @@ namespace BiliXbox.Services
             return stop;
         }
 
-        public static Color Map(Color dark) => IsLight ? ToLight(dark) : dark;
+        public static Color Map(Color dark)
+        {
+            if (IsBrand(dark)) { var accent = AccentColor; return Color.FromArgb(dark.A, accent.R, accent.G, accent.B); }
+            return IsLight ? ToLight(dark) : dark;
+        }
+
+        // ------------------------------------------------------------ accent and dimming
+
+        private const string AccentKey = "appAccent", FocusAccentKey = "appFocusAccent", DimKey = "appDim";
+        internal static readonly Color Brand = Color.FromArgb(255, 251, 114, 153);
+        internal static readonly string[] AccentNames = { "哔哩粉", "天蓝", "薄荷绿", "活力橙", "薰衣紫", "樱桃红", "柠檬黄" };
+        internal static readonly Color[] AccentColors =
+        {
+            Brand, Color.FromArgb(255, 102, 204, 255), Color.FromArgb(255, 79, 209, 165), Color.FromArgb(255, 255, 159, 67),
+            Color.FromArgb(255, 167, 139, 250), Color.FromArgb(255, 255, 92, 108), Color.FromArgb(255, 245, 200, 76)
+        };
+        internal static readonly string[] DimNames = { "关", "轻", "中", "重" };
+        private static readonly double[] DimOpacity = { 0, .12, .22, .32 };
+        private static int? _accent, _dim;
+        private static bool? _focusAccent;
+
+        private static bool IsBrand(Color c) => c.R == Brand.R && c.G == Brand.G && c.B == Brand.B;
+
+        private static int ReadIndex(string key, int count)
+        {
+            object saved;
+            return ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out saved) && saved is int value && value >= 0 && value < count ? value : 0;
+        }
+
+        public static int Accent
+        {
+            get { if (_accent == null) _accent = ReadIndex(AccentKey, AccentColors.Length); return _accent.Value; }
+            set { _accent = value; ApplicationData.Current.LocalSettings.Values[AccentKey] = value; }
+        }
+
+        public static Color AccentColor => AccentColors[Accent];
+
+        // Focused buttons fill with the accent colour instead of white (dark
+        // theme) or near-black (light theme).
+        public static bool FocusAccent
+        {
+            get
+            {
+                if (_focusAccent == null)
+                {
+                    object saved;
+                    _focusAccent = ApplicationData.Current.LocalSettings.Values.TryGetValue(FocusAccentKey, out saved) && saved is bool value && value;
+                }
+                return _focusAccent.Value;
+            }
+            set { _focusAccent = value; ApplicationData.Current.LocalSettings.Values[FocusAccentKey] = value; }
+        }
+
+        // A black layer over the light interface (never over video).
+        public static int DimLevel
+        {
+            get { if (_dim == null) _dim = ReadIndex(DimKey, DimNames.Length); return _dim.Value; }
+            set { _dim = value; ApplicationData.Current.LocalSettings.Values[DimKey] = value; }
+        }
+
+        public static double DimOpacityFor(int level) => DimOpacity[Math.Max(0, Math.Min(DimOpacity.Length - 1, level))];
+
+        // Text on an accent fill: every palette colour is light enough for dark text.
+        internal static readonly Color OnAccent = Color.FromArgb(255, 17, 18, 22);
+
+        // Repaints the accent in App.xaml's brushes (theme dictionaries keep
+        // shared instances, so every ThemeResource user follows) and every
+        // brush handed out by Brush(). Call before and after the page loads.
+        public static void ApplyAccent()
+        {
+            var accent = AccentColor;
+            var resources = Application.Current.Resources;
+            foreach (var name in new[] { "Default", "Light" })
+            {
+                object value;
+                if (!resources.ThemeDictionaries.TryGetValue(name, out value) || !(value is ResourceDictionary themed)) continue;
+                SetBrush(themed, "ThBFFFB7299", accent);
+                bool light = name == "Light";
+                SetBrush(themed, "TvFocusFillBrush", FocusAccent ? accent : light ? Color.FromArgb(255, 20, 20, 22) : Color.FromArgb(255, 245, 245, 247));
+                SetBrush(themed, "TvFocusForegroundBrush", FocusAccent ? OnAccent : light ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 17, 18, 22));
+            }
+            SetBrush(resources, "SystemControlHighlightAccentBrush", accent);
+            SetBrush(resources, "SystemControlHighlightAltAccentBrush", accent);
+            foreach (var pair in _brushes) pair.Value.Color = Map(pair.Key);
+            foreach (var stop in _stops) stop.Target.Color = Map(stop.Dark);
+        }
+
+        private static void SetBrush(ResourceDictionary dictionary, string key, Color color)
+        {
+            object value;
+            if (dictionary.TryGetValue(key, out value) && value is SolidColorBrush brush) brush.Color = color;
+        }
 
         // Theme resource from App.xaml for the current theme (indexer lookups
         // on Application.Resources follow the launch theme, not later switches).

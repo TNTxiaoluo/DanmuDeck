@@ -195,7 +195,7 @@ namespace DanmuDeck.Relay
             else if (RelayHub.PairingTarget != null && RelayHub.PairingTarget == peer.Platform)
             {
                 peer.State = PeerState.Pairing;
-                peer.Send(new JsonObject { ["t"] = "pair_begin", ["nonce"] = peer.NonceR, ["relayId"] = Store.RelayId, ["relayName"] = Store.ComputerName, ["relayPlatform"] = "windows" });
+                peer.Send(new JsonObject { ["t"] = "pair_begin", ["nonce"] = peer.NonceR, ["relayId"] = Store.RelayId, ["relayName"] = Store.ComputerName, ["relayPlatform"] = "windows", ["features"] = Features() });
                 RelayHub.Record(peer.Name + " 正在显示配对码");
                 RelayHub.RaisePair(new PairEvent(PairEventKind.Candidates, RelayHub.PairingCandidates()));
             }
@@ -206,6 +206,9 @@ namespace DanmuDeck.Relay
             }
             RelayHub.Notify();
         }
+
+        // "logs": log bundles are kept apart from screenshots (Relay 1.0.2).
+        private static JsonArray Features() => new JsonArray("logs");
 
         private static async Task CloseLater(Peer peer) { await Task.Delay(300); peer.Close(); }
 
@@ -223,7 +226,7 @@ namespace DanmuDeck.Relay
             foreach (var other in RelayHub.Snapshot()) if (other != peer && other.DeviceId == peer.DeviceId) other.Close();
             peer.State = PeerState.Online;
             if (pairing.Name != peer.Name) Store.Rename(peer.DeviceId, peer.Name);
-            peer.Send(new JsonObject { ["t"] = "authed", ["relayName"] = Store.ComputerName, ["relayPlatform"] = "windows" });
+            peer.Send(new JsonObject { ["t"] = "authed", ["relayName"] = Store.ComputerName, ["relayPlatform"] = "windows", ["features"] = Features() });
             RelayHub.Record(peer.Name + " 已上线");
             RelayHub.Notify();
         }
@@ -257,7 +260,12 @@ namespace DanmuDeck.Relay
                 case "file_end":
                     var shot = Screenshots.End(peer, m);
                     peer.Send(new JsonObject { ["t"] = "file_saved", ["id"] = Int(m, "id"), ["ok"] = shot != null });
-                    if (shot != null)
+                    if (shot != null && shot.IsLog)
+                    {
+                        RelayHub.Record("收到日志：" + System.IO.Path.GetFileName(shot.Path) + "（" + peer.Name + "）");
+                        RelayHub.RaiseLog(shot);
+                    }
+                    else if (shot != null)
                     {
                         RelayHub.Record("收到截图：" + System.IO.Path.GetFileName(shot.Path) + "（" + peer.Name + "）");
                         RelayHub.RaiseScreenshot(shot);

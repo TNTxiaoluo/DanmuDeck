@@ -19,11 +19,24 @@ namespace DanmuDeck.Relay
         private sealed class Incoming
         {
             internal FileStream Out;
-            internal string TempPath, Name, Title, From;
+            internal string TempPath, Name, Title, From, Dir;
             internal int Size, Received;
+            internal bool Log;
         }
 
-        internal sealed record Shot(string Path, string Title, string From, DateTime Time);
+        internal sealed record Shot(string Path, string Title, string From, DateTime Time, bool IsLog = false);
+
+        // Log bundles (弹幕舱 > 设置 > 导出诊断日志) go straight to Documents\DanmuDeck\Logs,
+        // ready to attach to a report.
+        internal static string LogFolder => Environment.GetEnvironmentVariable("DANMUDECK_RELAY_HOME") != null
+            ? System.IO.Path.Combine(Store.Folder, "Logs")
+            : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DanmuDeck", "Logs");
+
+        internal static int LogCount()
+        {
+            try { return Directory.Exists(LogFolder) ? Directory.EnumerateFiles(LogFolder, "*.zip").Count() : 0; }
+            catch (Exception) { return 0; }
+        }
 
         internal static string SavedFolder => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "DanmuDeck");
 
@@ -59,11 +72,11 @@ namespace DanmuDeck.Relay
             return target;
         }
 
-        private static string SafeName(string name)
+        private static string SafeName(string name, bool log)
         {
             string clean = Regex.Replace(name ?? "", "[^0-9A-Za-z._-]", "_").Trim('.');
             if (clean.Length > 80) clean = clean.Substring(0, 80);
-            return clean.Length == 0 || !clean.Contains('.') ? "DanmuDeck_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png" : clean;
+            return clean.Length == 0 || !clean.Contains('.') ? "DanmuDeck_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + (log ? ".zip" : ".png") : clean;
         }
 
         private static string Key(Peer peer, JsonObject m) => peer.DeviceId + "/" + m["id"];
@@ -73,14 +86,16 @@ namespace DanmuDeck.Relay
             int size;
             try { size = m["size"]?.GetValue<int>() ?? -1; } catch (Exception) { return false; }
             if (size <= 0 || size > MaxBytes) return false;
-            Directory.CreateDirectory(Folder);
+            bool log = (string)m["kind"] == "log";
+            string dir = log ? LogFolder : Folder;
+            Directory.CreateDirectory(dir);
             string key = Key(peer, m);
             if (InFlight.TryRemove(key, out var old)) Discard(old);
-            string temp = System.IO.Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".part");
+            string temp = System.IO.Path.Combine(dir, Guid.NewGuid().ToString("N") + ".part");
             InFlight[key] = new Incoming
             {
-                Out = new FileStream(temp, FileMode.CreateNew), TempPath = temp, Name = SafeName((string)m["name"]), Size = size,
-                Title = (string)m["title"] ?? "", From = peer.Name
+                Out = new FileStream(temp, FileMode.CreateNew), TempPath = temp, Name = SafeName((string)m["name"], log), Size = size,
+                Title = (string)m["title"] ?? "", From = peer.Name, Dir = dir, Log = log
             };
             return true;
         }
@@ -111,11 +126,12 @@ namespace DanmuDeck.Relay
             {
                 item.Out.Dispose();
                 if (item.Received != item.Size) { File.Delete(item.TempPath); return null; }
-                string target = System.IO.Path.Combine(Folder, item.Name);
+                string target = System.IO.Path.Combine(item.Dir, item.Name);
                 if (File.Exists(target))
-                    target = System.IO.Path.Combine(Folder, System.IO.Path.GetFileNameWithoutExtension(item.Name) + "_" + DateTime.Now.ToString("HHmmssfff") + System.IO.Path.GetExtension(item.Name));
+                    target = System.IO.Path.Combine(item.Dir, System.IO.Path.GetFileNameWithoutExtension(item.Name) + "_" + DateTime.Now.ToString("HHmmssfff") + System.IO.Path.GetExtension(item.Name));
                 File.Move(item.TempPath, target);
                 var now = DateTimeOffset.Now;
+                if (item.Log) return new Shot(target, item.Title, item.From, now.LocalDateTime, true);
                 File.WriteAllText(target + ".json", new JsonObject { ["title"] = item.Title, ["from"] = item.From, ["received"] = now.ToUnixTimeMilliseconds() }.ToJsonString());
                 return new Shot(target, item.Title, item.From, now.LocalDateTime);
             }

@@ -60,6 +60,13 @@
     <string name="screenshots_none">还没有收到截图</string>
     <string name="screenshots_open">查看截图</string>
     <string name="screenshots_empty">还没有截图。\n在弹幕舱的 个人中心 > 已保存的截图 里打开一张，选「传到手机」。</string>
+    <string name="logs_title">日志</string>
+    <string name="logs_card">从弹幕舱传来的日志</string>
+    <string name="logs_count">共 %1$d 份</string>
+    <string name="logs_none">还没有收到日志</string>
+    <string name="logs_empty">还没有日志。\n在弹幕舱的 设置 里选「导出诊断日志到 DanmuDeck Relay」。</string>
+    <string name="logs_hint">点一下分享给开发者（QQ、微信、邮件等），长按删除。</string>
+    <string name="logs_delete_confirm">删除这份日志？</string>
     <string name="screenshot_save">保存到相册</string>
     <string name="screenshot_saved">已保存到 相册 / Pictures/DanmuDeck</string>
     <string name="screenshot_save_failed">保存失败</string>

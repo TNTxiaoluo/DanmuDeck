@@ -18,20 +18,28 @@ import java.util.concurrent.ConcurrentHashMap
 object Screenshots {
     const val MAX_BYTES = 64 * 1024 * 1024
     private lateinit var dir: File
+    // Log bundles (弹幕舱 > 设置 > 导出诊断日志) are kept apart from pictures.
+    lateinit var logDir: File
+        private set
     private val incoming = ConcurrentHashMap<String, Incoming>()
 
-    private class Incoming(val file: File, val name: String, val size: Int, val title: String, val from: String) {
+    private class Incoming(val file: File, val name: String, val size: Int, val title: String, val from: String, val dir: File) {
         val out = FileOutputStream(file)
         var received = 0
     }
 
-    data class Shot(val file: File, val title: String, val from: String, val time: Long)
+    data class Shot(val file: File, val title: String, val from: String, val time: Long, val isLog: Boolean = false)
 
     fun init(context: Context) {
         dir = File(context.filesDir, "screenshots").apply { mkdirs() }
+        logDir = File(context.filesDir, "logs").apply { mkdirs() }
     }
 
-    fun list(): List<Shot> = (dir.listFiles() ?: emptyArray())
+    fun list(): List<Shot> = list(dir)
+
+    fun logs(): List<Shot> = list(logDir).map { it.copy(isLog = true) }
+
+    private fun list(dir: File): List<Shot> = (dir.listFiles() ?: emptyArray())
         .filter { it.isFile && !it.name.endsWith(".json") && !it.name.endsWith(".part") }
         .map { f ->
             val meta = try { JSONObject(File(dir, f.name + ".json").readText()) } catch (e: Exception) { JSONObject() }
@@ -41,12 +49,12 @@ object Screenshots {
 
     fun delete(shot: Shot) {
         shot.file.delete()
-        File(dir, shot.file.name + ".json").delete()
+        File(shot.file.parentFile, shot.file.name + ".json").delete()
     }
 
-    private fun safeName(name: String): String {
+    private fun safeName(name: String, log: Boolean): String {
         val clean = name.replace(Regex("[^0-9A-Za-z._-]"), "_").trim('.').take(80)
-        return if (clean.isEmpty() || !clean.contains('.')) "DanmuDeck_${System.currentTimeMillis()}.png" else clean
+        return if (clean.isEmpty() || !clean.contains('.')) "DanmuDeck_${System.currentTimeMillis()}" + (if (log) ".zip" else ".png") else clean
     }
 
     // ---- receiving (WebSocket thread) ---------------------------------
@@ -56,7 +64,9 @@ object Screenshots {
         if (size <= 0 || size > MAX_BYTES) return false
         val key = peer.deviceId + "/" + m.optInt("id")
         incoming.remove(key)?.let { try { it.out.close(); it.file.delete() } catch (e: Exception) { } }
-        incoming[key] = Incoming(File(dir, "${System.nanoTime()}.part"), safeName(m.optString("name")), size, m.optString("title"), peer.name)
+        val log = m.optString("kind") == "log"
+        val target = if (log) logDir else dir
+        incoming[key] = Incoming(File(target, "${System.nanoTime()}.part"), safeName(m.optString("name"), log), size, m.optString("title"), peer.name, target)
         return true
     }
 
@@ -80,12 +90,12 @@ object Screenshots {
         return try {
             item.out.close()
             if (item.received != item.size) { item.file.delete(); return null }
-            var target = File(dir, item.name)
-            if (target.exists()) target = File(dir, item.name.substringBeforeLast('.') + "_" + System.currentTimeMillis() % 100000 + "." + item.name.substringAfterLast('.'))
+            var target = File(item.dir, item.name)
+            if (target.exists()) target = File(item.dir, item.name.substringBeforeLast('.') + "_" + System.currentTimeMillis() % 100000 + "." + item.name.substringAfterLast('.'))
             if (!item.file.renameTo(target)) { item.file.delete(); return null }
             val now = System.currentTimeMillis()
-            File(dir, target.name + ".json").writeText(JSONObject().put("title", item.title).put("from", item.from).put("received", now).toString())
-            Shot(target, item.title, item.from, now)
+            File(item.dir, target.name + ".json").writeText(JSONObject().put("title", item.title).put("from", item.from).put("received", now).toString())
+            Shot(target, item.title, item.from, now, item.dir == logDir)
         } catch (e: Exception) {
             item.file.delete()
             null

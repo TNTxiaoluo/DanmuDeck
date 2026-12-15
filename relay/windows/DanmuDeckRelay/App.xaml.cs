@@ -34,7 +34,15 @@ namespace DanmuDeck.Relay
             _engine = new RelayEngine();
             _engine.Start();
             RelayHub.ScreenshotReceived += shot => Dispatcher.BeginInvoke(() =>
-                _tray?.ShowBalloonTip(4000, "收到来自 " + shot.From + " 的截图", string.IsNullOrEmpty(shot.Title) ? Path.GetFileName(shot.Path) : shot.Title, Forms.ToolTipIcon.None));
+            {
+                _balloonLog = false;
+                _tray?.ShowBalloonTip(4000, "收到来自 " + shot.From + " 的截图", string.IsNullOrEmpty(shot.Title) ? Path.GetFileName(shot.Path) : shot.Title, Forms.ToolTipIcon.None);
+            });
+            RelayHub.LogReceived += log => Dispatcher.BeginInvoke(() =>
+            {
+                _balloonLog = true;
+                _tray?.ShowBalloonTip(4000, "收到来自 " + log.From + " 的日志", "已保存到 文档\\DanmuDeck\\Logs\\" + Path.GetFileName(log.Path), Forms.ToolTipIcon.None);
+            });
             CreateTray();
 
             bool background = Array.IndexOf(e.Args, "--background") >= 0;
@@ -52,8 +60,12 @@ namespace DanmuDeck.Relay
             using (var stream = GetResourceStream(new Uri("pack://application:,,,/Assets/relay.ico")).Stream) icon = new Icon(stream);
             _tray = new Forms.NotifyIcon { Icon = icon, Text = "DanmuDeck Relay", Visible = true, ContextMenuStrip = menu };
             _tray.MouseClick += (s, a) => { if (a.Button == Forms.MouseButtons.Left) ShowMain(); };
-            _tray.BalloonTipClicked += (s, a) => { ShowMain(); _main.OpenScreenshots(); };
+            _tray.BalloonTipClicked += (s, a) => { if (_balloonLog) MainWindow_OpenLogs(); else { ShowMain(); _main.OpenScreenshots(); } };
         }
+
+        private bool _balloonLog;
+
+        private static void MainWindow_OpenLogs() => DanmuDeck.Relay.MainWindow.OpenLogFolder();
 
         internal void ShowMain()
         {

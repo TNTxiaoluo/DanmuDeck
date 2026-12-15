@@ -17,6 +17,9 @@ object Protocol {
 
     private val random = SecureRandom()
 
+    // Announced in pair_begin / authed. "logs": log bundles are kept apart from screenshots (1.0.2).
+    fun features(): org.json.JSONArray = org.json.JSONArray().put("logs")
+
     fun nonce(): String {
         val bytes = ByteArray(16)
         random.nextBytes(bytes)

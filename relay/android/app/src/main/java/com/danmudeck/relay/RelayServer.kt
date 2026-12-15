@@ -84,7 +84,8 @@ class RelayServer(port: Int) : WebSocketServer(InetSocketAddress(port)) {
             RelayHub.pairingTarget != null && RelayHub.pairingTarget == peer.platform -> {
                 peer.state = PeerState.PAIRING
                 peer.send(JSONObject().put("t", "pair_begin").put("nonce", peer.nonceR)
-                    .put("relayId", Store.relayId).put("relayName", Store.phoneName).put("relayPlatform", "android"))
+                    .put("relayId", Store.relayId).put("relayName", Store.phoneName).put("relayPlatform", "android")
+                    .put("features", Protocol.features()))
                 RelayHub.record("${peer.name} 正在显示配对码")
                 RelayHub.pairEvent(PairEvent.Candidates(RelayHub.pairingCandidates()))
             }
@@ -108,7 +109,8 @@ class RelayServer(port: Int) : WebSocketServer(InetSocketAddress(port)) {
         for (other in RelayHub.peers) if (other !== peer && other.deviceId == peer.deviceId) try { other.socket.close() } catch (e: Exception) { }
         peer.state = PeerState.ONLINE
         if (pairing.name != peer.name) Store.rename(peer.deviceId, peer.name)
-        peer.send(JSONObject().put("t", "authed").put("relayName", Store.phoneName).put("relayPlatform", "android"))
+        peer.send(JSONObject().put("t", "authed").put("relayName", Store.phoneName).put("relayPlatform", "android")
+            .put("features", Protocol.features()))
         RelayHub.record("${peer.name} 已上线")
         RelayHub.changed()
     }
@@ -140,7 +142,10 @@ class RelayServer(port: Int) : WebSocketServer(InetSocketAddress(port)) {
             "file_end" -> {
                 val shot = Screenshots.end(peer, m)
                 peer.send(JSONObject().put("t", "file_saved").put("id", m.optInt("id")).put("ok", shot != null))
-                if (shot != null) {
+                if (shot != null && shot.isLog) {
+                    RelayHub.record("收到日志：${shot.file.name}（${peer.name}）")
+                    RelayHub.changed()
+                } else if (shot != null) {
                     RelayHub.record("收到截图：${shot.file.name}（${peer.name}）")
                     RelayHub.screenshotReceived(shot)
                 }

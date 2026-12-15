@@ -56,7 +56,12 @@ namespace BiliXbox.Controls
                     else if (direction == PlayerDirection.Right) next = Math.Min(Math.Min(list.Items.Count - 1, (index / columns + 1) * columns - 1), index + 1);
                     else if (direction == PlayerDirection.Up)
                     { if (index < columns) { Focus(_videosTab); return; } next = index - columns; }
-                    else if (index + columns >= list.Items.Count) { Focus(_next.IsEnabled ? _next : _refresh); return; }
+                    else if (index + columns >= list.Items.Count)
+                    {
+                        if (IsVideoFeed) Focus(_moreDynamics.IsEnabled ? _moreDynamics : _refresh);
+                        else Focus(_next.IsEnabled ? _next : _refresh);
+                        return;
+                    }
                     else next = index + columns;
                     FocusItem(list, next); return;
                 }
@@ -117,7 +122,7 @@ namespace BiliXbox.Controls
             {
                 if (direction == PlayerDirection.Up && list.Items.Count > 0) FocusItem(list, list.Items.Count - 1);
                 else if (IsDetail) Focus(_write.IsEnabled ? _write : _refreshComments);
-                else if (_pane == HubPane.Videos && (direction == PlayerDirection.Left || direction == PlayerDirection.Right))
+                else if (_pane == HubPane.Videos && !_activityMode && (direction == PlayerDirection.Left || direction == PlayerDirection.Right))
                 { if (direction == PlayerDirection.Left && _previous.IsEnabled) Focus(_previous); else if (_next.IsEnabled) Focus(_next); else Focus(_refresh); }
                 else Focus(_refresh);
                 return;
@@ -132,7 +137,7 @@ namespace BiliXbox.Controls
             int index = ListIndex(ActiveList, current);
             if (index >= 0)
             {
-                if (_pane == HubPane.Videos) RequestVideo(_videos[index]);
+                if (_pane == HubPane.Videos) RequestFeedVideo(index);
                 else if (_pane == HubPane.Dynamics) ActivateDynamic(_dynamics[index]);
                 else
                 {
@@ -146,10 +151,10 @@ namespace BiliXbox.Controls
             else if (ReferenceEquals(current, _message)) { if (_mid > 0) MessageRequested?.Invoke(this, _mid); }
             else if (ReferenceEquals(current, _videosTab)) SwitchTab(HubPane.Videos);
             else if (ReferenceEquals(current, _dynamicsTab)) SwitchTab(HubPane.Dynamics);
-            else if (ReferenceEquals(current, _refresh)) Run(RefreshAsync);
+            else if (ReferenceEquals(current, _refresh)) Run(RefreshPaneAsync);
             else if (ReferenceEquals(current, _previous)) { if (_previous.IsEnabled) Run(() => LoadVideosAsync(_videoPage - 1)); }
             else if (ReferenceEquals(current, _next)) { if (_next.IsEnabled) Run(() => LoadVideosAsync(_videoPage + 1)); }
-            else if (ReferenceEquals(current, _moreDynamics)) { if (_moreDynamics.IsEnabled) Run(() => LoadDynamicsAsync(false)); }
+            else if (ReferenceEquals(current, _moreDynamics)) { if (_moreDynamics.IsEnabled) Run(() => IsVideoFeed ? LoadActivityVideosAsync(false) : LoadDynamicsAsync(false)); }
             else if (ReferenceEquals(current, _refreshComments)) { if (_refreshComments.IsEnabled) Run(() => _pane == HubPane.Replies ? LoadRepliesAsync(true) : LoadCommentsAsync(true)); }
             else if (ReferenceEquals(current, _write)) { if (_write.IsEnabled) Run(WriteNewCommentAsync); }
             else if (ReferenceEquals(current, _draftEditor)) { if (_draftEditor.IsEnabled) Run(() => WriteCommentAsync(_composeReply != null)); }

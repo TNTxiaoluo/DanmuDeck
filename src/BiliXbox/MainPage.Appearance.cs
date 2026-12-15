@@ -76,7 +76,12 @@ namespace BiliXbox
             if (_disposed || _dialogOpen) return;
             var draftTabs = _navTabs.Select(entry => new NavTabEntry(entry.Tab, entry.Visible)).ToList();
             var draftTheme = AppTheme.Choice;
+            int draftDim = AppTheme.DimLevel, draftAccent = AppTheme.Accent;
+            bool draftFocusAccent = AppTheme.FocusAccent;
             AppThemeChoice? previewTheme = null;
+            var dimButtons = new List<Button>();
+            var accentButtons = new List<Button>();
+            Button focusAccentRow = null;
             var rows = new List<Button>();
             var themeChoices = new[] { AppThemeChoice.Dark, AppThemeChoice.Light, AppThemeChoice.System };
             var themeButtons = new List<Button>();
@@ -89,7 +94,8 @@ namespace BiliXbox
             {
                 var theme = previewTheme ?? draftTheme;
                 bool light = AppTheme.Resolve(theme);
-                previewHost.Child = BuildInterfacePreview(light, draftTabs);
+                previewHost.Child = BuildInterfacePreview(light, draftTabs, AppTheme.AccentColors[draftAccent], draftFocusAccent,
+                    light ? AppTheme.DimOpacityFor(draftDim) : 0);
                 previewCaption.Text = "预览：" + AppTheme.Label(theme) + (theme == AppThemeChoice.System ? "（当前系统为" + (light ? "浅色" : "深色") + "）" : "")
                     + (previewTheme != null && previewTheme != draftTheme ? ControlHints.ThemePreviewSelect : "");
             }
@@ -99,6 +105,24 @@ namespace BiliXbox
                 for (int index = 0; index < themeButtons.Count; ++index)
                     themeButtons[index].Content = (themeChoices[index] == draftTheme ? "✓ " : "") + AppTheme.Label(themeChoices[index])
                         + (themeChoices[index] == AppThemeChoice.Dark ? "（默认）" : "");
+            }
+
+            void UpdateLookButtons()
+            {
+                for (int index = 0; index < dimButtons.Count; ++index)
+                    dimButtons[index].Content = (index == draftDim ? "✓ " : "") + AppTheme.DimNames[index];
+                for (int index = 0; index < accentButtons.Count; ++index)
+                {
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                    row.Children.Add(new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(AppTheme.AccentColors[index]),
+                        Stroke = new SolidColorBrush(index == draftAccent ? Color.FromArgb(200, 128, 128, 128) : Colors.Transparent), StrokeThickness = 2,
+                        VerticalAlignment = VerticalAlignment.Center });
+                    if (index == draftAccent) row.Children.Add(new TextBlock { Text = "✓", FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
+                    accentButtons[index].Content = row;
+                    Windows.UI.Xaml.Automation.AutomationProperties.SetName(accentButtons[index],
+                        "强调色 " + AppTheme.AccentNames[index] + (index == draftAccent ? "，已选" : ""));
+                }
+                focusAccentRow.Content = "焦点高亮使用强调色 · " + (draftFocusAccent ? "开" : "关");
             }
 
             void UpdateTabRows()
@@ -162,6 +186,39 @@ namespace BiliXbox
                 button.GotFocus += (s, e) => { previewTheme = value; RenderPreview(); };
                 themeButtons.Add(button);
             }
+            void LeavePreviewTheme(object s, RoutedEventArgs e) { if (previewTheme != null) { previewTheme = null; RenderPreview(); } }
+            for (int index = 0; index < AppTheme.DimNames.Length; ++index)
+            {
+                int value = index;
+                var button = CreateTvPanelRow("", () =>
+                {
+                    draftDim = value; UpdateLookButtons(); RenderPreview();
+                    Notice(value == 0 ? "压暗层已关闭" : "压暗层：" + AppTheme.DimNames[value] + "（只在浅色主题下生效，播放视频时自动隐藏）");
+                });
+                button.HorizontalAlignment = HorizontalAlignment.Left; button.MinWidth = 82; button.Padding = new Thickness(14, 8, 14, 8);
+                button.HorizontalContentAlignment = HorizontalAlignment.Center;
+                button.GotFocus += LeavePreviewTheme;
+                dimButtons.Add(button);
+            }
+            for (int index = 0; index < AppTheme.AccentColors.Length; ++index)
+            {
+                int value = index;
+                var button = CreateTvPanelRow("", () =>
+                {
+                    draftAccent = value; UpdateLookButtons(); RenderPreview();
+                    Notice("强调色：" + AppTheme.AccentNames[value]);
+                });
+                button.HorizontalAlignment = HorizontalAlignment.Left; button.MinWidth = 46; button.Padding = new Thickness(10, 8, 10, 8);
+                button.HorizontalContentAlignment = HorizontalAlignment.Center;
+                button.GotFocus += (s, e) => { LeavePreviewTheme(s, e); Notice("强调色：" + AppTheme.AccentNames[value]); };
+                accentButtons.Add(button);
+            }
+            focusAccentRow = CreateTvPanelRow("", () =>
+            {
+                draftFocusAccent = !draftFocusAccent; UpdateLookButtons(); RenderPreview();
+            });
+            focusAccentRow.HorizontalAlignment = HorizontalAlignment.Left; focusAccentRow.Padding = new Thickness(16, 8, 16, 8);
+            focusAccentRow.GotFocus += LeavePreviewTheme;
             for (int index = 0; index < draftTabs.Count; ++index)
             {
                 int position = index;
@@ -186,13 +243,23 @@ namespace BiliXbox
                 button.HorizontalContentAlignment = HorizontalAlignment.Center;
                 button.GotFocus += (s, e) => { if (previewTheme != null) { previewTheme = null; RenderPreview(); } };
             }
-            rows.AddRange(themeButtons); rows.AddRange(tabButtons); rows.AddRange(bottom);
+            rows.AddRange(themeButtons); rows.AddRange(dimButtons); rows.AddRange(accentButtons); rows.Add(focusAccentRow);
+            rows.AddRange(tabButtons); rows.AddRange(bottom);
 
             var left = new StackPanel { Spacing = 8, Width = 412 };
             left.Children.Add(new TextBlock { Text = "主题", FontSize = 19, FontWeight = FontWeights.SemiBold });
             var themeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             foreach (var button in themeButtons) themeRow.Children.Add(button);
             left.Children.Add(themeRow);
+            left.Children.Add(new TextBlock { Text = "浅色压暗层", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
+            var dimRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            foreach (var button in dimButtons) dimRow.Children.Add(button);
+            left.Children.Add(dimRow);
+            left.Children.Add(new TextBlock { Text = "强调色", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
+            var accentRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            foreach (var button in accentButtons) accentRow.Children.Add(button);
+            left.Children.Add(accentRow);
+            left.Children.Add(focusAccentRow);
             left.Children.Add(new TextBlock { Text = ControlHints.AppearanceNavBar, FontSize = 19, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
             var tabList = new StackPanel { Spacing = 4 };
             foreach (var button in tabButtons) tabList.Children.Add(button);
@@ -215,32 +282,39 @@ namespace BiliXbox
             content.Children.Add(left);
             Grid.SetColumn(right, 1); content.Children.Add(right);
 
-            UpdateThemeButtons(); UpdateTabRows(); RenderPreview();
+            UpdateThemeButtons(); UpdateLookButtons(); UpdateTabRows(); RenderPreview();
             Button selectedTheme = themeButtons[Array.IndexOf(themeChoices, draftTheme)];
 
+            // Lines from top to bottom; a horizontal line is entered on its
+            // selected choice.
+            var lines = new List<List<Button>> { themeButtons, dimButtons, accentButtons, new List<Button> { focusAccentRow } };
+            foreach (var button in tabButtons) lines.Add(new List<Button> { button });
+            lines.Add(bottom.ToList());
+            Button Entry(List<Button> line)
+            {
+                if (ReferenceEquals(line, themeButtons)) return themeButtons[Math.Max(0, Array.IndexOf(themeChoices, draftTheme))];
+                if (ReferenceEquals(line, dimButtons)) return dimButtons[draftDim];
+                if (ReferenceEquals(line, accentButtons)) return accentButtons[draftAccent];
+                return ReferenceEquals(line, lines[lines.Count - 1]) ? save : line[0];
+            }
             _tvPanelGridNavigation = (direction, focused) =>
             {
-                int theme = themeButtons.IndexOf(focused), tab = tabButtons.IndexOf(focused), low = Array.IndexOf(bottom, focused);
+                int lineIndex = lines.FindIndex(line => line.Contains(focused));
                 Button target = null;
-                if (direction == PlayerDirection.Left || direction == PlayerDirection.Right)
+                if (lineIndex < 0)
                 {
-                    int step = direction == PlayerDirection.Left ? -1 : 1;
-                    if (theme >= 0) target = themeButtons[Math.Max(0, Math.Min(themeButtons.Count - 1, theme + step))];
-                    else if (low >= 0) target = bottom[Math.Max(0, Math.Min(bottom.Length - 1, low + step))];
+                    if (direction == PlayerDirection.Down) target = selectedTheme;
+                }
+                else if (direction == PlayerDirection.Left || direction == PlayerDirection.Right)
+                {
+                    var line = lines[lineIndex];
+                    int position = line.IndexOf(focused) + (direction == PlayerDirection.Left ? -1 : 1);
+                    target = line[Math.Max(0, Math.Min(line.Count - 1, position))];
                 }
                 else if (direction == PlayerDirection.Up)
-                {
-                    if (theme >= 0) target = TvPanelCloseButton;
-                    else if (tab == 0) target = themeButtons[Math.Max(0, Array.IndexOf(themeChoices, draftTheme))];
-                    else if (tab > 0) target = tabButtons[tab - 1];
-                    else if (low >= 0) target = tabButtons[tabButtons.Count - 1];
-                }
-                else
-                {
-                    if (ReferenceEquals(focused, TvPanelCloseButton) || theme < 0 && tab < 0 && low < 0) target = selectedTheme;
-                    else if (theme >= 0) target = tabButtons[0];
-                    else if (tab >= 0) target = tab + 1 < tabButtons.Count ? tabButtons[tab + 1] : save;
-                }
+                    target = lineIndex == 0 ? TvPanelCloseButton : Entry(lines[lineIndex - 1]);
+                else if (lineIndex + 1 < lines.Count)
+                    target = Entry(lines[lineIndex + 1]);
                 if (target != null) FocusGamepadControl(target);
                 return true;
             };
@@ -264,15 +338,21 @@ namespace BiliXbox
             ApplyNavTabs();
             UpdateSectionButtons();
             AppTheme.Choice = draftTheme;
+            AppTheme.DimLevel = draftDim;
+            bool accentChanged = AppTheme.Accent != draftAccent || AppTheme.FocusAccent != draftFocusAccent;
+            AppTheme.Accent = draftAccent;
+            AppTheme.FocusAccent = draftFocusAccent;
             AppTheme.Apply(this);
+            if (accentChanged) AppTheme.ApplyAccent();
+            UpdateInterfaceDim();
             PlaybackDiagnosticsLog.Record("appearance-save theme=" + draftTheme + " light=" + AppTheme.IsLight
-                + " tabs=" + string.Join(",", _navTabs.Select(entry => (entry.Visible ? "" : "-") + entry.Tab)));
-            SetStatus("外观已保存：" + AppTheme.Label(draftTheme) + "主题，导航栏 " + _navTabs.Count(entry => entry.Visible) + " 个标签");
+                + " dim=" + draftDim + " accent=" + draftAccent + " focusAccent=" + draftFocusAccent + " tabs=" + string.Join(",", _navTabs.Select(entry => (entry.Visible ? "" : "-") + entry.Tab)));
+            SetStatus("外观已保存：" + AppTheme.Label(draftTheme) + "主题，" + AppTheme.AccentNames[draftAccent] + "强调色，导航栏 " + _navTabs.Count(entry => entry.Visible) + " 个标签");
         }
 
         // A miniature of the home page: header with the configured tabs and a
         // few video cards, painted with the dark design or its light mapping.
-        private static FrameworkElement BuildInterfacePreview(bool light, IList<NavTabEntry> tabs)
+        private static FrameworkElement BuildInterfacePreview(bool light, IList<NavTabEntry> tabs, Color accent, bool focusAccent, double dim)
         {
             Brush B(byte a, byte r, byte g, byte b)
             {
@@ -289,7 +369,7 @@ namespace BiliXbox
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-            brand.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromArgb(255, 251, 114, 153)) });
+            brand.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(accent) });
             brand.Children.Add(new TextBlock { Text = "弹幕舱", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = B(255, 242, 242, 247) });
             header.Children.Add(brand);
             var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center };
@@ -301,21 +381,22 @@ namespace BiliXbox
                 bar.Children.Add(new Border
                 {
                     CornerRadius = new CornerRadius(8), Padding = new Thickness(5, 2, 5, 2),
-                    Background = on ? B(255, 242, 242, 247) : B(31, 255, 255, 255),
-                    Child = new TextBlock { Text = NavTabSettings.Label(entry.Tab), FontSize = 9, Foreground = on ? B(255, 13, 13, 16) : B(242, 255, 255, 255) }
+                    Background = on ? (focusAccent ? new SolidColorBrush(accent) : B(255, 242, 242, 247)) : B(31, 255, 255, 255),
+                    Child = new TextBlock { Text = NavTabSettings.Label(entry.Tab), FontSize = 9,
+                        Foreground = on ? (focusAccent ? new SolidColorBrush(AppTheme.OnAccent) : B(255, 13, 13, 16)) : B(242, 255, 255, 255) }
                 });
             }
             Grid.SetColumn(bar, 1); header.Children.Add(bar);
             var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
             tools.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(5, 2, 5, 2), Background = B(31, 255, 255, 255),
                 Child = new TextBlock { Text = "搜索", FontSize = 9, Foreground = B(242, 255, 255, 255) } });
-            tools.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(5, 2, 5, 2), Background = new SolidColorBrush(Color.FromArgb(255, 251, 114, 153)),
+            tools.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(5, 2, 5, 2), Background = new SolidColorBrush(accent),
                 Child = new TextBlock { Text = "账号", FontSize = 9, Foreground = new SolidColorBrush(Color.FromArgb(255, 13, 13, 16)) } });
             Grid.SetColumn(tools, 2); header.Children.Add(tools);
             page.Children.Add(header);
 
             var cards = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
-            Color[] covers = { Color.FromArgb(255, 251, 114, 153), Color.FromArgb(255, 0, 161, 214), Color.FromArgb(255, 255, 179, 71),
+            Color[] covers = { accent, Color.FromArgb(255, 0, 161, 214), Color.FromArgb(255, 255, 179, 71),
                 Color.FromArgb(255, 102, 204, 153), Color.FromArgb(255, 153, 119, 238), Color.FromArgb(255, 240, 128, 96),
                 Color.FromArgb(255, 72, 187, 210), Color.FromArgb(255, 230, 160, 200) };
             for (int column = 0; column < 4; ++column) cards.ColumnDefinitions.Add(new ColumnDefinition());
@@ -334,7 +415,7 @@ namespace BiliXbox
                     },
                     Opacity = .85
                 });
-                if (index == 0) cover.Children.Add(new Border { BorderBrush = B(255, 255, 255, 255), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(5) });
+                if (index == 0) cover.Children.Add(new Border { BorderBrush = focusAccent ? new SolidColorBrush(accent) : B(255, 255, 255, 255), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(5) });
                 card.Children.Add(cover);
                 card.Children.Add(new Rectangle { Height = 5, RadiusX = 2, RadiusY = 2, Fill = B(255, 242, 242, 247), Width = 64, HorizontalAlignment = HorizontalAlignment.Left });
                 card.Children.Add(new Rectangle { Height = 4, RadiusX = 2, RadiusY = 2, Fill = B(255, 142, 142, 147), Width = 38, HorizontalAlignment = HorizontalAlignment.Left });
@@ -350,11 +431,14 @@ namespace BiliXbox
             footer.Children.Add(new TextBlock { Text = ControlHints.AppearanceSections, FontSize = 8, Foreground = B(153, 242, 242, 247) });
             Grid.SetRow(footer, 2); page.Children.Add(footer);
 
+            var frame = new Grid();
+            frame.Children.Add(page);
+            if (dim > 0) frame.Children.Add(new Border { CornerRadius = new CornerRadius(14), Background = new SolidColorBrush(Color.FromArgb((byte)(dim * 255), 0, 0, 0)), IsHitTestVisible = false });
             return new Border
             {
                 CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Background = B(255, 13, 13, 16),
                 BorderBrush = new SolidColorBrush(light ? Color.FromArgb(60, 0, 0, 0) : Color.FromArgb(60, 255, 255, 255)),
-                Child = page
+                Child = frame
             };
         }
     }

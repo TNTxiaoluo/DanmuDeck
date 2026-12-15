@@ -548,9 +548,11 @@ namespace BiliXbox
             TvPanelScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
             TvPanelScroll.VerticalScrollMode = ScrollMode.Disabled;
             clock.Start();
+            SuppressInterfaceDim(true);
             try { await ShowTvPanelAsync("手机投屏", surface, new[] { surfaceButton }, surfaceButton); }
             finally
             {
+                SuppressInterfaceDim(false);
                 clock.Stop(); hold.Stop();
                 _tvPanelKeyHandler = null; _tvPanelGridNavigation = null;
                 _castDirectToggleDanmaku = null; _castDirectSeek = null;

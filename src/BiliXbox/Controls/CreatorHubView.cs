@@ -129,7 +129,7 @@ namespace BiliXbox.Controls
             _browseTabs = tabs;
             _videosTab = Button("视频", () => SwitchTab(HubPane.Videos));
             _dynamicsTab = Button("动态", () => SwitchTab(HubPane.Dynamics));
-            _refresh = Button("刷新", () => Run(RefreshAsync));
+            _refresh = Button("刷新", () => Run(RefreshPaneAsync));
             _continuous = Button("连续播放：关", ToggleContinuousPlayback);
             _message = Button("私信", () => { if (_mid > 0) MessageRequested?.Invoke(this, _mid); });
             tabs.Children.Add(_continuous); tabs.Children.Add(_videosTab); tabs.Children.Add(_dynamicsTab); tabs.Children.Add(_refresh); tabs.Children.Add(_message);
@@ -156,7 +156,7 @@ namespace BiliXbox.Controls
             AutomationProperties.SetAutomationId(_videoList, "CreatorVideoGrid");
             AutomationProperties.SetName(_videoList, "UP 主视频");
             TvFocusEffects.AttachCardFocus(_videoList);
-            _videoList.ItemClick += (s, e) => RequestVideo(e.ClickedItem as VideoItem);
+            _videoList.ItemClick += (s, e) => RequestFeedVideo(_videos.IndexOf(e.ClickedItem as VideoItem));
             Add(_browse, _videoList, 1, 0);
             _dynamicList = MakeList();
             _dynamicList.Padding = new Thickness(20, 18, 20, 24);
@@ -174,7 +174,7 @@ namespace BiliXbox.Controls
             _pager = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, HorizontalAlignment = HorizontalAlignment.Center };
             _previous = Button("上一页", () => Run(() => LoadVideosAsync(Math.Max(1, _videoPage - 1))));
             _next = Button("下一页", () => Run(() => LoadVideosAsync(_videoPage + 1)));
-            _moreDynamics = Button("加载更多动态", () => Run(() => LoadDynamicsAsync(false)));
+            _moreDynamics = Button("加载更多动态", () => Run(() => IsVideoFeed ? LoadActivityVideosAsync(false) : LoadDynamicsAsync(false)));
             _pageLabel = Text("第 1 页", 15); _pageLabel.VerticalAlignment = VerticalAlignment.Center;
             _pager.Children.Add(_previous); _pager.Children.Add(_pageLabel); _pager.Children.Add(_next); _pager.Children.Add(_moreDynamics);
             Add(_browse, _pager, 2, 0); Add(_root, _browse, 2, 0);
@@ -261,9 +261,13 @@ namespace BiliXbox.Controls
             _api = api; _mid = mid; _sessionCts = new CancellationTokenSource();
             _root.Padding = activityOnly ? new Thickness(8) : new Thickness(52, 20, 52, 16);
             _continuous.Content = "连续播放：" + (ContinuousPlayback ? "开" : "关");
-            _continuous.Visibility = _videosTab.Visibility = _message.Visibility = activityOnly ? Visibility.Collapsed : Visibility.Visible;
+            _continuous.Visibility = _message.Visibility = activityOnly ? Visibility.Collapsed : Visibility.Visible;
+            _activityMode = activityOnly;
+            _videosTab.Content = activityOnly ? "视频流" : "视频";
+            _dynamicsTab.Content = activityOnly ? "全部动态" : "动态";
             _allFollowingActivity = activityOnly && mid == api.CurrentUser?.Mid && name == "所有动态";
-            _pane = activityOnly ? HubPane.Dynamics : HubPane.Videos; _videosLoaded = _dynamicsLoaded = false;
+            _pane = activityOnly && !VideoFeedPreferred ? HubPane.Dynamics : HubPane.Videos; _videosLoaded = _dynamicsLoaded = false;
+            _videoFeedOffset = ""; _videoFeedHasMore = false; _videoFeedSources.Clear();
             _videos.Clear(); _dynamics.Clear(); _videoList.Items.Clear(); _dynamicList.Items.Clear();
             _comments.Clear(); _replies.Clear(); _commentList.Items.Clear(); _replyList.Items.Clear();
             _dynamic = null; _target = null; _replyRoot = null;
@@ -273,9 +277,13 @@ namespace BiliXbox.Controls
             _avatar.Url = avatar ?? ""; _name.Text = string.IsNullOrWhiteSpace(name) ? "UP 主 · " + mid : name;
             _signature.Text = "正在读取 UP 主资料…"; _stats.Text = "";
             _videoNotice = "正在读取投稿…"; _dynamicNotice = "选择动态标签后读取公开动态。";
-            ApplyPane(); Focus(activityOnly ? _dynamicsTab : _videosTab);
+            ApplyPane(); Focus(_pane == HubPane.Dynamics ? _dynamicsTab : _videosTab);
             var owner = _sessionCts;
-            if (activityOnly) { _signature.Text = _allFollowingActivity ? "你关注的 UP 主的最新动态" : "UP 主公开动态"; await LoadDynamicsAsync(true); }
+            if (activityOnly)
+            {
+                _signature.Text = _allFollowingActivity ? "你关注的 UP 主的最新动态" : "UP 主公开动态";
+                if (_pane == HubPane.Videos) await LoadActivityVideosAsync(true); else await LoadDynamicsAsync(true);
+            }
             else await Task.WhenAll(LoadProfileAsync(owner), LoadVideosAsync(1));
         }
 
@@ -390,7 +398,8 @@ namespace BiliXbox.Controls
             _draftState?.DisarmRetry();
             if (IsDetail) { Cancel(ref _replyCts); Cancel(ref _commentCts); _commentsBusy = _repliesBusy = _posting = false; }
             _pane = pane; ApplyPane();
-            if (pane == HubPane.Videos && !_videosLoaded) Run(() => LoadVideosAsync(1));
+            if (_activityMode && (pane == HubPane.Videos || pane == HubPane.Dynamics)) VideoFeedPreferred = pane == HubPane.Videos;
+            if (pane == HubPane.Videos && !_videosLoaded) Run(() => LoadVideoPaneAsync(1));
             else if (pane == HubPane.Dynamics && !_dynamicsLoaded) Run(() => LoadDynamicsAsync(true));
             else if (ActiveList.Items.Count > 0) FocusItem(ActiveList, 0);
         }
@@ -705,8 +714,8 @@ namespace BiliXbox.Controls
             _replyList.Visibility = _pane == HubPane.Replies ? Visibility.Visible : Visibility.Collapsed;
             _moreComments.Visibility = _pane == HubPane.Detail ? Visibility.Visible : Visibility.Collapsed;
             _moreReplies.Visibility = _pane == HubPane.Replies ? Visibility.Visible : Visibility.Collapsed;
-            _previous.Visibility = _next.Visibility = _pageLabel.Visibility = _pane == HubPane.Videos ? Visibility.Visible : Visibility.Collapsed;
-            _moreDynamics.Visibility = _pane == HubPane.Dynamics ? Visibility.Visible : Visibility.Collapsed;
+            _previous.Visibility = _next.Visibility = _pageLabel.Visibility = _pane == HubPane.Videos && !_activityMode ? Visibility.Visible : Visibility.Collapsed;
+            _moreDynamics.Visibility = _pane == HubPane.Dynamics || IsVideoFeed ? Visibility.Visible : Visibility.Collapsed;
             _back.Content = _pane == HubPane.Replies ? "返回动态评论" : IsDetail ? "返回动态列表" : "返回";
             SetTabAppearance(_videosTab, _pane == HubPane.Videos);
             SetTabAppearance(_dynamicsTab, _pane != HubPane.Videos);
@@ -722,8 +731,16 @@ namespace BiliXbox.Controls
             SelectDraft();
             _previous.IsEnabled = !_videosBusy && _videoPage > 1;
             _next.IsEnabled = !_videosBusy && _videoHasMore;
-            _moreDynamics.IsEnabled = !_dynamicsBusy && _dynamicHasMore;
-            _moreDynamics.Content = _dynamicsBusy ? "正在加载…" : _dynamicHasMore ? "加载更多动态" : "当前动态已加载";
+            if (IsVideoFeed)
+            {
+                _moreDynamics.IsEnabled = !_videosBusy && _videoFeedHasMore;
+                _moreDynamics.Content = _videosBusy ? "正在加载…" : _videoFeedHasMore ? "加载更多视频" : "当前视频已加载";
+            }
+            else
+            {
+                _moreDynamics.IsEnabled = !_dynamicsBusy && _dynamicHasMore;
+                _moreDynamics.Content = _dynamicsBusy ? "正在加载…" : _dynamicHasMore ? "加载更多动态" : "当前动态已加载";
+            }
             var profileBusy = _profileLoadOwner != null && ReferenceEquals(_profileLoadOwner, _sessionCts);
             _refresh.IsEnabled = IsDetail ? !_commentsBusy && !_repliesBusy
                 : !profileBusy && (_pane == HubPane.Videos ? !_videosBusy : !_dynamicsBusy);
