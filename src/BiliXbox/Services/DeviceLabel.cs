@@ -17,7 +17,9 @@ namespace BiliXbox.Services
 
         private static bool DetectDesktop()
         {
-            try { return AnalyticsInfo.VersionInfo.DeviceFamily != "Windows.Xbox"; }
+            // Test builds with retail-sim.json (platform xbox) run as a retail
+            // Xbox on a PC: Xbox wording, prompts and no desktop shortcuts.
+            try { return AnalyticsInfo.VersionInfo.DeviceFamily != "Windows.Xbox" && !RetailSimulation.ForceXbox; }
             catch (Exception) { return false; }
         }
 
@@ -144,14 +146,20 @@ namespace BiliXbox.Services
                 changed = _mode != presence;
                 _mode = presence;
             }
-            if (changed) ModeChanged?.Invoke();
+            if (changed) { LogMode("devices"); ModeChanged?.Invoke(); }
         }
 
-        internal static void ObserveKeyboard() => SetMode(ControlInputMode.KeyboardMouse);
-        internal static void ObservePointer() => SetMode(ControlInputMode.KeyboardMouse);
-        internal static void ObserveGamepad() => SetMode(ControlInputMode.Gamepad);
+        // Test builds log every switch so a scripted run can check it.
+        private static void LogMode(string reason)
+        {
+            if (AppVersionInfo.IsTestBuild) PlaybackDiagnosticsLog.Record("input-mode mode=" + Mode + " reason=" + reason);
+        }
 
-        private static void SetMode(ControlInputMode mode)
+        internal static void ObserveKeyboard() => SetMode(ControlInputMode.KeyboardMouse, "keyboard");
+        internal static void ObservePointer() => SetMode(ControlInputMode.KeyboardMouse, "pointer");
+        internal static void ObserveGamepad() => SetMode(ControlInputMode.Gamepad, "gamepad");
+
+        private static void SetMode(ControlInputMode mode, string reason)
         {
             lock (ModeLock)
             {
@@ -162,6 +170,7 @@ namespace BiliXbox.Services
                 if (_mode == mode) return;
                 _mode = mode;
             }
+            LogMode(reason);
             ModeChanged?.Invoke();
         }
 
