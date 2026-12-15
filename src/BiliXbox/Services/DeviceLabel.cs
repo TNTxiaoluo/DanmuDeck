@@ -1,4 +1,5 @@
 using System;
+using Windows.Gaming.Input;
 using Windows.System.Profile;
 
 namespace BiliXbox.Services
@@ -81,133 +82,230 @@ namespace BiliXbox.Services
         internal static string H264Limit => $"{Device.TrimStart()}的 H.264 播放上限为 1080P，需要可硬件解码的超高清播放源";
     }
 
-    // Button / keyboard-mouse prompt text. Each property already
-    // resolves to the wording for the current device, so callers do not
-    // carry the two variants around. Device probing stays lazy in DeviceLabel.
+    // Which wording control prompts use right now. This follows the active
+    // input device, not the device family, so a gamepad on PC or a keyboard
+    // on Xbox flips the prompts at runtime.
+    internal enum ControlInputMode
+    {
+        KeyboardMouse,
+        Gamepad
+    }
+
+    // Button / keyboard-mouse prompt text. Each property resolves against
+    // the active input mode, so callers do not carry two variants around.
+    // There is deliberately no Windows / Xbox branch here: the initial mode
+    // follows the input hardware that is present, then flips with real input.
     internal static class ControlHints
     {
-        private static bool IsDesktop => DeviceLabel.IsDesktop;
+        private static readonly object ModeLock = new object();
+        private static ControlInputMode? _mode;
+        // True once a real key or a real controller input has picked a mode.
+        // Device presence may seed the mode but must never override the
+        // wording the user's last actual input chose.
+        private static bool _observedInput;
 
-        internal static string SelectConfirmBack => IsDesktop ? "方向键 / 鼠标选择 · Enter 确认 · Esc 返回" : "左摇杆 / 方向键选择 · A 确认 · B 返回";
+        internal static event Action ModeChanged;
 
-        internal static string LoginVerificationBack => IsDesktop ? "" : "按 B 或";
+        internal static ControlInputMode Mode
+        {
+            get
+            {
+                lock (ModeLock)
+                {
+                    if (_mode == null) _mode = DetectInitialMode();
+                    return _mode.Value;
+                }
+            }
+        }
 
-        internal static string ImageViewer => IsDesktop ? "Enter 放大 / 还原 · ← / → 换图 · Esc 返回评论" : "A 放大 / 还原 · LB / RB 换图 · 右摇杆移动 · B 返回评论";
+        // A paired controller means gamepad wording; no controller means
+        // keyboard/mouse. This is hardware presence, not the OS or device
+        // family, and any observed input can override it immediately.
+        private static ControlInputMode DetectInitialMode()
+        {
+            try { return Gamepad.Gamepads.Count > 0 ? ControlInputMode.Gamepad : ControlInputMode.KeyboardMouse; }
+            catch (Exception) { return ControlInputMode.Gamepad; }
+        }
 
-        internal static string CommentReader => IsDesktop ? "↑ / ↓ / 滚轮 阅读全文 · Enter 查看图片 / 选择操作 · Esc 返回" : "↑ / ↓ 阅读全文 · A 查看图片 / 选择操作 · B 返回";
+        private static bool Keyboard => Mode == ControlInputMode.KeyboardMouse;
 
-        internal static string FullTextToggle => IsDesktop ? "Enter 查看全文" : "A 查看全文";
+        // Xbox announces the controller to the app after the page has already
+        // been built, so the first guess can be keyboard while the user is
+        // holding a pad. Re-derive the mode from the connected devices and
+        // repaint whenever that list changes; once real input has chosen a
+        // mode this is a no-op.
+        internal static void RefreshFromDevices()
+        {
+            bool changed;
+            lock (ModeLock)
+            {
+                if (_observedInput) return;
+                var presence = DetectInitialMode();
+                changed = _mode != presence;
+                _mode = presence;
+            }
+            if (changed) ModeChanged?.Invoke();
+        }
 
-        internal static string CreatorHubCompose => IsDesktop ? "方向键 / 鼠标选择 · Enter 确认 · Esc 返回 · 点「写评论」发动态评论" : "左摇杆 / 方向键选择 · A 确认 · B 返回 · X 写动态评论";
+        internal static void ObserveKeyboard() => SetMode(ControlInputMode.KeyboardMouse);
+        internal static void ObservePointer() => SetMode(ControlInputMode.KeyboardMouse);
+        internal static void ObserveGamepad() => SetMode(ControlInputMode.Gamepad);
 
-        internal static string CreatorHubReplyTarget => IsDesktop ? "Enter 选择图片或赞踩 · Esc 返回" : "A 选择图片或赞踩 · X 回复选中的用户 · B 返回";
+        private static void SetMode(ControlInputMode mode)
+        {
+            lock (ModeLock)
+            {
+                // Real input wins over device presence even when it only
+                // confirms the current wording, so a controller that shows up
+                // later cannot pull the prompts back to the gamepad set.
+                _observedInput = true;
+                if (_mode == mode) return;
+                _mode = mode;
+            }
+            ModeChanged?.Invoke();
+        }
 
-        internal static string CreatorHubReplyCurrent => IsDesktop ? "Enter 选择操作。" : "A 选择操作 · X 回复当前用户。";
+        internal static string SelectConfirmBack => Keyboard ? "方向键 / 鼠标选择 · Enter 确认 · Esc 返回" : "左摇杆 / 方向键选择 · A 确认 · B 返回";
 
-        internal static string CreatorHubRepliesNav => IsDesktop
+        internal static string LoginVerificationBack => Keyboard ? "" : "按 B 或";
+
+        internal static string ImageViewer => Keyboard ? "Enter 放大 / 还原 · ← / → 换图 · Esc 返回评论" : "A 放大 / 还原 · LB / RB 换图 · 右摇杆移动 · B 返回评论";
+
+        internal static string CommentReader => Keyboard ? "↑ / ↓ / 滚轮 阅读全文 · Enter 查看图片 / 选择操作 · Esc 返回" : "↑ / ↓ 阅读全文 · A 查看图片 / 选择操作 · B 返回";
+
+        internal static string FullTextToggle => Keyboard ? "Enter 查看全文" : "A 查看全文";
+
+        internal static string CreatorHubCompose => Keyboard ? "方向键 / 鼠标选择 · Enter 确认 · Esc 返回 · 点「写评论」发动态评论" : "左摇杆 / 方向键选择 · A 确认 · B 返回 · X 写动态评论";
+
+        internal static string CreatorHubReplyTarget => Keyboard ? "Enter 选择图片或赞踩 · Esc 返回" : "A 选择图片或赞踩 · X 回复选中的用户 · B 返回";
+
+        internal static string CreatorHubReplyCurrent => Keyboard ? "Enter 选择操作。" : "A 选择操作 · X 回复当前用户。";
+
+        internal static string CreatorHubRepliesNav => Keyboard
             ? "方向键 / 鼠标选择 · Enter 选择图片 / 赞踩 · Esc 返回评论"
             : "方向键选择 · A 选择图片 / 赞踩 · X 回复当前用户 · B 返回评论";
 
-        internal static string CreatorHubDetailNav => IsDesktop
+        internal static string CreatorHubDetailNav => Keyboard
             ? "方向键 / 鼠标选择 · Enter 查看评论和回复 · 点「写评论」评论动态 · Esc 返回动态"
             : "方向键选择 · A 查看评论和回复 · X 评论动态 · LB+X 回复用户 · B 返回动态";
 
-        internal static string LiveCategories => IsDesktop ? "上下选择 · Enter 查看分区 / 确认分类 · 左右切换 · Esc 返回" : "上下选择 · A 查看分区 / 确认分类 · 左右切换 · B 返回";
+        internal static string LiveCategories => Keyboard ? "上下选择 · Enter 查看分区 / 确认分类 · 左右切换 · Esc 返回" : "上下选择 · A 查看分区 / 确认分类 · 左右切换 · B 返回";
 
-        internal static string LivePanelNav => IsDesktop
+        internal static string LivePanelNav => Keyboard
             ? "方向键 / 鼠标选择 · Enter 确认 · 滚轮滚动面板 · Esc 隐藏控件 / 返回"
             : "左摇杆 / 方向键选择 · A 确认 · R 滚动面板 · B 隐藏控件 / 返回";
 
-        internal static string LiveChatScroll => IsDesktop ? "滚轮滚动消息，方向键上下阅读，点击输入框编写弹幕。" : "右摇杆滚动消息，方向键上下阅读，向左编写弹幕。";
+        internal static string LiveChatScroll => Keyboard ? "滚轮滚动消息，方向键上下阅读，点击输入框编写弹幕。" : "右摇杆滚动消息，方向键上下阅读，向左编写弹幕。";
 
-        internal static string DanmakuSettingsToggle => IsDesktop ? "Enter 切换选项，即时生效并自动保存 · Esc 返回。" : "A 切换选项，即时生效并自动保存 · B 返回。";
+        internal static string DanmakuSettingsToggle => Keyboard ? "Enter 切换选项，即时生效并自动保存 · Esc 返回。" : "A 切换选项，即时生效并自动保存 · B 返回。";
 
-        internal static string StartupRetry => IsDesktop ? "可以点「重试」按钮。" : "可以按 A 重试。";
+        internal static string StartupRetry => Keyboard ? "可以点「重试」按钮。" : "可以按 A 重试。";
 
-        internal static string FavoriteSelection => IsDesktop ? "Enter 勾选收藏夹，选择「保存收藏」后才会提交。Esc 返回会放弃未保存的选择。" : "A 勾选收藏夹，选择「保存收藏」后才会提交。B 返回会放弃未保存的选择。";
+        internal static string FavoriteSelection => Keyboard ? "Enter 勾选收藏夹，选择「保存收藏」后才会提交。Esc 返回会放弃未保存的选择。" : "A 勾选收藏夹，选择「保存收藏」后才会提交。B 返回会放弃未保存的选择。";
 
-        internal static string ThemePreviewSelect => IsDesktop ? " · 单击选用" : " · 按 A 选用";
+        internal static string ThemePreviewSelect => Keyboard ? " · 单击选用" : " · 按 A 选用";
 
-        internal static string AppearanceNavBar => IsDesktop ? "导航栏 · Enter 显示/隐藏 · PageUp 上移 · PageDown 下移" : "导航栏 · A 显示/隐藏 · LB 上移 · RB 下移";
+        internal static string AppearanceNavBar => Keyboard ? "导航栏 · Enter 显示/隐藏 · PageUp 上移 · PageDown 下移" : "导航栏 · A 显示/隐藏 · LB 上移 · RB 下移";
 
-        internal static string Confirm => IsDesktop ? "Enter 确认" : "A 确认";
+        internal static string Confirm => Keyboard ? "Enter 确认" : "A 确认";
 
-        internal static string Back => IsDesktop ? "Esc 返回" : "B 返回";
+        internal static string Back => Keyboard ? "Esc 返回" : "B 返回";
 
-        internal static string AppearanceSections => IsDesktop ? "点击切换分区" : "LB / RB 分区";
+        internal static string AppearanceSections => Keyboard ? "点击切换分区" : "LB / RB 分区";
 
-        internal static string CastPlayback => IsDesktop
+        internal static string CastPlayback => Keyboard
             ? "空格 / 单击 暂停/继续    ← 后退    → 快进    弹幕开关在手机上    Esc 退出"
             : "A 暂停/继续    LB / ← 后退    RB / → 快进（按住连续）    X 弹幕    B 退出";
 
-        internal static string MessageOpenBack => IsDesktop ? " · Enter 打开 · Esc 返回" : " · A 打开 · B 返回";
+        internal static string MessageOpenBack => Keyboard ? " · Enter 打开 · Esc 返回" : " · A 打开 · B 返回";
 
-        internal static string MessageInput => IsDesktop ? "点击输入框输入消息…" : "按 A 输入消息…";
+        internal static string MessageInput => Keyboard ? "点击输入框输入消息…" : "按 A 输入消息…";
 
-        internal static string StickerSwitch => IsDesktop ? "  ·  PageUp / PageDown 切换表情包" : "  ·  LB / RB 切换表情包";
+        internal static string StickerSwitch => Keyboard ? "  ·  PageUp / PageDown 切换表情包" : "  ·  LB / RB 切换表情包";
 
-        internal static string MessageRecall => IsDesktop ? "↑↓ 选择消息 · 在自己 2 分钟内的消息上按 Enter 或单击可撤回" : "↑↓ 选择消息 · A / X 撤回自己 2 分钟内的消息";
+        internal static string MessageRecall => Keyboard ? "↑↓ 选择消息 · 在自己 2 分钟内的消息上按 Enter 或单击可撤回" : "↑↓ 选择消息 · A / X 撤回自己 2 分钟内的消息";
 
-        internal static string PausedPagination => IsDesktop
+        internal static string PausedPagination => Keyboard
             ? "点击切换分页 · 左右选择 · Enter 确认（标签上按 Enter 搜索）· ↑ 回到分页标签 · Esc 返回"
             : "LB / RB 切换分页 · 左右选择 · A 确认（标签上按 A 搜索）· ↑ 回到分页标签 · B 返回";
 
-        internal static string TemporarySpeed => IsDesktop ? "按住 → 2.0×" : "RT 2.0×";
+        internal static string TemporarySpeed => Keyboard ? "按住 → 2.0×" : "RT 2.0×";
 
-        internal static string ImageTextScroll => IsDesktop ? "图文 · ↑↓ / 滚轮滚动 · Esc 返回" : "图文 · ↑↓ / 右摇杆滚动 · B 返回";
+        internal static string ImageTextScroll => Keyboard ? "图文 · ↑↓ / 滚轮滚动 · Esc 返回" : "图文 · ↑↓ / 右摇杆滚动 · B 返回";
 
-        internal static string OpenUserProfile => IsDesktop ? "单击打开用户主页" : "按 A 打开用户主页";
+        internal static string OpenUserProfile => Keyboard ? "单击打开用户主页" : "按 A 打开用户主页";
 
-        internal static string EpisodeOrderToggle => IsDesktop ? "（单击切换）" : "（按 A 切换）";
+        internal static string EpisodeOrderToggle => Keyboard ? "（单击切换）" : "（按 A 切换）";
 
-        internal static string VolumeAdjust => IsDesktop ? "← / → 调节视频音量 · Enter 或 Esc 返回底栏" : "左右调节视频音量 · A 或 B 返回底栏";
+        internal static string VolumeAdjust => Keyboard ? "← / → 调节视频音量 · Enter 或 Esc 返回底栏" : "左右调节视频音量 · A 或 B 返回底栏";
 
-        internal static string BackKey => IsDesktop ? "Esc" : "B";
+        internal static string BackKey => Keyboard ? "Esc" : "B";
 
-        internal static string HelpHeading => IsDesktop ? "键盘 / 鼠标操作" : "手柄操作";
+        // One keyboard wording for every host. F11 full screen and the Shift
+        // panel chord stay PC-only, so they are not advertised here; F12 and
+        // Ctrl+F run on every host and are listed.
+        private const string KeyboardHelpBody = "方向键 / 鼠标：移动焦点\nEnter / 单击：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页；点击分区标签切换分区\n播放器：空格 播放 / 暂停；← / → 快退快进，按住 → 2 倍速；滚轮调节音量\n控制栏：左右选按钮；上进进度条，再上到顶栏；下返回\nEsc：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\n/ 或 Ctrl+F：搜索　F12 / View：截图（个人中心 > 已保存的截图）\n滚轮：滚动列表 / 聊天\n\n";
 
-        internal static string HelpBody => IsDesktop
-            ? "方向键 / 鼠标：移动焦点\nEnter / 单击：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页；点击分区标签切换分区\n播放器：空格 播放 / 暂停；← / → 快退快进，按住 → 2 倍速；滚轮调节音量\n控制栏：左右选按钮；上进进度条，再上到顶栏；下返回\nShift：简介 / 选集\nEsc：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nCtrl+F：搜索　F12：截图（个人中心 > 已保存的截图）\nF11 / Alt+Enter / 双击画面：全屏\nPageUp / PageDown：面板里的上移 / 下移、切换表情包\n滚轮：滚动列表 / 聊天\n\n"
-            : "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\nView（视图键）：截图（个人中心 > 已保存的截图，可传到手机）\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n首页按住 LB 再按上：打开播放历史\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n";
+        private const string GamepadHelpBody = "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\nView（视图键）：截图（个人中心 > 已保存的截图，可传到手机）\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n首页按住 LB 再按上：打开播放历史\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n";
 
-        internal static string ReleaseNotesScroll => IsDesktop ? "更新日志 · ↑↓ / 滚轮滚动 · Esc 关闭" : "更新日志 · ↑↓ / 右摇杆滚动 · B 关闭";
+        internal static string HelpHeading => Keyboard ? "键盘 / 鼠标操作" : "手柄操作";
 
-        internal static string PlayerHintDesktop => "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    Shift 简介 / 选集    滚轮 音量    Enter 控制栏    Esc 返回    双击 / F11 全屏    F12 截图";
+        internal static string HelpBody => Keyboard ? KeyboardHelpBody : GamepadHelpBody;
+
+        // Footer hint chips. The gamepad list mirrors the XAML defaults so a
+        // switch back from keyboard mode can restore the collapsed chips.
+        private static readonly string[] GamepadFooterHints =
+        {
+            "A 确认", "B 返回", "L / 方向键选择", "Y 搜索", "LB+Y 账号",
+            "LB+↑ 历史", "LB+X 刷新", "LB / RB 分区", "R 滚动", "View 截图"
+        };
+
+        // One keyboard wording for every host; no device-family branch.
+        private static readonly string[] KeyboardFooterHints =
+        {
+            "Enter / 单击 确认", "Esc / 右键 返回", "方向键 / 鼠标 选择", "/ 搜索", "F12 截图"
+        };
+
+        internal static string[] FooterHints => Keyboard ? KeyboardFooterHints : GamepadFooterHints;
+
+        internal static string ReleaseNotesScroll => Keyboard ? "更新日志 · ↑↓ / 滚轮滚动 · Esc 关闭" : "更新日志 · ↑↓ / 右摇杆滚动 · B 关闭";
+
+        internal static string PlayerHintKeyboard => "空格 播放 / 暂停    ← / → 快退快进（按住 → 2 倍速）    滚轮 音量    Enter 控制栏    Esc 返回    F12 截图";
 
         internal static string PlayerHintGamepadPlayback => "A 播放 / 暂停    左摇杆 / 方向键选择    B 返回    X 发弹幕    Y 搜索    View 截图";
 
         internal static string PlayerHintGamepadNavigate => "左摇杆 / 方向键选择 · A 确认    ↑ 进度条 / 顶栏    ↓ 返回    B 隐藏 / 返回    View 截图";
 
-        internal static string CommentShortcutHint => IsDesktop ? "" : "X 评论视频 · LB+X 回复选中的人 · A 互动";
+        internal static string CommentShortcutHint => Keyboard ? "" : "X 评论视频 · LB+X 回复选中的人 · A 互动";
 
-        internal static string ProfileHint => IsDesktop ? "点击查看主页" : "A 查看主页";
+        internal static string ProfileHint => Keyboard ? "点击查看主页" : "A 查看主页";
 
-        internal static string VolumeEditHint => IsDesktop ? "← / → 调节音量 · Esc 返回" : "左右调节音量 · B 返回";
+        internal static string VolumeEditHint => Keyboard ? "← / → 调节音量 · Esc 返回" : "左右调节音量 · B 返回";
 
-        internal static string AutoNextCancelHint => IsDesktop ? "按 Esc 取消" : "按 B 取消";
+        internal static string AutoNextCancelHint => Keyboard ? "按 Esc 取消" : "按 B 取消";
 
-        internal static string DanmakuSettingsHint => IsDesktop
+        internal static string DanmakuSettingsHint => Keyboard
             ? "点击切换设置；设置自动保存在本机。云同步读取当前账户规则，不会覆盖 B 站云端列表。"
             : "A 切换设置；设置自动保存在本机。云同步读取当前账户规则，不会覆盖 B 站云端列表。";
 
-        internal static string WriteReplyContent => IsDesktop ? "回复" : "回复 · X";
+        internal static string WriteReplyContent => Keyboard ? "回复" : "回复 · X";
 
-        internal static string ReplyPlaceholder => IsDesktop ? "选中评论后点击输入框回复" : "选中评论后按 X 回复";
+        internal static string ReplyPlaceholder => Keyboard ? "选中评论后点击输入框回复" : "选中评论后按 X 回复";
 
-        internal static string ReplyTargetInputSuffix => IsDesktop ? "点击输入" : "X 输入";
+        internal static string ReplyTargetInputSuffix => Keyboard ? "点击输入" : "X 输入";
 
-        internal static string ReplyShortcutHint => IsDesktop
+        internal static string ReplyShortcutHint => Keyboard
             ? "Enter 图片 / 互动 · ← / → 选择 · Esc 返回楼层 · 点「回复」回复"
             : "A 图片 / 互动 · ← / → 选择 · B 返回楼层 · X 回复";
 
-        internal static string VolumeAutomationName => IsDesktop ? "视频音量，按 Enter 后左右调节，Esc 退出" : "视频音量，按 A 后左右调节，B 退出";
+        internal static string VolumeAutomationName => Keyboard ? "视频音量，按 Enter 后左右调节，Esc 退出" : "视频音量，按 A 后左右调节，B 退出";
 
-        internal static string SpeedAutomationName => IsDesktop ? "播放倍速，按住 → 临时 2 倍速" : "播放倍速，按住 RT 临时 2 倍速";
+        internal static string SpeedAutomationName => Keyboard ? "播放倍速，按住 → 临时 2 倍速" : "播放倍速，按住 RT 临时 2 倍速";
 
-        internal static string LikeAutomationName => IsDesktop ? "点赞" : "点赞（长按 A 一键三连）";
+        internal static string LikeAutomationName => Keyboard ? "点赞" : "点赞（长按 A 一键三连）";
 
-        internal static string PausedTabPrevKey => IsDesktop ? "" : "LB";
+        internal static string PausedTabPrevKey => Keyboard ? "" : "LB";
 
-        internal static string PausedTabNextKey => IsDesktop ? "" : "RB";
+        internal static string PausedTabNextKey => Keyboard ? "" : "RB";
     }
 }

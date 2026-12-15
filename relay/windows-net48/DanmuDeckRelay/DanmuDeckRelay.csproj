@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- record / init / using declarations need C# 9 even on .NET Framework -->
+    <LangVersion>9.0</LangVersion>
+    <RootNamespace>DanmuDeck.Relay</RootNamespace>
+    <AssemblyName>DanmuDeckRelay</AssemblyName>
+    <Product>DanmuDeck Relay</Product>
+    <Version>1.0.1</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\relay.ico</ApplicationIcon>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- System.Text.Json 6+ is required for JsonNode / JsonObject. 9.0.x still targets net462. -->
+    <PackageReference Include="System.Text.Json" Version="9.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- .NET Framework does not reference these implicitly; the net9 build got them from the shared framework. -->
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Same protocol code as the 弹幕舱 side. -->
+    <Compile Include="..\..\..\src\BiliXbox\Services\RelayProtocol.cs" Link="Shared\RelayProtocol.cs" />
+    <Resource Include="Assets\relay.ico" />
+  </ItemGroup>
+
+</Project>

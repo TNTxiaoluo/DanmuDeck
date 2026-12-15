@@ -35,7 +35,6 @@ namespace BiliXbox
             WatchView.PointerWheelChanged += Desktop_PlayerWheel;
             FillGridColumns(VideoGrid, 224);
             FillGridColumns(UserGrid, 282);
-            ApplyDesktopHints();
         }
 
         // Shift pressed and released on its own opens the 简介 / 选集 / 推荐
@@ -249,6 +248,10 @@ namespace BiliXbox
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(PausedLikeButton, ControlHints.LikeAutomationName);
             PausedTabPrevKeyText.Text = ControlHints.PausedTabPrevKey;
             PausedTabNextKeyText.Text = ControlHints.PausedTabNextKey;
+            // The footer chips are XAML defaults (the gamepad set), so every
+            // host has to apply the current wording once — not only the PC
+            // path in InitializeDesktop().
+            ApplyFooterHints();
         }
 
         private void ReplyPlaceholderHint()
@@ -258,16 +261,21 @@ namespace BiliXbox
                 : "回复 @" + _replyComposerTarget.Author + " · " + ControlHints.ReplyTargetInputSuffix;
         }
 
-        // Controller hints become keyboard / mouse hints on Windows.
-        private void ApplyDesktopHints()
+        // Footer chips follow the active input mode. The wording lives in
+        // ControlHints; Xbox keyboard mode omits PC-only shortcuts.
+        private void ApplyFooterHints()
         {
             var hints = (Footer.Children.FirstOrDefault() as StackPanel)?.Children.OfType<TextBlock>()
                 .Where(text => !ReferenceEquals(text, StatusText)).ToList();
             if (hints == null) return;
-            string[] desktop = { "Enter / 单击 确认", "Esc / 右键 返回", "方向键 / 鼠标 选择", "Ctrl+F 搜索", "F11 全屏", "F12 截图" };
+            var wording = ControlHints.FooterHints;
             for (int index = 0; index < hints.Count; ++index)
             {
-                if (index < desktop.Length) hints[index].Text = desktop[index];
+                if (index < wording.Length)
+                {
+                    hints[index].Text = wording[index];
+                    hints[index].Visibility = Visibility.Visible;
+                }
                 else hints[index].Visibility = Visibility.Collapsed;
             }
         }

@@ -61,11 +61,22 @@ namespace BiliXbox
 
         private bool HandleScreenshotKey(VirtualKey key, bool repeat)
         {
-            // F12 is the keyboard shortcut on Windows PCs only.
-            if (key != VirtualKey.GamepadView && key != VirtualKey.NavigationView && !(key == VirtualKey.F12 && IsDesktop)) return false;
+            // F12 is the keyboard shortcut on every host: a USB keyboard works
+            // on Xbox too, and the in-app capture is the only way to save a
+            // frame there. It shares the View path below.
+            if (key != VirtualKey.GamepadView && key != VirtualKey.NavigationView && key != VirtualKey.F12) return false;
             // A View press can arrive as both the gamepad and the navigation key.
+            // F12 ignores the repeat flag: a held key must not be dropped when
+            // the host marks the first press as a repeat, and the throttle and
+            // the in-flight guard below already collapse auto-repeat.
             var now = DateTimeOffset.UtcNow;
-            if (repeat || _capturingScreenshot || now - _lastScreenshotKey < TimeSpan.FromMilliseconds(700)) return true;
+            if ((repeat && key != VirtualKey.F12) || _capturingScreenshot || now - _lastScreenshotKey < TimeSpan.FromMilliseconds(700))
+            {
+                if (AppVersionInfo.IsTestBuild && !repeat)
+                    PlaybackDiagnosticsLog.Record("screenshot-key ignored key=" + key + " capturing=" + _capturingScreenshot
+                        + " ms=" + (now - _lastScreenshotKey).TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture));
+                return true;
+            }
             _lastScreenshotKey = now;
             _ = CaptureScreenshotAsync();
             return true;

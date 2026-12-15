@@ -717,6 +717,13 @@ namespace BiliXbox.Controls
             DiscussionLayoutChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        internal void RefreshHint()
+        {
+            _hint.Text = _pane == HubPane.Replies ? ControlHints.CreatorHubRepliesNav
+                : IsDetail ? ControlHints.CreatorHubDetailNav
+                : ControlHints.SelectConfirmBack;
+        }
+
         private void UpdateActions()
         {
             SelectDraft();

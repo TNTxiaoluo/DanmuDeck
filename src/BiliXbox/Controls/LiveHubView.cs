@@ -25,6 +25,7 @@ namespace BiliXbox.Controls
         private readonly Grid _root, _browse, _watch, _chrome, _drawer;
         private readonly GridView _rooms;
         private readonly TextBlock _notice, _pageText, _roomTitle, _roomMeta, _watchNotice, _drawerTitle, _drawerNotice;
+        private string _panelNavHint;
         private readonly Button _open, _category, _refresh, _previous, _next, _leave, _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton, _volumeButton, _closeDrawer, _send, _reconnectChat;
         private readonly StackPanel _drawerBody, _chatComposer;
         private readonly ScrollViewer _drawerScroll;
@@ -139,7 +140,8 @@ namespace BiliXbox.Controls
             _volumeButton = MakeButton("音量", () => OpenPane(Pane.Volume), "LiveVolumeButton");
             foreach (var button in new[] { _play, _danmakuButton, _danmakuSettingsButton, _chatButton, _giftButton, _qualityButton, _volumeButton }) controls.Children.Add(button);
             Add(_chrome, controls, 2, 0);
-            _watchNotice = Text(ControlHints.LivePanelNav, 13); _watchNotice.TextWrapping = TextWrapping.Wrap;
+            _panelNavHint = ControlHints.LivePanelNav;
+            _watchNotice = Text(_panelNavHint, 13); _watchNotice.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetAutomationId(_watchNotice, "LiveWatchStatus");
             _watchNotice.Foreground = AppTheme.Fixed(190, 242, 242, 247); Add(_chrome, _watchNotice, 3, 0);
             _watch.Children.Add(_chrome);
@@ -190,6 +192,19 @@ namespace BiliXbox.Controls
             InitializeLiveDanmakuSettings();
             PreviewKeyDown += NativeKeyDown; PreviewKeyUp += NativeKeyUp;
             _tick.Tick += Tick; Unloaded += (s, e) => StopRequests(); UpdateBrowseActions();
+        }
+
+        // Status text may carry a live-state prefix followed by the nav hint;
+        // only that suffix is replaced so a mode switch does not erase status.
+        internal void RefreshHint()
+        {
+            string next = ControlHints.LivePanelNav;
+            string current = _watchNotice.Text;
+            if (!string.IsNullOrEmpty(_panelNavHint)
+                && (current == _panelNavHint || current.EndsWith(_panelNavHint, StringComparison.Ordinal)))
+                _watchNotice.Text = current.Substring(0, current.Length - _panelNavHint.Length) + next;
+            _panelNavHint = next;
+            AutomationProperties.SetHelpText(_messages, ControlHints.LiveChatScroll);
         }
 
         public void Initialize(BilibiliClient api) => _api = api ?? throw new ArgumentNullException(nameof(api));
