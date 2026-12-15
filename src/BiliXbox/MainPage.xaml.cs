@@ -560,7 +560,7 @@ namespace BiliXbox
                     _sourceLoading = false;
                     UpdatePlaybackUi();
                     SetStatus("视频读取失败：" + Friendly(ex));
-                    RetryPlaybackButton.Focus(FocusState.Programmatic);
+                    ErrorRetryButton.Focus(FocusState.Programmatic);
                 }
             }
             finally { SetBusy(false); }
@@ -1297,7 +1297,12 @@ namespace BiliXbox
             Danmaku.Update(session.Position, playing && !waiting, playing ? session.PlaybackRate : 1);
             DanmakuBurst.Update(session.Position, Danmaku.Visibility == Visibility.Visible);
             UpdateDanmakuMask(session.Position);
-            PlayPauseButton.Content = _wantsPlayback ? "暂停" : "播放";
+            string playGlyph = _wantsPlayback ? "\uE769" : "\uE768";
+            if (PlayPauseIcon.Glyph != playGlyph)
+            {
+                PlayPauseIcon.Glyph = playGlyph;
+                Windows.UI.Xaml.Automation.AutomationProperties.SetName(PlayPauseButton, _wantsPlayback ? "暂停" : "播放");
+            }
         }
 
         private async void Playback_NaturalVideoSizeChanged(MediaPlaybackSession sender, object args)
@@ -1478,7 +1483,7 @@ namespace BiliXbox
             ApplyPlayerUi();
             if (_playerInput.Mode == PlayerInputMode.Controls)
             {
-                var target = drawer == PlayerDrawer.Settings ? QualityButton : drawer == PlayerDrawer.DanmakuSettings ? DanmakuSettingsButton
+                var target = drawer == PlayerDrawer.Settings ? (_settingsShowsOptions ? PlaybackOptionsButton : QualityButton) : drawer == PlayerDrawer.DanmakuSettings ? DanmakuSettingsButton
                     : drawer == PlayerDrawer.Interactions ? InteractionButton : CommentsButton;
                 _playerInput.SelectButton(Array.IndexOf(PlayerButtons, target), PlayerButtons.Length);
                 FocusPlayerInput();
@@ -1489,12 +1494,32 @@ namespace BiliXbox
         {
             if (IgnorePlayerClick()) return;
             DisablePointerCursor();
+            ShowSettingsSection(false);
             _playerUi.Open(PlayerDrawer.Settings, DateTimeOffset.UtcNow); ApplyPlayerUi();
             if (AppVersionInfo.IsTestBuild)
             {
                 PlaybackSettingsScroll.ChangeView(null, 0, null, true);
                 RefreshPlaybackDiagnosticPanel(_media.PlaybackSession, _gamepadClock.Elapsed);
             }
+            SettingsCloseButton.Focus(FocusState.Programmatic);
+        }
+        // 播放设置 (gear): loop, background playback and playback status share
+        // the settings drawer; 画质 shows only quality and audio tracks.
+        private bool _settingsShowsOptions;
+        private void ShowSettingsSection(bool options)
+        {
+            _settingsShowsOptions = options;
+            SettingsTitle.Text = options ? "播放设置" : "画质";
+            QualitySection.Visibility = options ? Visibility.Collapsed : Visibility.Visible;
+            PlaybackOptionsSection.Visibility = options ? Visibility.Visible : Visibility.Collapsed;
+        }
+        private void PlaybackOptions_Click(object sender, RoutedEventArgs e)
+        {
+            if (IgnorePlayerClick()) return;
+            DisablePointerCursor();
+            ShowSettingsSection(true);
+            _playerUi.Open(PlayerDrawer.Settings, DateTimeOffset.UtcNow); ApplyPlayerUi();
+            PlaybackSettingsScroll.ChangeView(null, 0, null, true);
             SettingsCloseButton.Focus(FocusState.Programmatic);
         }
         private async void Comments_Click(object sender, RoutedEventArgs e)
@@ -1574,10 +1599,10 @@ namespace BiliXbox
         private bool IsOfflinePlayback => !string.IsNullOrEmpty(_playback?.OfflineEntryId);
         private Control[] PlayerButtons => IsOfflinePlayback
             ? new Control[] { PlayPauseButton, VolumeButton, PlaybackSpeedButton, DanmakuToggle, DanmakuSettingsButton,
-                QualityButton, SubtitleButton, RetryPlaybackButton, HidePlayerControlsButton }
+                QualityButton, SubtitleButton, PlaybackOptionsButton, HidePlayerControlsButton }
             : new Control[] { PlayPauseButton, VolumeButton, PlaybackSpeedButton,
             DanmakuToggle, DanmakuEntryButton, CommentsButton, DanmakuSettingsButton,
-            QualityButton, SubtitleButton, RetryPlaybackButton, HidePlayerControlsButton };
+            QualityButton, SubtitleButton, PlaybackOptionsButton, HidePlayerControlsButton };
 
         private bool IgnorePlayerClick() => !_dispatchingPlayerAction
             && (!_playerInput.AcceptClick(DateTimeOffset.UtcNow) || _rawGamepadInput.SuppressesClick(_gamepadClock.Elapsed));
@@ -1680,7 +1705,8 @@ namespace BiliXbox
             else if (button == SubtitleButton) Subtitle_Click(button, args);
             else if (button == VolumeButton) VolumeSelect_Click(button, args);
             else if (button == PlaybackSpeedButton) PlaybackSpeed_Click(button, args);
-            else if (button == RetryPlaybackButton || button == ErrorRetryButton) RetryPlayback_Click(button, args);
+            else if (button == PlaybackOptionsButton) PlaybackOptions_Click(button, args);
+            else if (button == ErrorRetryButton) RetryPlayback_Click(button, args);
             else if (button == HidePlayerControlsButton) HideControls();
             else if (button == WatchBackButton) BackToFeed_Click(button, args);
             else if (button == VideoOwnerButton) VideoCreator_Click(button, args);

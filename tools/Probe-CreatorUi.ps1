@@ -874,7 +874,7 @@ function Measure-InteractionPlayerButtons {
     if ($viewport.IsEmpty -or $viewport.Width -le 0 -or $viewport.Height -le 0) { throw 'The player viewport bounds were empty.' }
     $report.InteractionPlayerViewport = Read-Rect $viewport
     $ids = @('PlayPauseButton', 'BackTenButton', 'ForwardTenButton', 'DanmakuToggle', 'DanmakuEntryButton',
-        'CommentsButton', 'InteractionButton', 'DanmakuSettingsButton', 'QualityButton', 'RetryPlaybackButton', 'HidePlayerControlsButton')
+        'CommentsButton', 'InteractionButton', 'DanmakuSettingsButton', 'QualityButton', 'PlaybackOptionsButton', 'HidePlayerControlsButton')
     $rows = @()
     foreach ($id in $ids) {
         $buttons = @(Find-AppElements -AutomationId $id -AnyName)

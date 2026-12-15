@@ -765,10 +765,14 @@ namespace BiliXbox
             {
                 // Explicit order includes options below the viewport. Focusing
                 // the next row scrolls its own focus visual into view.
-                var options = new List<Control> { SettingsCloseButton, QualityAccountButton };
-                foreach (var item in QualityOptions.Children) if (item is Button button) options.Add(button);
-                foreach (var item in AudioOptions.Children) if (item is Button button) options.Add(button);
-                options.AddRange(_experienceOptions);
+                var options = new List<Control> { SettingsCloseButton };
+                if (_settingsShowsOptions) options.AddRange(_experienceOptions);
+                else
+                {
+                    options.Add(QualityAccountButton);
+                    foreach (var item in QualityOptions.Children) if (item is Button button) options.Add(button);
+                    foreach (var item in AudioOptions.Children) if (item is Button button) options.Add(button);
+                }
                 var available = new List<Control>();
                 foreach (var option in options) if (option.IsEnabled && option.Visibility == Visibility.Visible) available.Add(option);
                 int index = available.IndexOf(current);

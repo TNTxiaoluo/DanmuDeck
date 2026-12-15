@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -97,12 +98,40 @@ namespace BiliXbox.Services
             };
         }
 
-        // 专栏 pages now redirect to /opus/<id>; its server-rendered state is
-        // the one public source that carries the full paragraphs.
+        // 专栏 reading. /read/cv<id> is now a script-only shell, so the article
+        // API comes first: it carries the opus paragraphs and the dynamic id.
+        // The server-rendered /opus/<dynamic id> page is the fallback.
         public async Task<ArticleDetail> GetArticleAsync(long articleId, CancellationToken ct = default(CancellationToken))
         {
             CheckId(articleId, nameof(articleId));
-            string html;
+            string dynamicId = "";
+            Exception failure = null;
+            try
+            {
+                var data = RequireData(await GetJsonAsync("https://api.bilibili.com/x/article/view?id=" + Invariant(articleId), ct,
+                    "https://www.bilibili.com/read/cv" + Invariant(articleId)));
+                var fromApi = ParseArticleView(data, articleId);
+                if (fromApi != null) return fromApi;
+                dynamicId = Str(data, "dyn_id_str");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) when (!(ex is OutOfMemoryException)) { failure = ex; }
+            var pages = new List<string>();
+            if (Regex.IsMatch(dynamicId, "^[0-9]{5,25}$")) pages.Add("https://www.bilibili.com/opus/" + dynamicId);
+            pages.Add("https://www.bilibili.com/read/cv" + Invariant(articleId));
+            foreach (var url in pages)
+            {
+                try { return ParseArticlePage(await GetArticleHtmlAsync(url, ct), articleId); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex) when (!(ex is OutOfMemoryException)) { if (failure == null || ex is BilibiliApiException) failure = ex; }
+            }
+            if (failure is BilibiliApiException api && api.Code != -509) throw api;
+            throw new BilibiliApiException(-1, failure is BilibiliApiException limited && limited.Code == -509
+                ? "B站暂时限制了图文读取，请稍后重试。" : "这篇图文暂时无法在客户端阅读。");
+        }
+
+        private async Task<string> GetArticleHtmlAsync(string url, CancellationToken ct)
+        {
             using (var filter = new Windows.Web.Http.Filters.HttpBaseProtocolFilter { AllowAutoRedirect = true })
             using (var http = new HttpClient(filter))
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -112,18 +141,48 @@ namespace BiliXbox.Services
                 http.DefaultRequestHeaders.Referer = new Uri(Referer);
                 try
                 {
-                    using (var response = await http.GetAsync(new Uri("https://www.bilibili.com/read/cv" + Invariant(articleId))).AsTask(timeout.Token))
+                    using (var response = await http.GetAsync(new Uri(url)).AsTask(timeout.Token))
                     {
                         if (!response.IsSuccessStatusCode) throw new BilibiliApiException((int)response.StatusCode, "图文读取失败（HTTP " + (int)response.StatusCode + "）。");
                         var buffer = await response.Content.ReadAsBufferAsync().AsTask(timeout.Token);
-                        html = System.Text.Encoding.UTF8.GetString(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(buffer));
+                        return System.Text.Encoding.UTF8.GetString(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(buffer));
                     }
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new BilibiliApiException(-1, "读取图文超时，请稍后重试。"); }
                 catch (Exception ex) when (!(ex is BilibiliApiException) && !(ex is OperationCanceledException) && !(ex is OutOfMemoryException))
                 { throw new BilibiliApiException(-1, "无法读取图文，请检查网络后重试。"); }
             }
-            return ParseArticlePage(html, articleId);
+        }
+
+        // /x/article/view: title, author, publish time and opus paragraphs.
+        // null when the response has no paragraphs (older HTML-only articles).
+        internal static ArticleDetail ParseArticleView(JToken data, long articleId)
+        {
+            var paragraphs = At(data, "opus", "content", "paragraphs") as JArray;
+            if (paragraphs == null || paragraphs.Count == 0) return null;
+            var blocks = new List<ArticleBlock>();
+            foreach (var paragraph in paragraphs) AddParagraph(paragraph, blocks);
+            long published = Number(data, "publish_time");
+            var detail = new ArticleDetail
+            {
+                Id = articleId,
+                Title = Str(data, "title").Trim(),
+                Author = Str(At(data, "author"), "name"),
+                Meta = published > 0 ? DateTimeOffset.FromUnixTimeSeconds(published).ToLocalTime().ToString("yyyy年M月d日 HH:mm", CultureInfo.InvariantCulture) : "",
+                Blocks = blocks.Where(block => block.ImageUrl.Length > 0 || block.Text.Trim().Length > 0).Take(600).ToList()
+            };
+            return detail.Blocks.Count == 0 ? null : detail;
+        }
+
+        // Property path that tolerates strings, numbers and nulls on the way.
+        private static JToken At(JToken token, params string[] path)
+        {
+            foreach (var name in path)
+            {
+                if (!(token is JObject obj)) return null;
+                token = obj[name];
+            }
+            return token;
         }
 
         internal static ArticleDetail ParseArticlePage(string html, long articleId)
@@ -133,26 +192,26 @@ namespace BiliXbox.Services
             JObject state;
             try { state = JObject.Parse(match.Groups[1].Value); }
             catch (JsonException) { throw new BilibiliApiException(-1, "这篇图文的页面格式已变化，暂时无法在客户端阅读。"); }
-            var modules = state["detail"]?["modules"] as JArray ?? new JArray();
+            var modules = At(state, "detail", "modules") as JArray ?? new JArray();
             var detail = new ArticleDetail { Id = articleId };
             var blocks = new List<ArticleBlock>();
             foreach (var module in modules)
             {
                 string type = Str(module, "module_type");
-                if (type == "MODULE_TYPE_TITLE") detail.Title = Str(module["module_title"], "text").Trim();
+                if (type == "MODULE_TYPE_TITLE") detail.Title = Str(At(module, "module_title"), "text").Trim();
                 else if (type == "MODULE_TYPE_AUTHOR")
                 {
-                    detail.Author = Str(module["module_author"], "name");
-                    detail.Meta = Str(module["module_author"], "pub_time");
+                    detail.Author = Str(At(module, "module_author"), "name");
+                    detail.Meta = Str(At(module, "module_author"), "pub_time");
                 }
                 else if (type == "MODULE_TYPE_TOP" && blocks.Count == 0)
                 {
-                    foreach (var pic in module["module_top"]?["display"]?["album"]?["pics"] as JArray ?? new JArray())
+                    foreach (var pic in At(module, "module_top", "display", "album", "pics") as JArray ?? new JArray())
                     { string url = ImageUrl(Str(pic, "url")); if (url.Length > 0) { blocks.Add(new ArticleBlock { ImageUrl = url }); break; } }
                 }
                 else if (type == "MODULE_TYPE_CONTENT")
                 {
-                    foreach (var paragraph in module["module_content"]?["paragraphs"] as JArray ?? new JArray())
+                    foreach (var paragraph in At(module, "module_content", "paragraphs") as JArray ?? new JArray())
                         AddParagraph(paragraph, blocks);
                 }
             }
@@ -167,7 +226,7 @@ namespace BiliXbox.Services
         {
             if (paragraph == null || paragraph.Type != JTokenType.Object) return;
             bool heading = paragraph["heading"] != null && paragraph["heading"].Type == JTokenType.Object;
-            foreach (var pic in paragraph["pic"]?["pics"] as JArray ?? new JArray())
+            foreach (var pic in At(paragraph, "pic", "pics") as JArray ?? new JArray())
             {
                 string url = ImageUrl(Str(pic, "url"));
                 if (url.Length > 0) blocks.Add(new ArticleBlock { ImageUrl = url });

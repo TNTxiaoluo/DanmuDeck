@@ -2418,7 +2418,9 @@ namespace BiliXbox.Services
             return Uri.TryCreate(value, UriKind.Absolute, out uri) ? Path.GetFileNameWithoutExtension(uri.AbsolutePath) : "";
         }
 
-        private static string Str(JToken item, string name) => item == null || item.Type == JTokenType.Null ? "" : item[name]?.ToString() ?? "";
+        // Only objects have named children: a string or array where an object
+        // was expected (B站 format drift) reads as empty instead of throwing.
+        private static string Str(JToken item, string name) => item is JObject obj ? obj[name]?.ToString() ?? "" : "";
         private static long Number(JToken item, string name)
         {
             long value;

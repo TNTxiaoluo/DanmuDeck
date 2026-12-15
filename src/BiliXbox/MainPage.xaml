@@ -25,7 +25,7 @@
         <Button x:Name="HomeActivityButton" Content="动态" Click="HomeActivity_Click" Padding="14,10" AutomationProperties.Name="UP 动态" />
       </StackPanel>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-        <Button x:Name="HeaderSearchButton" Content="搜索" Click="SearchFocus_Click" Padding="16,10" />
+        <Button x:Name="HeaderSearchButton" Click="SearchFocus_Click" Padding="16,10" AutomationProperties.Name="搜索" ToolTipService.ToolTip="搜索"><FontIcon Glyph="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="20" /></Button>
         <Button x:Name="AccountButton" Content="扫码登录" Click="Account_Click" Padding="16,10" Background="{ThemeResource ThBFFFB7299}" Foreground="#0D0D10" FontWeight="SemiBold" />
       </StackPanel>
     </Grid>
@@ -153,7 +153,7 @@
                 <TextBlock Text="缓存" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button x:Name="WatchSearchButton" Content="搜索" Click="SearchFocus_Click" />
+            <Button x:Name="WatchSearchButton" Click="SearchFocus_Click" AutomationProperties.Name="搜索" ToolTipService.ToolTip="搜索"><FontIcon Glyph="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="18" /></Button>
             <Button x:Name="WatchAccountButton" Content="扫码登录" Click="Account_Click" />
           </StackPanel>
         </Grid>
@@ -178,7 +178,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="8">
               <!-- Primary play/pause: bright white pill, dark icon. -->
-              <Button x:Name="PlayPauseButton" Content="播放" Click="PlayPause_Click" Width="88" Height="52" CornerRadius="26" Background="{ThemeResource ThBFFF2F2F7}" Foreground="{ThemeResource ThBFF0D0D10}" FontWeight="SemiBold" />
+              <Button x:Name="PlayPauseButton" Click="PlayPause_Click" AutomationProperties.Name="播放" Width="72" Height="52" CornerRadius="26" Background="{ThemeResource ThBFFF2F2F7}" Foreground="{ThemeResource ThBFF0D0D10}" FontWeight="SemiBold"><FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="22" /></Button>
               <Button x:Name="VolumeButton" Content="音量 100%" Click="VolumeSelect_Click" CornerRadius="26" Padding="14,10" />
               <Button x:Name="PlaybackSpeedButton" Content="1.0×" Click="PlaybackSpeed_Click" CornerRadius="26" Padding="12,10" />
               <ToggleButton x:Name="DanmakuToggle" Content="弹幕 开" IsChecked="True" Click="DanmakuToggle_Click" CornerRadius="26" Padding="14,10" />
@@ -190,7 +190,7 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
               <Button x:Name="QualityButton" Content="画质 / 分 P" Click="Settings_Click" CornerRadius="26" Padding="14,10" />
               <Button x:Name="SubtitleButton" Content="字幕" Click="Subtitle_Click" CornerRadius="26" Padding="14,10" />
-              <Button x:Name="RetryPlaybackButton" Content="重试" Click="RetryPlayback_Click" CornerRadius="26" Padding="14,10" />
+              <Button x:Name="PlaybackOptionsButton" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" Click="PlaybackOptions_Click" CornerRadius="26" Padding="14,10" AutomationProperties.Name="播放设置" ToolTipService.ToolTip="播放设置：循环、后台播放与播放状态" />
               <Button x:Name="HidePlayerControlsButton" Content="&#xE70D;" FontFamily="Segoe MDL2 Assets" Click="HideControls_Click" CornerRadius="26" Padding="14,10" AutomationProperties.Name="隐藏播放控件" />
             </StackPanel>
           </Grid>
@@ -291,23 +291,26 @@
       <Grid x:Name="SettingsSide" Width="420" HorizontalAlignment="Right" Background="{ThemeResource ThBE6000000}" Padding="28,32" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <Grid Margin="0,0,0,22">
-          <TextBlock Text="播放设置" FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" VerticalAlignment="Center" />
-          <Button x:Name="SettingsCloseButton" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Right" Click="DrawerClose_Click" AutomationProperties.Name="关闭播放设置" />
+          <TextBlock x:Name="SettingsTitle" Text="画质" FontSize="24" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" VerticalAlignment="Center" />
+          <Button x:Name="SettingsCloseButton" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Right" Click="DrawerClose_Click" AutomationProperties.Name="关闭面板" />
         </Grid>
         <ScrollViewer x:Name="PlaybackSettingsScroll" Grid.Row="1" VerticalScrollMode="Enabled" HorizontalScrollMode="Disabled">
           <StackPanel Spacing="14">
+            <StackPanel x:Name="QualitySection" Spacing="14">
             <ContentControl x:Name="PlaybackDiagnosticHost" Visibility="Collapsed" IsTabStop="False" HorizontalContentAlignment="Stretch" />
-            <TextBlock Text="画质" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" />
             <TextBlock x:Name="QualityHint" Text="正在读取此视频可用的画质…" TextWrapping="Wrap" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="14" />
             <Button x:Name="QualityAccountButton" Content="扫码登录，查看高清权限" Click="Account_Click" HorizontalAlignment="Stretch" Style="{StaticResource TvRowButtonStyle}" />
             <StackPanel x:Name="QualityOptions" Spacing="8" />
             <TextBlock Text="音频" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" Margin="0,10,0,0" />
             <TextBlock x:Name="AudioHint" Text="正在读取可用音轨…" TextWrapping="Wrap" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="14" />
             <StackPanel x:Name="AudioOptions" Spacing="8" />
-            <TextBlock Text="播放状态" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" Margin="0,10,0,0" />
+            </StackPanel>
+            <StackPanel x:Name="PlaybackOptionsSection" Spacing="14" Visibility="Collapsed">
+            <TextBlock Text="播放状态" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" />
             <TextBlock x:Name="PlaybackTransportHint" Text="正在连接…" TextWrapping="Wrap" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="14" />
             <TextBlock Text="接收速度是当前视频的数据量，不是全设备测速。" TextWrapping="Wrap" Foreground="{ThemeResource ThB66F2F2F7}" FontSize="13" />
-            <TextBlock Text="播放选项" FontSize="19" Foreground="{ThemeResource ThBFFFFFFFF}" /><StackPanel x:Name="ExperienceOptions" Spacing="8" />
+            <TextBlock Text="播放选项" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" Margin="0,10,0,0" /><StackPanel x:Name="ExperienceOptions" Spacing="8" />
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </Grid>
