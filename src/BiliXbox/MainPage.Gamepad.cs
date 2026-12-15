@@ -386,7 +386,8 @@ namespace BiliXbox
         private Control[] HomeContentHeaderControls => SearchModes.Visibility == Visibility.Visible ? HomeModeControls
             : AvailableGamepadHomeControls(HomeSearchControls).Count > 0 ? HomeSearchControls : HomeHeaderControls;
         private Control[] HomeModeControls => new Control[] { SearchVideosButton, SearchAnimeButton, SearchFilmButton, SearchArticlesButton, SearchCreatorButton, SearchFilterButton };
-        private Control[] HomePagerControls => new Control[] { PreviousPage, NextPage, RefreshFeedButton };
+        // 刷新 left the pager: LB+X refreshes the feed.
+        private Control[] HomePagerControls => new Control[] { PreviousPage, NextPage };
 
         private void EnsureGamepadHomeFocus()
         {

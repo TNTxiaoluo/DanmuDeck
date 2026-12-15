@@ -49,7 +49,7 @@ namespace BiliXbox
             switch (module)
             {
                 case "外观与导航栏": return "深色 / 浅色主题、浅色压暗层、强调色，导航标签的顺序和显示。当前：" + AppTheme.Label(AppTheme.Choice);
-                case "播放与网络": return "视频解码、默认音轨（杜比直通）、网络加速、HDMI 输出。";
+                case "播放与网络": return "播放页面板不透明度、视频解码、默认音轨（杜比直通）、网络加速、HDMI 输出。";
                 case "投屏与中转": return (RelayLink.Supported ? "DanmuDeck Relay 配对与接收" : "") + (RelayLink.Supported && LanFeaturesAvailable ? "、" : "")
                     + (LanFeaturesAvailable ? "手机投屏、投屏使用手机账号取流" : "") + "。";
                 default: return "社交功能（消息与私信），诊断日志的记录与导出。";

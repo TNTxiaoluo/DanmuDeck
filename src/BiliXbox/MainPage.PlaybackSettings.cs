@@ -15,7 +15,17 @@ namespace BiliXbox
         {
             var decoder = PlaybackPreferences.VideoDecoder;
             var audio = PlaybackPreferences.DefaultAudio;
-            Button decoderRow = null, audioRow = null;
+            int panelOpacity = AppTheme.PanelOpacityIndex;
+            Button decoderRow = null, audioRow = null, opacityRow = null;
+            opacityRow = CreateTvPanelRow("", () =>
+            {
+                panelOpacity = (panelOpacity + 1) % AppTheme.PanelOpacityPercents.Length;
+                opacityRow.Content = "播放页面板不透明度 · " + AppTheme.PanelOpacityPercents[panelOpacity] + "%";
+            });
+            opacityRow.Content = "播放页面板不透明度 · " + AppTheme.PanelOpacityPercents[panelOpacity] + "%";
+            panel.Children.Add(opacityRow);
+            panel.Children.Add(Note("评论区、画质、播放设置和弹幕设置面板的背景。数值越低越透明，能看到更多后面的画面；默认 90%。"));
+            rows.Add(opacityRow);
             decoderRow = CreateTvPanelRow("", () =>
             {
                 decoder = decoder == VideoDecoderChoice.System ? VideoDecoderChoice.Ffmpeg : VideoDecoderChoice.System;
@@ -40,10 +50,27 @@ namespace BiliXbox
             rows.Add(decoderRow); rows.Add(audioRow);
             return () =>
             {
+                AppTheme.PanelOpacityIndex = panelOpacity;
+                ApplyPlayerPanelOpacity();
                 PlaybackPreferences.VideoDecoder = decoder;
                 if (PlaybackPreferences.DefaultAudio != audio) _preferredAudioMode = audio;
                 PlaybackPreferences.DefaultAudio = audio;
             };
+        }
+
+        // The volume button shows only a speaker icon; the level is its name.
+        private void ShowVolumeOnButton(string name, string glyph)
+        {
+            VolumeIcon.Glyph = glyph;
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(VolumeButton, name);
+            ToolTipService.SetToolTip(VolumeButton, name);
+        }
+
+        private void ApplyPlayerPanelOpacity()
+        {
+            var color = AppTheme.PanelBackground;
+            foreach (var side in new Panel[] { SettingsSide, DanmakuSettingsSide, CommentSide, ReplySide })
+                side.Background = new Windows.UI.Xaml.Media.SolidColorBrush(color);
         }
 
         // 诊断日志: the Store-build switch and the export row.

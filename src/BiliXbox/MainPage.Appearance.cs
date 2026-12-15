@@ -353,6 +353,7 @@ namespace BiliXbox
             AppTheme.Apply(this);
             if (accentChanged) AppTheme.ApplyAccent();
             UpdateInterfaceDim();
+            ApplyPlayerPanelOpacity();
             PlaybackDiagnosticsLog.Record("appearance-save theme=" + draftTheme + " light=" + AppTheme.IsLight
                 + " dim=" + draftDim + " accent=" + draftAccent + " focusAccent=" + draftFocusAccent + " tabs=" + string.Join(",", _navTabs.Select(entry => (entry.Visible ? "" : "-") + entry.Tab)));
             SetStatus("外观已保存：" + AppTheme.Label(draftTheme) + "主题，" + AppTheme.AccentNames[draftAccent] + "强调色，导航栏 " + _navTabs.Count(entry => entry.Visible) + " 个标签");

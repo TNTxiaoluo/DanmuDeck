@@ -172,6 +172,35 @@ namespace BiliXbox.Services
 
         public static double DimOpacityFor(int level) => DimOpacity[Math.Max(0, Math.Min(DimOpacity.Length - 1, level))];
 
+        // Opacity of the player's side panels (评论、画质、弹幕设置); 90% unless changed.
+        private const string PanelOpacityKey = "playerPanelOpacity";
+        internal static readonly int[] PanelOpacityPercents = { 100, 90, 80, 70, 60, 50 };
+        private static int? _panelOpacity;
+        public static int PanelOpacityIndex
+        {
+            get
+            {
+                if (_panelOpacity == null)
+                {
+                    object saved;
+                    _panelOpacity = ApplicationData.Current.LocalSettings.Values.TryGetValue(PanelOpacityKey, out saved) && saved is int value
+                        && value >= 0 && value < PanelOpacityPercents.Length ? value : 1;
+                }
+                return _panelOpacity.Value;
+            }
+            set { _panelOpacity = value; ApplicationData.Current.LocalSettings.Values[PanelOpacityKey] = value; }
+        }
+
+        // The panel colour of the current theme at the chosen opacity.
+        public static Color PanelBackground
+        {
+            get
+            {
+                var tint = IsLight ? Color.FromArgb(255, 242, 242, 247) : Color.FromArgb(255, 0, 0, 0);
+                return Color.FromArgb((byte)Math.Round(PanelOpacityPercents[PanelOpacityIndex] * 2.55), tint.R, tint.G, tint.B);
+            }
+        }
+
         // Text on an accent fill: every palette colour is light enough for dark text.
         internal static readonly Color OnAccent = Color.FromArgb(255, 17, 18, 22);
 

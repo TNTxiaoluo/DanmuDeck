@@ -40,7 +40,9 @@ namespace BiliXbox
             DanmakuToggle.IsChecked = enabled;
             _danmakuShownForCast = enabled;
             Danmaku.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-            DanmakuToggle.Content = enabled ? "弹幕 开" : "弹幕 关";
+            DanmakuOffSlash.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(DanmakuToggle, enabled ? "弹幕 开" : "弹幕 关");
+            ToolTipService.SetToolTip(DanmakuToggle, enabled ? "弹幕：开" : "弹幕：关");
         }
 
         private void DanmakuSettings_Click(object sender, RoutedEventArgs args)

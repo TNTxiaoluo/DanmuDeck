@@ -24,7 +24,7 @@ namespace BiliXbox
     public sealed partial class MainPage
     {
         private sealed class FakeMedia { public double Volume = 1; public bool IsMuted; }
-        private sealed class FakeLabel { public string Text; public object Content; }
+        private sealed class FakeLabel { public string Text; }
         private sealed class FakeSlider
         {
             private double value;
@@ -35,10 +35,12 @@ namespace BiliXbox
         private sealed class FakeUi { public void Touch(System.DateTimeOffset now) { } }
         private readonly FakeMedia _media = new FakeMedia();
         private readonly FakeSlider VolumeSlider = new FakeSlider();
-        private readonly FakeLabel VolumeLabel = new FakeLabel(), VolumeButton = new FakeLabel();
+        private readonly FakeLabel VolumeLabel = new FakeLabel();
         private sealed class FakePanel { public Windows.UI.Xaml.Visibility Visibility; }
         private readonly FakePanel VolumeEditPanel=new FakePanel();
         private readonly FakeUi _playerUi = new FakeUi();
+        private string VolumeButtonName;
+        private void ShowVolumeOnButton(string name, string glyph) { VolumeButtonName = name; }
         private bool IgnorePlayerClick() => false;
         private void SetStatus(string value) { }
         private static int checks;
@@ -63,7 +65,7 @@ namespace BiliXbox
             Check(page.VolumeEditPanel.Visibility == Windows.UI.Xaml.Visibility.Collapsed, "Volume panel starts collapsed");
             page.VolumeSelect_Click(null,null); Check(page._adjustingVolume && page.VolumeEditPanel.Visibility == Windows.UI.Xaml.Visibility.Visible, "A enters visible edit mode");
             page.VolumeSelect_Click(null,null); Check(!page._adjustingVolume && page.VolumeEditPanel.Visibility == Windows.UI.Xaml.Visibility.Collapsed, "A leaves edit mode and collapses panel");
-            Check((string)page.VolumeButton.Content == "音量 100%", "Bottom button reflects current percentage");
+            Check(page.VolumeButtonName == "音量 100%", "Bottom button reflects current percentage");
             return "PASS: " + checks + " production volume, mute, preference and edit-toggle assertions (UI/media substitutes).";
         }
     }

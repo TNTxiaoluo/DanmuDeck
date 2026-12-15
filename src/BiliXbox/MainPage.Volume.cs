@@ -30,7 +30,9 @@ namespace BiliXbox
         private void UpdateVolumeLabel()
         {
             VolumeLabel.Text = Math.Round(_media.Volume * 100) + "%";
-            VolumeButton.Content = "音量 " + (_media.IsMuted ? "静音" : VolumeLabel.Text);
+            bool muted = _media.IsMuted || _media.Volume <= 0;
+            ShowVolumeOnButton("音量 " + (_media.IsMuted ? "静音" : VolumeLabel.Text),
+                muted ? "\uE74F" : _media.Volume < .34 ? "\uE993" : _media.Volume < .67 ? "\uE994" : "\uE995");
             VolumeEditPanel.Visibility = _adjustingVolume ? Visibility.Visible : Visibility.Collapsed;
         }
         private void VolumeMute_Click(object sender, RoutedEventArgs args)

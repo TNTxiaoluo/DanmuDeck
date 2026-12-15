@@ -161,6 +161,7 @@ namespace BiliXbox
             TvFocusEffects.AttachCardFocus(PausedRecommendationGrid);
             TvFocusEffects.AttachShowHide(PausedRecommendationsPanel, 0f, 32f);
             // Drawers slide in from the right edge.
+            ApplyPlayerPanelOpacity();
             TvFocusEffects.AttachShowHide(SettingsSide, 32f, 0f);
             TvFocusEffects.AttachShowHide(DanmakuSettingsSide, 32f, 0f);
             TvFocusEffects.AttachShowHide(CommentSide, 32f, 0f);
@@ -1601,8 +1602,8 @@ namespace BiliXbox
             ? new Control[] { PlayPauseButton, VolumeButton, PlaybackSpeedButton, DanmakuToggle, DanmakuSettingsButton,
                 QualityButton, SubtitleButton, PlaybackOptionsButton, HidePlayerControlsButton }
             : new Control[] { PlayPauseButton, VolumeButton, PlaybackSpeedButton,
-            DanmakuToggle, DanmakuEntryButton, CommentsButton, DanmakuSettingsButton,
-            QualityButton, SubtitleButton, PlaybackOptionsButton, HidePlayerControlsButton };
+            DanmakuToggle, DanmakuEntryButton, DanmakuSettingsButton,
+            CommentsButton, QualityButton, SubtitleButton, PlaybackOptionsButton, HidePlayerControlsButton };
 
         private bool IgnorePlayerClick() => !_dispatchingPlayerAction
             && (!_playerInput.AcceptClick(DateTimeOffset.UtcNow) || _rawGamepadInput.SuppressesClick(_gamepadClock.Elapsed));
