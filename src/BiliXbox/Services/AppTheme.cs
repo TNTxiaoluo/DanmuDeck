@@ -40,7 +40,7 @@ namespace BiliXbox.Services
                 {
                     object saved;
                     _choice = ApplicationData.Current.LocalSettings.Values.TryGetValue(SettingKey, out saved) && saved is int value
-                        && Enum.IsDefined(typeof(AppThemeChoice), value) ? (AppThemeChoice)value : AppThemeChoice.Dark;
+                        && value == (int)AppThemeChoice.Light ? AppThemeChoice.Light : AppThemeChoice.Dark; // 跟随系统 was removed
                 }
                 return _choice.Value;
             }
@@ -148,8 +148,7 @@ namespace BiliXbox.Services
         public static Color AccentColor => AccentColors[Accent];
 
         // Focused buttons and card rings use the accent colour instead of white
-        // (dark theme) or near-black (light theme). Until set by hand it
-        // follows the accent: on for any colour other than the default pink.
+        // (dark theme) or near-black (light theme). On unless turned off.
         public static bool FocusAccent
         {
             get
@@ -157,7 +156,7 @@ namespace BiliXbox.Services
                 if (_focusAccent == null)
                 {
                     object saved;
-                    _focusAccent = ApplicationData.Current.LocalSettings.Values.TryGetValue(FocusAccentKey, out saved) && saved is bool value ? value : Accent != 0;
+                    _focusAccent = ApplicationData.Current.LocalSettings.Values.TryGetValue(FocusAccentKey, out saved) && saved is bool value ? value : true;
                 }
                 return _focusAccent.Value;
             }

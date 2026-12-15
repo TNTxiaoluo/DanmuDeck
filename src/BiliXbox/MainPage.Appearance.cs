@@ -77,13 +77,15 @@ namespace BiliXbox
             var draftTabs = _navTabs.Select(entry => new NavTabEntry(entry.Tab, entry.Visible)).ToList();
             var draftTheme = AppTheme.Choice;
             int draftDim = AppTheme.DimLevel, draftAccent = AppTheme.Accent;
-            bool draftFocusAccent = AppTheme.FocusAccent, focusAccentTouched = false;
+            bool draftFocusAccent = AppTheme.FocusAccent;
+            TextBlock dimLabel = null; StackPanel dimRow = null;
             AppThemeChoice? previewTheme = null;
             var dimButtons = new List<Button>();
             var accentButtons = new List<Button>();
             Button focusAccentRow = null;
             var rows = new List<Button>();
-            var themeChoices = new[] { AppThemeChoice.Dark, AppThemeChoice.Light, AppThemeChoice.System };
+            // Xbox has no system light/dark setting, so there is no 跟随系统 choice.
+            var themeChoices = new[] { AppThemeChoice.Dark, AppThemeChoice.Light };
             var themeButtons = new List<Button>();
             var tabButtons = new List<Button>();
             var previewHost = new Border { Width = 404, HorizontalAlignment = HorizontalAlignment.Left };
@@ -105,6 +107,9 @@ namespace BiliXbox
                 for (int index = 0; index < themeButtons.Count; ++index)
                     themeButtons[index].Content = (themeChoices[index] == draftTheme ? "✓ " : "") + AppTheme.Label(themeChoices[index])
                         + (themeChoices[index] == AppThemeChoice.Dark ? "（默认）" : "");
+                // The dim layer only applies to the light theme.
+                var dimVisibility = draftTheme == AppThemeChoice.Light ? Visibility.Visible : Visibility.Collapsed;
+                if (dimLabel != null) dimLabel.Visibility = dimRow.Visibility = dimVisibility;
             }
 
             void UpdateLookButtons()
@@ -117,6 +122,7 @@ namespace BiliXbox
                     row.Children.Add(new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(AppTheme.AccentColors[index]),
                         Stroke = new SolidColorBrush(index == draftAccent ? Color.FromArgb(200, 128, 128, 128) : Colors.Transparent), StrokeThickness = 2,
                         VerticalAlignment = VerticalAlignment.Center });
+                    if (index == 0) row.Children.Add(new TextBlock { Text = "默认", FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
                     if (index == draftAccent) row.Children.Add(new TextBlock { Text = "✓", FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
                     accentButtons[index].Content = row;
                     Windows.UI.Xaml.Automation.AutomationProperties.SetName(accentButtons[index],
@@ -205,10 +211,7 @@ namespace BiliXbox
                 int value = index;
                 var button = CreateTvPanelRow("", () =>
                 {
-                    draftAccent = value;
-                    // A new colour should show at once: focus follows it unless the switch was set by hand.
-                    if (!focusAccentTouched) draftFocusAccent = value != 0;
-                    UpdateLookButtons(); RenderPreview();
+                    draftAccent = value; UpdateLookButtons(); RenderPreview();
                     Notice("强调色：" + AppTheme.AccentNames[value]);
                 });
                 button.HorizontalAlignment = HorizontalAlignment.Left; button.MinWidth = 46; button.Padding = new Thickness(10, 8, 10, 8);
@@ -218,7 +221,7 @@ namespace BiliXbox
             }
             focusAccentRow = CreateTvPanelRow("", () =>
             {
-                draftFocusAccent = !draftFocusAccent; focusAccentTouched = true; UpdateLookButtons(); RenderPreview();
+                draftFocusAccent = !draftFocusAccent; UpdateLookButtons(); RenderPreview();
             });
             focusAccentRow.HorizontalAlignment = HorizontalAlignment.Left; focusAccentRow.Padding = new Thickness(16, 8, 16, 8);
             focusAccentRow.GotFocus += LeavePreviewTheme;
@@ -254,8 +257,9 @@ namespace BiliXbox
             var themeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             foreach (var button in themeButtons) themeRow.Children.Add(button);
             left.Children.Add(themeRow);
-            left.Children.Add(new TextBlock { Text = "浅色压暗层", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
-            var dimRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            dimLabel = new TextBlock { Text = "浅色压暗层", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0) };
+            left.Children.Add(dimLabel);
+            dimRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             foreach (var button in dimButtons) dimRow.Children.Add(button);
             left.Children.Add(dimRow);
             left.Children.Add(new TextBlock { Text = "强调色", FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
@@ -290,18 +294,19 @@ namespace BiliXbox
 
             // Lines from top to bottom; a horizontal line is entered on its
             // selected choice.
-            var lines = new List<List<Button>> { themeButtons, dimButtons, accentButtons, new List<Button> { focusAccentRow } };
-            foreach (var button in tabButtons) lines.Add(new List<Button> { button });
-            lines.Add(bottom.ToList());
+            var allLines = new List<List<Button>> { themeButtons, dimButtons, accentButtons, new List<Button> { focusAccentRow } };
+            foreach (var button in tabButtons) allLines.Add(new List<Button> { button });
+            allLines.Add(bottom.ToList());
             Button Entry(List<Button> line)
             {
                 if (ReferenceEquals(line, themeButtons)) return themeButtons[Math.Max(0, Array.IndexOf(themeChoices, draftTheme))];
                 if (ReferenceEquals(line, dimButtons)) return dimButtons[draftDim];
                 if (ReferenceEquals(line, accentButtons)) return accentButtons[draftAccent];
-                return ReferenceEquals(line, lines[lines.Count - 1]) ? save : line[0];
+                return ReferenceEquals(line, allLines[allLines.Count - 1]) ? save : line[0];
             }
             _tvPanelGridNavigation = (direction, focused) =>
             {
+                var lines = allLines.Where(line => !ReferenceEquals(line, dimButtons) || draftTheme == AppThemeChoice.Light).ToList();
                 int lineIndex = lines.FindIndex(line => line.Contains(focused));
                 Button target = null;
                 if (lineIndex < 0)
