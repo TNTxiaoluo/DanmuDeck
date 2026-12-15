@@ -1,5 +1,16 @@
 # 更新日志
 
+## 1.0.13（准备商店上传，2026-12-15）
+
+- 商店包版本为 `1.0.13.0`，配套测试版显示 `1.0.13b`。
+- 杜比视界：`DolbyVisionProfile8OutputEnabled` 商店版也开启（此前仅测试版），Profile 8.1/8.4 输出杜比视界；初始化段读取失败时改试备用 CDN（`DashManifestBuilder.Urls` 前 3 个，每个 8 秒）。
+- 播放页：按钮改图标，评论移到右侧；`RetryPlaybackButton` 换成 `PlaybackOptionsButton`（播放设置：循环、后台播放、播放状态），画质面板只留画质和音轨；面板不透明度设置（`playerPanelOpacity`）。
+- 设置分模块（外观与导航栏、播放与网络、投屏与中转、消息与诊断）；强调色、浅色压暗层、焦点高亮强调色；视频解码与默认音轨；商店版诊断日志开关与经 Relay 导出（`kind=log`）。
+- 动态视频流；图文改走 `/x/article/view`，失败时回退 `/opus/<dyn_id>` 页面；`Str` 对非对象节点返回空串。
+- 合并外部贡献 #10：`ControlHints` 随实际输入设备切换，Xbox 外接键盘 F12 截图；PC 键盘模式保留 Shift、F11、PageUp/PageDown 提示。
+- DanmuDeck Relay 1.0.2：接收日志；Windows 版改为 `relay/windows-net48`（.NET Framework 4.8）。
+- 商店和 GitHub Release 的更新内容见 [1.0.13 发布说明](docs/RELEASE-NOTES-1.0.13.md)。
+
 ## 1.0.12（准备商店上传，2026-12-12）
 
 - 商店包版本为 `1.0.12.0`，配套测试版显示 `1.0.12b`，合并未单独发布的 1.0.11，包含 `1.0.190.0` 之后的开发测试改动。

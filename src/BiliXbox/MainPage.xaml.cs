@@ -82,7 +82,9 @@ namespace BiliXbox
             PlaybackDiagnosticsLog.Enabled = AppVersionInfo.IsTestBuild || DiagnosticsSettings.UserLogging;
             if (AppVersionInfo.IsTestBuild) InitializePlaybackDiagnostics();
             if (AppVersionInfo.IsTestBuild) BilibiliClient.PlaybackCatalogueProbe = DolbyVisionProbe.Start;
-            BilibiliClient.DolbyVisionProfile8OutputEnabled = AppVersionInfo.IsTestBuild;
+            // Profile 8.1/8.4 as real Dolby Vision output; Store builds need it too,
+            // or the TV stays in HDR10.
+            BilibiliClient.DolbyVisionProfile8OutputEnabled = true;
             BilibiliClient.DrmDiagnosticsEnabled = AppVersionInfo.IsTestBuild;
             BilibiliClient.DrmMediaProbe = (data, token) => DrmMediaCheck.RunAsync(data, DrmMediaInspector.FetchHeadAsync, token);
             DanmakuOverlay.StrokeRenderer = new CompositionDanmakuStrokeRenderer();
