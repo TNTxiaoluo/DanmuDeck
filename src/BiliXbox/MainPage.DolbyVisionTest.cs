@@ -32,7 +32,8 @@ namespace BiliXbox
         }
 
         // Test builds: "dv84 18" keeps the HLG tag, "dv84 14" / "dv84 16"
-        // rewrites it to BT.2020 / PQ for the next Profile 8.4 playback.
+        // rewrites it to BT.2020 / PQ for the next Profile 8.4 playback; the
+        // command also re-enables the 8.4 real Dolby Vision experiment.
         private bool TrySetDolbyVisionHlgTarget(string query)
         {
             if (!AppVersionInfo.IsTestBuild || query == null) return false;
@@ -41,6 +42,7 @@ namespace BiliXbox
             if (parts.Length != 2 || !string.Equals(parts[0], "dv84", StringComparison.OrdinalIgnoreCase)
                 || !int.TryParse(parts[1], out target) || (target != 14 && target != 16 && target != 18)) return false;
             BilibiliClient.DolbyVisionHlgTransferTarget = target;
+            BilibiliClient.DolbyVisionHlgOutputEnabled = true;
             SetStatus("8.4 杜比视界试验：传输特性设为 " + target + (target == 18 ? "（保留 HLG）" : target == 14 ? "（改写为 BT.2020）" : "（改写为 PQ）") + "，重新打开视频生效。");
             return true;
         }

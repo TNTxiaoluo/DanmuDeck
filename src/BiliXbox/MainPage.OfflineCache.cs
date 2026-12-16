@@ -95,6 +95,7 @@ namespace BiliXbox
                 Hdr10DisplayVerified = hdr, AllowsScaledSdrOutput = true, IsHdr10 = hdr,
                 IsDolbyVision = entry.Kind == "dv5", DolbyVisionBaseLayer = entry.Kind == "dv81" || entry.Kind == "dv84",
                 DolbyVisionHlgFfmpeg = entry.Kind == "dv84",
+                DolbyVisionDisplayOnly = entry.Kind == "dv84" && BilibiliClient.DolbyVisionProfile8OutputEnabled && DashManifestBuilder.DolbyVisionOutputAvailable,
                 QualityNotice = "正在播放离线缓存 · " + entry.QualityLabel,
                 AvailableQualities = new[] { new PlaybackQuality { Id = entry.QualityId, Label = label, HasPlaybackSource = true } }
             };

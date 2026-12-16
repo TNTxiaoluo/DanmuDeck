@@ -72,7 +72,7 @@ namespace BiliXbox.Services
                 }
                 // Experimental Dolby Vision: needs the HDMI Dolby Vision mode
                 // whatever the HDMI policy; failure falls back to the next source.
-                if (playback.IsDolbyVision) return await PrepareDolbyVisionAsync(ct, resetVersion);
+                if (playback.IsDolbyVision || playback.DolbyVisionDisplayOnly) return await PrepareDolbyVisionAsync(ct, resetVersion);
                 // Follow-system policy: keep the system resolution and refresh
                 // rate, switching only HDR/SDR. If HDR10 cannot be matched, use per-source rules.
                 if (HdmiOutputSettings.FollowSystem && await PrepareFollowSystemAsync(playback, hdr, ct, resetVersion)) return true;

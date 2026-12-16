@@ -167,6 +167,10 @@ namespace BiliXbox.Models
         // rewritten (as for the SDR path) so the decoder accepts the base
         // layer; the RPU still reaches the Dolby Vision renderer.
         public bool DolbyVisionHlgTransferPatch { get; set; }
+        // Profile 8.4: the HLG base layer plays as ordinary HDR video while HDMI
+        // runs in low-latency Dolby Vision; the console maps it, so the TV shows
+        // Dolby Vision without reading HLG as PQ.
+        public bool DolbyVisionDisplayOnly { get; set; }
         // Played from the offline cache (OfflineCache entry id); no network source.
         public string OfflineEntryId { get; set; } = "";
         public bool UsesSdrToneMapping { get; set; }

@@ -56,6 +56,10 @@ namespace BiliXbox.Services
         internal static Action<JToken, Action<string>> PlaybackCatalogueProbe { get; set; }
         internal static bool DolbyVisionHlgFfmpegEnabled { get; set; } = true;
         internal static bool DolbyVisionProfile8OutputEnabled { get; set; }
+        // Test builds ("dv84 14/16/18"): Profile 8.4 as real Dolby Vision with
+        // the HLG tag rewritten. Off by default: the Xbox renderer reads the HLG
+        // picture as PQ and highlights blow out (LG G5, 2026-12-16).
+        internal static bool DolbyVisionHlgOutputEnabled { get; set; }
         // Test builds: Profile 8.4 under Dolby Vision output keeps the HLG
         // transfer tag (18, rejected: 0xC00D36B4) or rewrites it to 14 (BT.2020,
         // wrong colours) / 16 (PQ, default: colours match the HDR10/SDR tracks).
@@ -886,7 +890,7 @@ namespace BiliXbox.Services
                     PublishPlaybackDiagnostic("dolby-vision-p8-output-plan compat=1 fallback=hdr10-base-layer");
                 }
                 else if (DolbyVisionProfile8OutputEnabled && requestedQuality == 126 && DashManifestBuilder.DolbyVisionOutputAvailable
-                    && (candidate.DolbyVisionHlgFfmpeg || candidate.DolbyVisionHlgAsSdr))
+                    && (candidate.DolbyVisionHlgFfmpeg || candidate.DolbyVisionHlgAsSdr) && DolbyVisionHlgOutputEnabled)
                 {
                     // Profile 8.4: Dolby Vision output with the HLG tag
                     // rewritten so the Xbox decoder accepts the base layer.
@@ -899,6 +903,21 @@ namespace BiliXbox.Services
                     trial.CodecFallback = candidate;
                     candidate = trial;
                     PublishPlaybackDiagnostic("dolby-vision-p8-output-plan compat=4 fallback=" + (trial.CodecFallback.DolbyVisionHlgFfmpeg ? "ffmpeg-hlg" : "sdr"));
+                }
+                else if (DolbyVisionProfile8OutputEnabled && requestedQuality == 126 && DashManifestBuilder.DolbyVisionOutputAvailable
+                    && candidate.DolbyVisionHlgFfmpeg)
+                {
+                    // Profile 8.4: keep the TV in Dolby Vision and let the
+                    // console map the HLG picture decoded by FFmpeg.
+                    var trial = CreateDashPlayback(data, track, selectedAudio, duration, requestedQuality, provided, rawVideos,
+                        capabilities.HardwareHevc.Contains(track), capabilities.FourKDisplay.Contains(track), true,
+                        capabilities.BlockedQualities, capabilities.UnknownQualities, capabilities.Diagnostic);
+                    trial.IsHdr10 = trial.DolbyVisionHlgFfmpeg = true;
+                    trial.DolbyVisionHlgAsSdr = false;
+                    trial.DolbyVisionDisplayOnly = true;
+                    trial.CodecFallback = candidate;
+                    candidate = trial;
+                    PublishPlaybackDiagnostic("dolby-vision-display-plan profile=8.4 fallback=ffmpeg-hlg");
                 }
                 next = candidate;
             }
