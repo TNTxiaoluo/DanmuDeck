@@ -20,6 +20,7 @@ namespace System.Runtime.InteropServices.WindowsRuntime {
  public static class Extensions {
   public static byte[] ToArray(this global::Windows.Storage.Streams.IBuffer source){var data=new byte[source.Length];System.Buffer.BlockCopy(((global::Windows.Storage.Streams.Buffer)source).Data,0,data,0,(int)source.Length);return data;}
   public static void CopyTo(this byte[] source,int sourceIndex,global::Windows.Storage.Streams.IBuffer destination,uint destinationIndex,int count){if(destinationIndex+(uint)count>destination.Capacity)throw new System.ArgumentOutOfRangeException();System.Buffer.BlockCopy(source,sourceIndex,((global::Windows.Storage.Streams.Buffer)destination).Data,(int)destinationIndex,count);}
+  public static System.Threading.Tasks.Task<T> AsTask<T>(this global::Windows.Foundation.IAsyncOperation<T> operation){return operation.Task;}
   public static System.Threading.Tasks.Task<T> AsTask<T>(this global::Windows.Foundation.IAsyncOperation<T> operation,System.Threading.CancellationToken token){token.ThrowIfCancellationRequested();return operation.Task;}
   public static void CopyTo(this global::Windows.Storage.Streams.IBuffer source,uint offset,global::Windows.Storage.Streams.IBuffer destination,uint index,uint count){if(offset+count>source.Length||index+count>destination.Capacity)throw new System.ArgumentOutOfRangeException();System.Buffer.BlockCopy(((global::Windows.Storage.Streams.Buffer)source).Data,(int)offset,((global::Windows.Storage.Streams.Buffer)destination).Data,(int)index,(int)count);}
  }
@@ -122,7 +123,9 @@ namespace BiliXbox.StreamTests {
    var first=Read(slow,32);Assert(first.IsCompleted,"a slow read-ahead request did not block current cached bytes");Verify(await first,0,32,"cached bytes during slow prefetch");Assert(waitingRequest!=null,"slow-network fixture reached background request");
    slow.Seek(block);var waitingRead=Read(slow,32);Assert(!waitingRead.IsCompleted,"next-block read awaited slow prefetch");slow.Dispose();
    try{await waitingRead;throw new System.Exception("FAILED canceled pending read completed");}catch(System.OperationCanceledException){_passed++;}
+   Assert(Transport.LiveClients>0,"last clone dispose defers HttpClient release while a fetch is still in flight");
    delayed.SetResult(Transport.Range(waitingRequest));await System.Threading.Tasks.Task.Delay(20);
+   Assert(Transport.LiveClients==0,"HttpClient is released after the in-flight fetch completes");
    return "PASS: "+_passed+" assertions covering random access, bounded shared cache, asynchronous read-ahead, slow-network cancellation, boundaries, EOF, clone lifetime, partial reads, HTTP 200 control, malformed ranges, truncation, headers.";
   }
  }

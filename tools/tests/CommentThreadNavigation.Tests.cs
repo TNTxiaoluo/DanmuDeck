@@ -134,7 +134,7 @@ namespace BiliXbox
         private readonly Button QualityAccountButton = new Button(), CommentLoginButton = new Button(), RefreshCommentsButton = new Button(), MoreCommentsButton = new Button(), WriteReplyCommentButton = new Button();
         private readonly Control DanmakuSettingsSide = new Control();
         private readonly ComboBox PartSelector = new ComboBox();
-        private readonly Grid QualityOptions = new Grid(), AudioOptions = new Grid();
+        private readonly Grid QualityOptions = new Grid(), VideoCodecOptions = new Grid(), AudioOptions = new Grid();
         private readonly List<Control> _experienceOptions = new List<Control>();
         private VideoDetail _video = new VideoDetail { Aid = 900 };
         private long CurrentAccountMid = 10;

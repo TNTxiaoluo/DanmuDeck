@@ -300,6 +300,9 @@
             <TextBlock x:Name="QualityHint" Text="正在读取此视频可用的画质…" TextWrapping="Wrap" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="14" />
             <Button x:Name="QualityAccountButton" Content="扫码登录，查看高清权限" Click="Account_Click" HorizontalAlignment="Stretch" Style="{StaticResource TvRowButtonStyle}" />
             <StackPanel x:Name="QualityOptions" Spacing="8" />
+            <TextBlock Text="视频编码" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" Margin="0,10,0,0" />
+            <TextBlock x:Name="VideoCodecHint" Text="正在读取可用视频编码…" TextWrapping="Wrap" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="14" />
+            <StackPanel x:Name="VideoCodecOptions" Spacing="8" />
             <TextBlock Text="音频" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource ThBFFF2F2F7}" Margin="0,10,0,0" />
             <TextBlock x:Name="AudioHint" Text="正在读取可用音轨…" TextWrapping="Wrap" Foreground="{ThemeResource ThB99F2F2F7}" FontSize="14" />
             <StackPanel x:Name="AudioOptions" Spacing="8" />

@@ -407,7 +407,10 @@ namespace BiliXbox.Services
             private readonly Uri _uri;
             private readonly DownloadSpeedMeter _meter;
             private int _references;
+            private int _fetches;
             private bool _disposed;
+            private bool _releaseAfterFetch;
+            private bool _resourcesDisposed;
             private ulong _size;
             private (TimeSpan? Duration, int Status, string Host) _lastMediaRequest;
 
@@ -472,14 +475,29 @@ namespace BiliXbox.Services
 
             internal void ReleaseReference()
             {
+                bool release;
                 lock (_gate)
                 {
                     if (--_references != 0) return;
                     _disposed = true;
                     _items.Clear(); _recency.Clear();
+                    // A fetch may still be inside a native WinRT read. Dispose
+                    // its HttpClient/filter only after that read has returned.
+                    release = _fetches == 0 && !_resourcesDisposed;
+                    if (release) _resourcesDisposed = true;
+                    else _releaseAfterFetch = true;
                 }
-                _lifetime.Cancel();
-                _http.Dispose(); (_wrapper as IDisposable)?.Dispose(); _filter.Dispose(); _lifetime.Dispose();
+                try { _lifetime.Cancel(); }
+                catch (ObjectDisposedException) { /* A finishing fetch already released it. */ }
+                if (release) DisposeResources();
+            }
+
+            private void DisposeResources()
+            {
+                try { _http.Dispose(); } catch (ObjectDisposedException) { }
+                try { (_wrapper as IDisposable)?.Dispose(); } catch (ObjectDisposedException) { }
+                try { _filter.Dispose(); } catch (ObjectDisposedException) { }
+                try { _lifetime.Dispose(); } catch (ObjectDisposedException) { }
             }
 
             internal async Task<CachedBlock> GetAsync(ulong start, CancellationToken token)
@@ -496,6 +514,7 @@ namespace BiliXbox.Services
                     {
                         flight = new Flight(_lifetime.Token);
                         _flights.Add(start, flight);
+                        ++_fetches;
                         startDownload = true;
                     }
                     ++flight.Readers;
@@ -561,7 +580,21 @@ namespace BiliXbox.Services
                 {
                     lock (_gate) { RemoveFlight(start, flight); flight.Completion.TrySetException(error); }
                 }
-                finally { flight.Cancellation.Dispose(); }
+                finally
+                {
+                    bool release = false;
+                    lock (_gate)
+                    {
+                        --_fetches;
+                        if (_fetches == 0 && _releaseAfterFetch && !_resourcesDisposed)
+                        {
+                            _resourcesDisposed = true;
+                            release = true;
+                        }
+                    }
+                    flight.Cancellation.Dispose();
+                    if (release) DisposeResources();
+                }
             }
 
             private void RemoveFlight(ulong start, Flight flight)
@@ -591,8 +624,14 @@ namespace BiliXbox.Services
                 using (var request = new HttpRequestMessage(HttpMethod.Get, _uri))
                 {
                     request.Headers.TryAppendWithoutValidation("Range", "bytes=" + start + "-" + end);
-                    using (var response = await _http.SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead).AsTask(token).ConfigureAwait(false))
+                    // Never hand the cancellation token to the WinRT operation:
+                    // AsTask(token) cancels the native request while this method
+                    // may still be holding its response stream. Cancellation is
+                    // observed only after the native call has returned, so the
+                    // using blocks cannot dispose a stream with an IO in flight.
+                    using (var response = await _http.SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead).AsTask().ConfigureAwait(false))
                     {
+                        token.ThrowIfCancellationRequested();
                         recordStatus((int)response.StatusCode);
                         response.EnsureSuccessStatusCode();
                         var headers = response.Content.Headers;
@@ -620,13 +659,15 @@ namespace BiliXbox.Services
                             _size = total;
                         }
                         var bytes = new Windows.Storage.Streams.Buffer((uint)expected);
-                        using (var input = await response.Content.ReadAsInputStreamAsync().AsTask(token).ConfigureAwait(false))
+                        using (var input = await response.Content.ReadAsInputStreamAsync().AsTask().ConfigureAwait(false))
                         {
+                            token.ThrowIfCancellationRequested();
                             uint read = 0;
                             while (read < expected)
                             {
+                                token.ThrowIfCancellationRequested();
                                 var buffer = new Windows.Storage.Streams.Buffer((uint)Math.Min(65536UL, expected - read));
-                                var part = await input.ReadAsync(buffer, buffer.Capacity, InputStreamOptions.Partial).AsTask(token).ConfigureAwait(false);
+                                var part = await input.ReadAsync(buffer, buffer.Capacity, InputStreamOptions.Partial).AsTask().ConfigureAwait(false);
                                 token.ThrowIfCancellationRequested();
                                 if (part.Length == 0) throw new IOException("播放线路返回的媒体分段不完整。");
                                 _meter.AddReceivedBytes(part.Length);

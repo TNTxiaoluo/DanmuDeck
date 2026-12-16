@@ -241,10 +241,13 @@ namespace BiliXbox
             finally { _activeGeneralDialog = null; _dialogOpen = false; RestoreNavigationFocus(); }
         }
 
-        private Task<PlaybackInfo> GetCurrentPlaybackAsync(VideoDetail video, int quality, CancellationToken token, PlaybackAudioMode? audioMode = null)
+        private Task<PlaybackInfo> GetCurrentPlaybackAsync(VideoDetail video, int quality, CancellationToken token,
+            PlaybackAudioMode? audioMode = null, PlaybackVideoCodecPreference? codecPreference = null)
             => _playingEpisodeItem?.EpisodeId > 0
-                ? _api.GetEpisodePlaybackAsync(_playingEpisodeItem.EpisodeId, quality, token, audioMode ?? _preferredAudioMode)
-                : _api.GetPlaybackAsync(video, quality, token, audioMode ?? _preferredAudioMode);
+                ? _api.GetEpisodePlaybackAsync(_playingEpisodeItem.EpisodeId, quality, token, audioMode ?? _preferredAudioMode,
+                    codecPreference ?? EffectiveVideoCodecPreference)
+                : _api.GetPlaybackAsync(video, quality, token, audioMode ?? _preferredAudioMode,
+                    codecPreference ?? EffectiveVideoCodecPreference);
 
         private async Task<PlaybackInfo> GetPreferredPlaybackAsync(VideoDetail video, int preferred, CancellationToken token)
         {
