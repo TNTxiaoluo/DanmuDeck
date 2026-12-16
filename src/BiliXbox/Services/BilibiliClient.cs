@@ -565,11 +565,14 @@ namespace BiliXbox.Services
         }
 
         public async Task<PlaybackInfo> GetPlaybackAsync(VideoDetail video, int quality,
-            CancellationToken ct = default(CancellationToken), PlaybackAudioMode audioMode = PlaybackAudioMode.Standard)
+            CancellationToken ct = default(CancellationToken), PlaybackAudioMode audioMode = PlaybackAudioMode.Standard,
+            PlaybackVideoCodecPreference? codecPreference = null)
         {
             if (video == null || video.Cid <= 0) throw new ArgumentException("视频信息不完整。", nameof(video));
             if (quality <= 0) throw new ArgumentOutOfRangeException(nameof(quality));
             if (!Enum.IsDefined(typeof(PlaybackAudioMode), audioMode)) throw new ArgumentOutOfRangeException(nameof(audioMode));
+            if (codecPreference.HasValue && !Enum.IsDefined(typeof(PlaybackVideoCodecPreference), codecPreference.Value))
+                throw new ArgumentOutOfRangeException(nameof(codecPreference));
             // Request the website's DASH catalogue rather than the HTML5 MP4
             // compatibility endpoint, which caps its catalogue at 720P. Send
             // the selected qn: a highest-tier request is not a substitute for
@@ -577,18 +580,23 @@ namespace BiliXbox.Services
             // The official player uses fnval 2000 for HEVC with AV1 disabled;
             // 4048 advertises AV1. Start with AVC/HEVC so a server preference
             // cannot replace a working HEVC representation with AV1-only data.
+            // An explicit AV1 preference advertises AV1 from the first request
+            // so the response can actually contain its tracks.
+            bool advertiseAv1 = codecPreference == PlaybackVideoCodecPreference.Av1;
+            string fnval = advertiseAv1 ? "4048" : "2000";
             long playbackEpoch = _loginSessionEpoch;
             long playbackMid = CurrentUser?.Mid ?? 0;
             string playbackSession = _cookies.GetCookieValue("SESSDATA");
-            PublishPlaybackDiagnostic("request endpoint=/x/player/wbi/playurl qn=" + quality + " fnval=2000 fourk=1"
+            PublishPlaybackDiagnostic("request endpoint=/x/player/wbi/playurl qn=" + quality + " fnval=" + fnval + " fourk=1"
                 + " auth=" + IsLoggedIn + " sessionCookie=" + !string.IsNullOrEmpty(playbackSession)
                 + " premium=" + (CurrentUser?.IsPremium == true));
             var root = await GetPlaybackJsonAsync(new Dictionary<string, string>
             {
                 ["bvid"] = video.Bvid, ["cid"] = Invariant(video.Cid),
-                ["qn"] = Invariant(quality), ["fnval"] = "2000", ["fnver"] = "0", ["fourk"] = "1"
+                ["qn"] = Invariant(quality), ["fnval"] = fnval, ["fnver"] = "0", ["fourk"] = "1"
             }, ct);
             var data = RequireData(root);
+            if (advertiseAv1) data.AddAnnotation(new PlaybackRequestMetadata { Fnval = 4048 });
             if (!SessionMatches(playbackEpoch, playbackMid, playbackSession)) throw new OperationCanceledException("播放请求期间账号已改变。", ct);
             var dash = data["dash"];
             var rawVideos = dash?["video"] as JArray ?? new JArray();
@@ -607,8 +615,9 @@ namespace BiliXbox.Services
             try { PlaybackCatalogueProbe?.Invoke(data, PublishPlaybackDiagnostic); } catch (Exception) { /* Diagnostics never break playback. */ }
             // Only probe AV1 when an explicit UHD request has no usable track
             // but the response actually returned that tier. Never probe on faith
-            // or repeatedly retry a denied playback request.
-            if ((quality == 120 || quality == 127) && !capabilities.Allowed.Any(track => EffectivePlaybackQuality(track) == quality
+            // or repeatedly retry a denied playback request. A request already
+            // advertising AV1 received the same catalogue; do not ask twice.
+            if (!advertiseAv1 && (quality == 120 || quality == 127) && !capabilities.Allowed.Any(track => EffectivePlaybackQuality(track) == quality
                     && track.Annotation<SdrToneMappedPlaybackTrack>() == null)
                 && !capabilities.DisplayBlocked.Contains(quality)
                 && (rawVideos.Any(track => Number(track, "id") == quality)
@@ -654,7 +663,7 @@ namespace BiliXbox.Services
             var audio = audioSelection.Selected;
             if (videos.Count > 0 && audio != null)
             {
-                var selected = OrderPlaybackVideoTracks(videos, quality, hardwareHevc).First();
+                var selected = OrderPlaybackVideoTracks(videos, quality, hardwareHevc, codecPreference).First();
                 var actualQuality = EffectivePlaybackQuality(selected);
                 var provided = new HashSet<int>(videos.Select(EffectivePlaybackQuality));
                 // Anonymous DASH responses can stop at 480P, whereas the public
@@ -684,7 +693,7 @@ namespace BiliXbox.Services
                 }
                 double duration;
                 if (!double.TryParse(Str(dash, "duration"), NumberStyles.Float, CultureInfo.InvariantCulture, out duration)) duration = 0;
-                var playback = CreateDashPlaybackChain(data, videos, audioSelection, duration, quality, rawVideos, capabilities);
+                var playback = CreateDashPlaybackChain(data, videos, audioSelection, duration, quality, rawVideos, capabilities, codecPreference);
                 PublishSelectedPlayback(playback);
                 return playback;
             }
@@ -755,7 +764,7 @@ namespace BiliXbox.Services
                 : DashManifestBuilder.VideoRejectionReason(track);
 
         private static IEnumerable<JToken> OrderPlaybackVideoTracks(IEnumerable<JToken> tracks, int requestedQuality,
-            ISet<JToken> hardwareHevc)
+            ISet<JToken> hardwareHevc, PlaybackVideoCodecPreference? preferredCodec = null)
         {
             var all = tracks.ToList();
             // Experimental Dolby Vision is only played when explicitly chosen,
@@ -770,10 +779,34 @@ namespace BiliXbox.Services
             return eligible.OrderByDescending(EffectivePlaybackQuality)
                 .ThenBy(track => DashFrameRate(track) > 60.001 ? 1 : 0)
                 .ThenBy(track => track.Annotation<SdrToneMappedPlaybackTrack>() != null ? 1 : 0)
-                .ThenBy(track => hardwareHevc.Contains(track) && (IsTrueUhdVideo(track) || DashManifestBuilder.IsHdr10(track)) ? 0
-                    : Str(track, "codecs").StartsWith("avc1.", StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+                .ThenBy(track => PlaybackCodecRank(track, preferredCodec, hardwareHevc))
                 .ThenBy(track => DashManifestBuilder.IsHdr10(track) == (requestedQuality == 125) ? 0 : 1)
                 .ThenByDescending(track => Number(track, "bandwidth"));
+        }
+
+        // Codec order inside one quality tier. Without a preference the
+        // historical rule applies unchanged: a hardware-verified HEVC track
+        // keeps its lead for UHD / HDR10, otherwise AVC comes first. A saved
+        // preference puts that codec first. When it has no track in the tier,
+        // H.264 is tried next for HEVC and AV1 preferences: it is the safest
+        // fallback on every device, with the other modern codec last.
+        private static int PlaybackCodecRank(JToken track, PlaybackVideoCodecPreference? preferredCodec, ISet<JToken> hardwareHevc)
+        {
+            var codec = PlaybackVideoCodecs.FromCodecString(Str(track, "codecs"));
+            if (preferredCodec == PlaybackVideoCodecPreference.Avc)
+                return codec == PlaybackVideoCodecPreference.Avc ? 0
+                    : codec == PlaybackVideoCodecPreference.Hevc ? 1
+                    : codec == PlaybackVideoCodecPreference.Av1 ? 2 : 3;
+            if (preferredCodec == PlaybackVideoCodecPreference.Hevc)
+                return codec == PlaybackVideoCodecPreference.Hevc ? 0
+                    : codec == PlaybackVideoCodecPreference.Avc ? 1
+                    : codec == PlaybackVideoCodecPreference.Av1 ? 2 : 3;
+            if (preferredCodec == PlaybackVideoCodecPreference.Av1)
+                return codec == PlaybackVideoCodecPreference.Av1 ? 0
+                    : codec == PlaybackVideoCodecPreference.Avc ? 1
+                    : codec == PlaybackVideoCodecPreference.Hevc ? 2 : 3;
+            return hardwareHevc.Contains(track) && (IsTrueUhdVideo(track) || DashManifestBuilder.IsHdr10(track)) ? 0
+                : codec == PlaybackVideoCodecPreference.Avc ? 1 : 2;
         }
 
 
@@ -808,9 +841,10 @@ namespace BiliXbox.Services
         }
 
         private PlaybackInfo CreateDashPlaybackChain(JToken data, List<JToken> videos, PlaybackAudioSelection audio,
-            double duration, int requestedQuality, JArray rawVideos, PlaybackTrackCapabilities capabilities)
+            double duration, int requestedQuality, JArray rawVideos, PlaybackTrackCapabilities capabilities,
+            PlaybackVideoCodecPreference? preferredCodec = null)
         {
-            var ordered = OrderPlaybackVideoTracks(videos, requestedQuality, capabilities.HardwareHevc).ToList();
+            var ordered = OrderPlaybackVideoTracks(videos, requestedQuality, capabilities.HardwareHevc, preferredCodec).ToList();
             int actualQuality = EffectivePlaybackQuality(ordered[0]);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var sameTier = ordered.Where(track => EffectivePlaybackQuality(track) == actualQuality)
@@ -918,6 +952,51 @@ namespace BiliXbox.Services
             return codec.Length > 80 ? codec.Substring(0, 80) : codec;
         }
 
+        // Codecs this response offers for the played tier. Tracks that passed
+        // the capability checks stay selectable; a returned track the device
+        // rejected carries its rejection reason. AV1 is offered as a probe
+        // when the request did not advertise it (fnval 2000): choosing it
+        // re-requests with fnval 4048, like a probe quality tier.
+        private static IReadOnlyList<PlaybackVideoCodecOption> MapVideoCodecOptions(JToken data, JArray rawVideos, int actualQuality)
+        {
+            var capabilities = data?.Annotation<PlaybackTrackCapabilities>();
+            int fnval = data?.Annotation<PlaybackRequestMetadata>()?.Fnval ?? 2000;
+            bool av1Advertised = (fnval & 2048) != 0;
+            var tracks = rawVideos ?? new JArray();
+            var options = new List<PlaybackVideoCodecOption>();
+            foreach (var codec in new[] { PlaybackVideoCodecPreference.Hevc, PlaybackVideoCodecPreference.Av1, PlaybackVideoCodecPreference.Avc })
+            {
+                string label = PlaybackVideoCodecs.Label(codec);
+                if (capabilities != null && capabilities.Allowed.Any(track => EffectivePlaybackQuality(track) == actualQuality
+                    && PlaybackVideoCodecs.FromCodecString(Str(track, "codecs")) == codec))
+                {
+                    options.Add(new PlaybackVideoCodecOption { Codec = codec, Label = label, IsAvailable = true });
+                    continue;
+                }
+                string reason = "";
+                if (capabilities != null)
+                {
+                    foreach (var track in tracks)
+                    {
+                        if (EffectivePlaybackQuality(track) != actualQuality) continue;
+                        if (PlaybackVideoCodecs.FromCodecString(Str(track, "codecs")) != codec) continue;
+                        if (capabilities.RejectedTracks.TryGetValue(track, out reason) && reason.Length > 0) break;
+                    }
+                }
+                if (reason.Length == 0 && codec == PlaybackVideoCodecPreference.Av1 && !av1Advertised)
+                {
+                    options.Add(new PlaybackVideoCodecOption
+                    {
+                        Codec = codec, Label = label, IsAvailable = true, Reason = "选择后向B站请求 AV1 播放源"
+                    });
+                    continue;
+                }
+                if (reason.Length == 0) reason = "此视频源未提供此编码";
+                options.Add(new PlaybackVideoCodecOption { Codec = codec, Label = label, IsAvailable = false, Reason = reason });
+            }
+            return options;
+        }
+
         private PlaybackInfo CreateDashPlayback(JToken data, JToken selected, JToken audio, double duration,
             int requestedQuality, ISet<int> provided, JArray rawVideos, bool hardwareHevc,
             bool fourKDisplayVerified = false, bool hdr10DisplayVerified = false,
@@ -940,6 +1019,7 @@ namespace BiliXbox.Services
                 ContentType = "application/dash+xml", QualityId = actualQuality, SourceQualityId = (int)Number(selected, "id"),
                 Quality = qualities.First(item => item.Id == actualQuality).Label,
                 AvailableQualities = qualities, RequiresHttpHeaders = true, VideoCodec = Str(selected, "codecs"),
+                AvailableVideoCodecs = MapVideoCodecOptions(data, rawVideos, actualQuality),
                 VideoTrackIndex = rawVideos.IndexOf(OriginalPlaybackTrack(selected)),
                 VideoWidth = (int)Number(selected, "width"), VideoHeight = (int)Number(selected, "height"),
                 VideoBitrate = Number(selected, "bandwidth"), AudioBitrate = Number(audio, "bandwidth"),

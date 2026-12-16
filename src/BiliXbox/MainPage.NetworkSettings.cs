@@ -70,6 +70,9 @@ namespace BiliXbox
         {
             bool enabled = NetworkAccelerationSettings.Enabled;
             bool followSystemHdmi = HdmiOutputSettings.FollowSystem;
+            // Codec detection blocks on hardware queries; do it off the UI thread.
+            await PlaybackPreferences.SelectableVideoCodecsAsync();
+            if (_disposed) return;
             var panel = new StackPanel { Spacing = 12 };
             var rows = new List<Button>();
             var savePlayback = AddPlaybackPreferenceRows(panel, rows);

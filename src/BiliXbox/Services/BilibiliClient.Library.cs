@@ -252,19 +252,27 @@ namespace BiliXbox.Services
         }
 
         public async Task<PlaybackInfo> GetEpisodePlaybackAsync(long episodeId, int quality = 80,
-            CancellationToken ct = default(CancellationToken), PlaybackAudioMode audioMode = PlaybackAudioMode.Standard)
+            CancellationToken ct = default(CancellationToken), PlaybackAudioMode audioMode = PlaybackAudioMode.Standard,
+            PlaybackVideoCodecPreference? codecPreference = null)
         {
             CheckId(episodeId, nameof(episodeId));
             if (quality <= 0) throw new ArgumentOutOfRangeException(nameof(quality));
             if (!Enum.IsDefined(typeof(PlaybackAudioMode), audioMode)) throw new ArgumentOutOfRangeException(nameof(audioMode));
+            if (codecPreference.HasValue && !Enum.IsDefined(typeof(PlaybackVideoCodecPreference), codecPreference.Value))
+                throw new ArgumentOutOfRangeException(nameof(codecPreference));
+            // An AV1 preference advertises AV1 from the first request (fnval
+            // 4048), matching the UGC playback endpoint.
+            bool advertiseAv1 = codecPreference == PlaybackVideoCodecPreference.Av1;
+            string fnval = advertiseAv1 ? "4048" : "2000";
             // A phone cast grant plays with the phone account's rights; the
             // console does not need to be signed in for it.
-            var granted = CastPlaybackSource == null ? null : await CastPlaybackSource(0, episodeId, Invariant(quality), "2000", ct);
+            var granted = CastPlaybackSource == null ? null : await CastPlaybackSource(0, episodeId, Invariant(quality), fnval, ct);
             long owner = granted != null ? 0 : RequireLibraryAccount();
             // PGC rights are evaluated by the official episode endpoint. Never
             // replace a rejected episode with its UGC BV playback endpoint.
             var data = RequirePgcData(granted ?? await GetJsonAsync(Api + "/pgc/player/web/playurl?ep_id=" + Invariant(episodeId)
-                + "&qn=" + Invariant(quality) + "&fnval=2000&fnver=0&fourk=1", ct));
+                + "&qn=" + Invariant(quality) + "&fnval=" + fnval + "&fnver=0&fourk=1", ct));
+            if (advertiseAv1) data.AddAnnotation(new PlaybackRequestMetadata { Fnval = 4048 });
             if (granted == null) EnsureLibraryAccount(owner, ct);
             // Paid episodes return a short preview stream. Play it and let the
             // player show the purchase prompt when it ends.
@@ -320,7 +328,7 @@ namespace BiliXbox.Services
             }
             double duration;
             if (!double.TryParse(Str(dash, "duration"), NumberStyles.Float, CultureInfo.InvariantCulture, out duration)) duration = 0;
-            var playback = CreateDashPlaybackChain(data, videos, audioSelection, duration, quality, rawVideos, capabilities);
+            var playback = CreateDashPlaybackChain(data, videos, audioSelection, duration, quality, rawVideos, capabilities, codecPreference);
             playback.IsPreview = preview;
             PublishSelectedPlayback(playback);
             return playback;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BiliXbox.Models;
 using BiliXbox.Services;
 using Windows.UI.Xaml;
@@ -15,8 +16,15 @@ namespace BiliXbox
         {
             var decoder = PlaybackPreferences.VideoDecoder;
             var audio = PlaybackPreferences.DefaultAudio;
+            var codec = PlaybackPreferences.PreferredVideoCodec;
+            if (codec.HasValue && !PlaybackPreferences.SelectableVideoCodecs.Contains(codec.Value)) codec = null;
             int panelOpacity = AppTheme.PanelOpacityIndex;
-            Button decoderRow = null, audioRow = null, opacityRow = null;
+            Button decoderRow = null, audioRow = null, codecRow = null, opacityRow = null;
+            var selectableCodecs = PlaybackPreferences.SelectableVideoCodecs;
+            // 显示顺序按 AVC / HEVC / AV1；点击循环沿用原来的 HEVC → AV1 → AVC，
+            // 并跳过设备不支持的编码。
+            var displayCodecs = new[] { PlaybackVideoCodecPreference.Avc, PlaybackVideoCodecPreference.Hevc, PlaybackVideoCodecPreference.Av1 };
+            var supportedCodecs = PlaybackVideoCodecs.DeviceCodecOrder.Where(value => selectableCodecs.Contains(value)).ToList();
             opacityRow = CreateTvPanelRow("", () =>
             {
                 panelOpacity = (panelOpacity + 1) % AppTheme.PanelOpacityPercents.Length;
@@ -38,6 +46,13 @@ namespace BiliXbox
                 audioRow.Content = "默认音轨 · " + PlaybackPreferences.AudioLabel(audio);
             });
             audioRow.Content = "默认音轨 · " + PlaybackPreferences.AudioLabel(audio);
+            codecRow = CreateTvPanelRow("", () =>
+            {
+                int index = codec.HasValue ? supportedCodecs.IndexOf(codec.Value) : -1;
+                codec = index + 1 < supportedCodecs.Count ? supportedCodecs[index + 1] : (PlaybackVideoCodecPreference?)null;
+                codecRow.Content = "视频编码优先 · " + (codec.HasValue ? PlaybackVideoCodecs.Label(codec.Value) : "自动（按视频选择）");
+            });
+            codecRow.Content = "视频编码优先： " + (codec.HasValue ? PlaybackVideoCodecs.Label(codec.Value) : "自动（按视频选择）");
             panel.Children.Add(decoderRow);
             panel.Children.Add(Note("系统硬解使用" + (DeviceLabel.IsDesktop ? "系统" : " Xbox ") + "自带的硬件解码器，兼容性和功耗最好。FFmpeg 硬解改用 FFmpeg 的 D3D11 GPU 解码，"
                 + "可在个别视频花屏、绿边或无法打开时尝试；GPU 解码器不可用时自动回到系统硬解。杜比视界视频始终走专门的播放路径。"
@@ -47,7 +62,13 @@ namespace BiliXbox
                 + (DeviceLabel.IsDesktop ? "是否直通到功放由 Windows 声音设置和连接设备决定。"
                     : "要直通到功放或回音壁：在 Xbox 设置 > 常规 > 音量和音频输出 里把 HDMI 音频设为位流输出，位流格式选杜比全景声（家庭影院）或杜比数字，并在「高级」里允许位流直通。")
                 + "视频没有杜比 / Hi-Res 音轨，或需要大会员而未登录时，自动用标准音轨。也可以在播放时的「画质」面板里单独切换。"));
-            rows.Add(decoderRow); rows.Add(audioRow);
+            panel.Children.Add(codecRow);
+            panel.Children.Add(Note("设备解码能力：" + string.Join("，",
+                displayCodecs.Select(value => ShortVideoCodecName(value) + "：" + (selectableCodecs.Contains(value) ? "支持" : "不支持")))
+                + "。"
+                + "同一画质同时提供多种编码时优先用所选编码；没有该编码的视频源时优先用 H.264。"
+                + "自动（默认）沿用原来的画质规则：4K/HDR 优先硬件 HEVC，其它优先 H.264。播放时也可以在「画质」面板里按当前视频单独切换。下一个视频起生效。"));
+            rows.Add(decoderRow); rows.Add(audioRow); rows.Add(codecRow);
             return () =>
             {
                 AppTheme.PanelOpacityIndex = panelOpacity;
@@ -55,6 +76,8 @@ namespace BiliXbox
                 PlaybackPreferences.VideoDecoder = decoder;
                 if (PlaybackPreferences.DefaultAudio != audio) _preferredAudioMode = audio;
                 PlaybackPreferences.DefaultAudio = audio;
+                _preferredVideoCodec = codec;
+                PlaybackPreferences.PreferredVideoCodec = codec;
             };
         }
 
@@ -114,6 +137,10 @@ namespace BiliXbox
         }
 
         private static TextBlock Note(string text) => new TextBlock { Text = text, FontSize = 16, Opacity = .75, TextWrapping = TextWrapping.Wrap };
+
+        private static string ShortVideoCodecName(PlaybackVideoCodecPreference codec)
+            => codec == PlaybackVideoCodecPreference.Hevc ? "HEVC"
+                : codec == PlaybackVideoCodecPreference.Av1 ? "AV1" : "AVC";
 
         // The FFmpeg decoder runs on the split transport (video and audio as
         // separate streams). Dolby Vision keeps its own pipeline.

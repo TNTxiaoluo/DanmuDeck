@@ -787,6 +787,7 @@ namespace BiliXbox
                 {
                     options.Add(QualityAccountButton);
                     foreach (var item in QualityOptions.Children) if (item is Button button) options.Add(button);
+                    foreach (var item in VideoCodecOptions.Children) if (item is Button button) options.Add(button);
                     foreach (var item in AudioOptions.Children) if (item is Button button) options.Add(button);
                 }
                 var available = new List<Control>();
@@ -968,6 +969,7 @@ namespace BiliXbox
             {
                 var button = control as Button;
                 if (button != null && QualityOptions.Children.Contains(button)) { Quality_Click(button, args); return; }
+                if (button != null && VideoCodecOptions.Children.Contains(button)) { VideoCodec_Click(button, args); return; }
                 if (button != null && AudioOptions.Children.Contains(button)) { Audio_Click(button, args); return; }
                 if (TryActivateCommentControl(control)) return;
                 // The reply header's close action has no x:Name in older layouts.

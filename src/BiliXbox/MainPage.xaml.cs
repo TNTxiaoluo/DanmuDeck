@@ -115,6 +115,7 @@ namespace BiliXbox
             AppTheme.Apply(this);
             InitializeInterfaceDim();
             _preferredAudioMode = PlaybackPreferences.DefaultAudio;
+            _preferredVideoCodec = PlaybackPreferences.PreferredVideoCodec;
             ApplyNavTabs();
             InitializeSections();
             InitializeViewingExperience();
@@ -423,6 +424,9 @@ namespace BiliXbox
         {
             // A Dolby Vision choice belongs to the video it was made on.
             if (_preferredQuality == DolbyVisionQuality && bookmark == null) _preferredQuality = _qualityBeforeDolbyVision;
+            // The per-video codec choice belongs to the video it was made on;
+            // the next video starts from the preference in 设置 again.
+            _videoCodecOverride = null;
             ClosePausedRecommendations(false, true);
             CaptureVisibleHomeFeedPosition();
             StopSectionMotion();
@@ -1829,6 +1833,7 @@ namespace BiliXbox
                     ?? available.FirstOrDefault(button => (int)button.Tag == _playback.QualityId) ?? available.FirstOrDefault();
                 if (target == null || !target.Focus(FocusState.Keyboard)) SettingsCloseButton.Focus(FocusState.Keyboard);
             }
+            UpdateVideoCodecOptions();
             UpdateAudioOptions();
             UpdateGamepadFocusOutline();
         }

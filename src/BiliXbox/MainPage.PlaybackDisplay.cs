@@ -153,6 +153,7 @@ namespace BiliXbox
         {
             current.CapabilityDiagnostic = latest.CapabilityDiagnostic;
             current.AvailableAudioModes = latest.AvailableAudioModes;
+            current.AvailableVideoCodecs = latest.AvailableVideoCodecs;
             var qualities = latest.AvailableQualities.ToList();
             var playing = qualities.FirstOrDefault(item => item.Id == current.QualityId);
             if (playing == null)
