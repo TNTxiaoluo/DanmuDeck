@@ -1301,7 +1301,7 @@ namespace BiliXbox.Services
                             continue;
                         }
                         checks[0] = "trial"; checks[2] = hlg ? "sdr-mode" : "hdr10-mode";
-                        trackLog.Add(hlg ? (DolbyVisionProfile8OutputEnabled && DashManifestBuilder.DolbyVisionOutputAvailable ? "杜比视界 Profile 8.4=HLG 基础层由主机映射，以杜比视界输出"
+                        trackLog.Add(hlg ? (DolbyVisionProfile8OutputEnabled && DashManifestBuilder.DolbyVisionOutputAvailable ? "杜比视界 Profile 8.4=HLG 基础层，HDMI 杜比视界模式，未使用动态元数据"
                             : DolbyVisionHlgFfmpegEnabled ? "杜比视界 Profile 8.4=HLG 基础层以 HDR 播放，SDR 兼容画面兜底" : "杜比视界 Profile 8.4=以 SDR 兼容画面试播")
                             : "杜比视界 Profile 8.1=以 HDR10 基础层试播",
                             "dolby-vision-base-layer codec=" + SafePlaybackCodec(Str(track, "codecs")) + " base=" + (hlg ? "hlg-as-sdr" : "hdr10") + " route=split-fmp4 decision=trial");
