@@ -25,7 +25,10 @@ namespace BiliXbox
             try
             {
                 var config = new MediaSourceConfig();
-                config.Video.VideoDecoderMode = VideoDecoderMode.Automatic;
+                bool rpu = AppVersionInfo.IsTestBuild && playback.DolbyVisionRpuForward;
+#pragma warning disable CS0618 // Only the system decoder can forward RPUs.
+                config.Video.VideoDecoderMode = rpu ? VideoDecoderMode.ForceSystemDecoder : VideoDecoderMode.Automatic;
+#pragma warning restore CS0618
                 config.Video.HdrSupport = HdrSupport.Enabled;
                 config.Video.VideoOutputAllow10bit = true;
                 config.General.ReadAheadBufferEnabled = true;
@@ -38,15 +41,22 @@ namespace BiliXbox
                     + " bits=" + (video?.BitsPerSample.ToString() ?? "-") + " streams=" + ffmpeg.VideoStreams.Count);
                 // 4K HEVC Main10 in software would not keep up: without the
                 // GPU decoder use the SDR variant instead.
-                if (video == null || video.HardwareDecoderStatus != HardwareDecoderStatus.Available)
+                if (video == null || (rpu ? video.DecoderEngine != DecoderEngine.SystemDecoder : video.HardwareDecoderStatus != HardwareDecoderStatus.Available))
                 {
                     ffmpeg.Dispose();
-                    RecordPlaybackTrack("ffmpeg-video-failed", playback, " reason=no-hardware-decoder");
+                    RecordPlaybackTrack("ffmpeg-video-failed", playback, rpu ? " reason=no-system-decoder" : " reason=no-hardware-decoder");
                     return null;
                 }
                 // GetMediaStreamSource only returns a weak reference (null until a
                 // source exists); the playback item creates and owns the source.
                 var item = ffmpeg.CreateMediaPlaybackItem();
+                if (rpu)
+                {
+                    bool tagged = false;
+                    try { tagged = await TagDolbyVisionRpuAsync(ffmpeg, stream, playback, token); }
+                    finally { if (!tagged) ffmpeg.Dispose(); }
+                    if (!tagged) return null;
+                }
                 _ffmpegVideo = ffmpeg;
                 _ffmpegItem = item;
                 RecordPlaybackTrack("ffmpeg-video-item", playback, " hdrSupport=" + config.Video.HdrSupport);

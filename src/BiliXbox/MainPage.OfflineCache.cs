@@ -83,6 +83,16 @@ namespace BiliXbox
 
         private static PlaybackInfo CreateOfflinePlayback(OfflineCacheEntry entry)
         {
+            var playback = CreateOfflineSource(entry);
+            if (!BilibiliClient.DolbyVisionRpuForwardEnabled || !playback.DolbyVisionDisplayOnly) return playback;
+            var forward = CreateOfflineSource(entry);
+            forward.DolbyVisionRpuForward = true;
+            forward.CodecFallback = playback;
+            return forward;
+        }
+
+        private static PlaybackInfo CreateOfflineSource(OfflineCacheEntry entry)
+        {
             bool hdr = entry.Kind == "hdr10" || entry.Kind == "dv81" || entry.Kind == "dv84";
             string label = entry.QualityLabel + "（离线）";
             return new PlaybackInfo
@@ -101,7 +111,7 @@ namespace BiliXbox
             };
         }
 
-        private async Task OpenOfflineSourceAsync(PlaybackInfo playback, CancellationToken token)
+        private async Task<PlaybackInfo> OpenOfflineSourceAsync(PlaybackInfo playback, CancellationToken token)
         {
             var entry = OfflineCache.Instance.Entries.FirstOrDefault(item => item.Id == playback.OfflineEntryId);
             if (entry == null || entry.State != OfflineCacheState.Completed) throw new InvalidOperationException("离线缓存已被删除，请重新缓存。");
@@ -118,6 +128,11 @@ namespace BiliXbox
                 if (playback.DolbyVisionHlgFfmpeg)
                 {
                     source = await CreateFfmpegVideoSourceAsync(videoStream, playback, token);
+                    if (source == null && playback.DolbyVisionRpuForward)
+                    {
+                        playback = DolbyVisionRpuFallback(playback, "open-failed");
+                        source = await CreateFfmpegVideoSourceAsync(videoStream, playback, token);
+                    }
                     if (source == null) throw new InvalidOperationException("此离线视频需要 GPU 硬件解码（杜比视界 Profile 8.4），当前无法打开。");
                 }
                 else
@@ -129,6 +144,7 @@ namespace BiliXbox
                 _source = source;
                 _splitAudio = new SplitAudioFollower(_media, audioStream); audioStream = null;
                 _splitAudio.Failed += detail => PlaybackDiagnosticsLog.Record("offline-audio-failed error=" + detail);
+                return playback;
             }
             finally { videoStream?.Dispose(); audioStream?.Dispose(); }
         }

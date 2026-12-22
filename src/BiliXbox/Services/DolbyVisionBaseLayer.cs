@@ -82,6 +82,36 @@ namespace BiliXbox.Services
             return found;
         }
 
+        // Counts pictures and Dolby Vision RPUs (NAL type 62) in the leading
+        // fragments of a single-track HEVC file with 4-byte NAL lengths.
+        internal static void CountRpus(byte[] data, out int pictures, out int rpus)
+        {
+            pictures = rpus = 0;
+            long at = 0;
+            while (data != null && at + 8 <= data.Length)
+            {
+                long size = ReadUInt32(data, at), header = 8;
+                string type = FourCc(data, at + 4);
+                if (size == 1 && at + 16 <= data.Length) { size = (long)ReadUInt64(data, at + 8); header = 16; }
+                if (size < header) return;
+                if (type == "mdat")
+                {
+                    long nal = at + header, end = Math.Min(data.Length, at + size);
+                    while (nal + 7 <= end)
+                    {
+                        long length = ReadUInt32(data, nal);
+                        if (length < 3 || nal + 4 + length > at + size) return;
+                        int nalType = data[nal + 4] >> 1 & 0x3F;
+                        if (nalType == 62) ++rpus;
+                        // First slice segment of a coded picture.
+                        else if (nalType < 32 && (data[nal + 6] & 0x80) != 0) ++pictures;
+                        nal += 4 + length;
+                    }
+                }
+                at += size;
+            }
+        }
+
         private static uint ReadUInt32(byte[] data, long at)
             => (uint)(data[at] << 24 | data[at + 1] << 16 | data[at + 2] << 8 | data[at + 3]);
         private static ulong ReadUInt64(byte[] data, long at) => (ulong)ReadUInt32(data, at) << 32 | ReadUInt32(data, at + 4);

@@ -171,6 +171,12 @@ namespace BiliXbox.Models
         // runs in low-latency Dolby Vision; the console maps it, so the TV shows
         // Dolby Vision without reading HLG as PQ.
         public bool DolbyVisionDisplayOnly { get; set; }
+        // Test builds ("dv84 rpu"), together with DolbyVisionDisplayOnly: the
+        // system decoder is asked to forward the RPU to the Dolby Vision
+        // renderer, HLG tag untouched. CodecFallback is the display-only path.
+        public bool DolbyVisionRpuForward { get; set; }
+        // Renderer profile set on the media type; empty until it was read back.
+        public string DolbyVisionRpuProfile { get; set; } = "";
         // Played from the offline cache (OfflineCache entry id); no network source.
         public string OfflineEntryId { get; set; } = "";
         public bool UsesSdrToneMapping { get; set; }

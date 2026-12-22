@@ -60,6 +60,9 @@ namespace BiliXbox.Services
         // the HLG tag rewritten. Off by default: the Xbox renderer reads the HLG
         // picture as PQ and highlights blow out (LG G5, 2026-12-16).
         internal static bool DolbyVisionHlgOutputEnabled { get; set; }
+        // Test builds ("dv84 rpu"): try RPU forwarding before the display-only
+        // path. Never saved, so a restart returns to the default.
+        internal static bool DolbyVisionRpuForwardEnabled { get; set; }
         // Test builds: Profile 8.4 under Dolby Vision output keeps the HLG
         // transfer tag (18, rejected: 0xC00D36B4) or rewrites it to 14 (BT.2020,
         // wrong colours) / 16 (PQ, default: colours match the HDR10/SDR tracks).
@@ -918,6 +921,18 @@ namespace BiliXbox.Services
                     trial.CodecFallback = candidate;
                     candidate = trial;
                     PublishPlaybackDiagnostic("dolby-vision-display-plan profile=8.4 fallback=ffmpeg-hlg");
+                    if (DolbyVisionRpuForwardEnabled)
+                    {
+                        var forward = CreateDashPlayback(data, track, selectedAudio, duration, requestedQuality, provided, rawVideos,
+                            capabilities.HardwareHevc.Contains(track), capabilities.FourKDisplay.Contains(track), true,
+                            capabilities.BlockedQualities, capabilities.UnknownQualities, capabilities.Diagnostic);
+                        forward.IsHdr10 = forward.DolbyVisionHlgFfmpeg = true;
+                        forward.DolbyVisionHlgAsSdr = false;
+                        forward.DolbyVisionDisplayOnly = forward.DolbyVisionRpuForward = true;
+                        forward.CodecFallback = candidate;
+                        candidate = forward;
+                        PublishPlaybackDiagnostic("dolby-vision-rpu-plan profile=8.4 fallback=display-only");
+                    }
                 }
                 next = candidate;
             }
@@ -1301,7 +1316,8 @@ namespace BiliXbox.Services
                             continue;
                         }
                         checks[0] = "trial"; checks[2] = hlg ? "sdr-mode" : "hdr10-mode";
-                        trackLog.Add(hlg ? (DolbyVisionProfile8OutputEnabled && DashManifestBuilder.DolbyVisionOutputAvailable ? "杜比视界 Profile 8.4=HLG 基础层，HDMI 杜比视界模式，未使用动态元数据"
+                        trackLog.Add(hlg ? (DolbyVisionProfile8OutputEnabled && DashManifestBuilder.DolbyVisionOutputAvailable
+                                ? DolbyVisionRpuForwardEnabled ? "杜比视界 Profile 8.4=实验：先试 RPU 转发，失败则改用 HLG 基础层（未使用动态元数据）" : "杜比视界 Profile 8.4=HLG 基础层，HDMI 杜比视界模式，未使用动态元数据"
                             : DolbyVisionHlgFfmpegEnabled ? "杜比视界 Profile 8.4=HLG 基础层以 HDR 播放，SDR 兼容画面兜底" : "杜比视界 Profile 8.4=以 SDR 兼容画面试播")
                             : "杜比视界 Profile 8.1=以 HDR10 基础层试播",
                             "dolby-vision-base-layer codec=" + SafePlaybackCodec(Str(track, "codecs")) + " base=" + (hlg ? "hlg-as-sdr" : "hdr10") + " route=split-fmp4 decision=trial");

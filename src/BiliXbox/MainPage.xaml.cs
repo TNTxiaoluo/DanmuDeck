@@ -636,7 +636,7 @@ namespace BiliXbox
                 token.ThrowIfCancellationRequested();
                 if (!string.IsNullOrEmpty(playback.OfflineEntryId))
                 {
-                    await OpenOfflineSourceAsync(playback, token);
+                    playback = await OpenOfflineSourceAsync(playback, token);
                     token.ThrowIfCancellationRequested();
                     if (_partCts != owner || generation != _partGeneration || _disposed) return;
                 }
@@ -659,6 +659,11 @@ namespace BiliXbox
                         if (playback.DolbyVisionHlgFfmpeg)
                         {
                             _source = await CreateFfmpegVideoSourceAsync(_stream, playback, token);
+                            if (_source == null && playback.DolbyVisionRpuForward)
+                            {
+                                playback = DolbyVisionRpuFallback(playback, "open-failed");
+                                _source = await CreateFfmpegVideoSourceAsync(_stream, playback, token);
+                            }
                             if (_source == null) playback = await FallBackFromFfmpegAsync(_stream, playback, token);
                         }
                         else if (PrefersFfmpegDecoder(playback))
@@ -749,6 +754,7 @@ namespace BiliXbox
                 _audioOnlyPlayback = audioOnly;
                 UpdateQualities();
                 _media.Source = audioOnly ? (IMediaPlaybackSource)_source : CreateFrameRateValidationPlaybackSource(_source, playback, generation, _ffmpegItem);
+                if (AppVersionInfo.IsTestBuild && playback.DolbyVisionRpuForward && !audioOnly) WatchDolbyVisionRpu(playback, generation);
                 // Start only after MediaOpened applies the previous position and pause state.
                 SetStatus(previewOnly ? "此片需在 B 站付费购买，正在播放试看片段"
                     : string.IsNullOrWhiteSpace(playback.QualityNotice) ? "正在连接 · " + playback.Quality : playback.QualityNotice);
@@ -1772,7 +1778,7 @@ namespace BiliXbox
                 + (_playback.AllowsScaledSdrOutput && _playbackDisplay?.Diagnostic == "action=default-sdr-downscale"
                     ? DeviceLabel.ScaledSdrNotice : "")
                 + (_ffmpegVideo != null && !_playback.DolbyVisionHlgFfmpeg ? "\n视频解码：FFmpeg 硬解（D3D11）" : "")
-                + (_playback.DolbyVisionBaseLayer ? (_playback.DolbyVisionDisplayOnly ? "\n视频源：杜比视界 Profile 8.4（HLG 基础层，HDMI 杜比视界模式，未使用动态元数据）" : _playback.DolbyVisionHlgFfmpeg ? "\n视频源：杜比视界 Profile 8.4 · HLG 基础层经 FFmpeg 硬解以 HDR 播放" : _playback.IsHdr10 ? "\n视频源：杜比视界 Profile 8.1 · 以 HDR10 基础层播放" : "\n视频源：杜比视界 Profile 8.4 · HLG 基础层按 SDR 兼容画面播放")
+                + (_playback.DolbyVisionBaseLayer ? (_playback.DolbyVisionRpuForward ? DolbyVisionRpuNotice(_playback) : _playback.DolbyVisionDisplayOnly ? "\n视频源：杜比视界 Profile 8.4（HLG 基础层，HDMI 杜比视界模式，未使用动态元数据）" : _playback.DolbyVisionHlgFfmpeg ? "\n视频源：杜比视界 Profile 8.4 · HLG 基础层经 FFmpeg 硬解以 HDR 播放" : _playback.IsHdr10 ? "\n视频源：杜比视界 Profile 8.1 · 以 HDR10 基础层播放" : "\n视频源：杜比视界 Profile 8.4 · HLG 基础层按 SDR 兼容画面播放")
                     : _playback.IsHdr10 ? "\n视频源：HDR10" +(_playback.UsesSdrToneMapping ? " → SDR（系统色调映射）" : "") : "")
                 + (_playback.IsDolbyVision ? (_playback.DolbyVisionProfile8Output > 0 ? "\n视频源：杜比视界 Profile " + (_playback.DolbyVisionHlgTransferPatch ? "8.4（HLG 基础层，传输特性 " + BilibiliClient.DolbyVisionHlgTransferTarget + "）" : "8.1") + " · 实验性杜比视界输出" : "\n视频源：杜比视界 Profile 5（实验性）") : "")
                 + (dolbyWithoutHdr10 && !_playback.IsDolbyVision ? "\n此视频提供杜比视界（实验性），可在下方画质列表选择。" : "")

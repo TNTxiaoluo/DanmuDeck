@@ -117,6 +117,9 @@ jobs:
       - name: Test real HDR10 source with separate SDR output
         shell: pwsh
         run: ./tools/Test-ToneMappedPlayback.ps1
+      - name: Test Dolby Vision 8.4 RPU forwarding plan
+        shell: pwsh
+        run: ./tools/Test-DolbyVisionRpu.ps1
       - name: Test native frame rate validation and stale source ownership
         shell: pwsh
         run: ./tools/Test-NativeFrameRateValidation.ps1
