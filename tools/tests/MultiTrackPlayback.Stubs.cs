@@ -261,7 +261,48 @@ namespace BiliXbox.MultiTrackPlaybackTests
                 Check(result.PlaybackDiagnostic.Contains("track index=0 qn=120") && result.PlaybackDiagnostic.Contains("版权保护")
                     && result.PlaybackDiagnostic.Contains("decode=not_requested"),"pre-filtered DRM track is logged as rejected without claiming a hardware query");
             }
-            return "PASS: "+_checks+" production multi-track UGC/PGC selection, independent capabilities, fallback and diagnostic assertions (fixture transport).";
+            foreach (bool pgc in new[] { false, true })
+            {
+                bool requestedAv1 = false;
+                Stub(request => { requestedAv1 = request.RequestUri.ToString().Contains("fnval=4048"); return data; });
+                using (var api = new BilibiliClient())
+                {
+                    await Login(api);
+                    var result = pgc ? await api.GetEpisodePlaybackAsync(601, 120, CancellationToken.None, PlaybackAudioMode.Standard, PlaybackVideoCodecPreference.Av1)
+                        : await api.GetPlaybackAsync(Video, 120, CancellationToken.None, PlaybackAudioMode.Standard, PlaybackVideoCodecPreference.Av1);
+                    Check(requestedAv1, "AV1 preference advertises AV1 from the first UGC/PGC request");
+                    Check(result.VideoCodec.StartsWith("av01") && Chain(result)[0].VideoCodec.StartsWith("av01"),
+                        "AV1 preference selects the available AV1 track first");
+                    Check(result.AvailableVideoCodecs.Single(item => item.Codec == PlaybackVideoCodecPreference.Av1).IsAvailable,
+                        "the offered codec list marks AV1 selectable for the played quality");
+                }
+                requestedAv1 = false;
+                Stub(request => { requestedAv1 = request.RequestUri.ToString().Contains("fnval=4048"); return data; });
+                using (var api = new BilibiliClient())
+                {
+                    await Login(api);
+                    var result = pgc ? await api.GetEpisodePlaybackAsync(601, 120, CancellationToken.None, PlaybackAudioMode.Standard, PlaybackVideoCodecPreference.Hevc)
+                        : await api.GetPlaybackAsync(Video, 120, CancellationToken.None, PlaybackAudioMode.Standard, PlaybackVideoCodecPreference.Hevc);
+                    Check(!requestedAv1, "HEVC preference does not advertise AV1 up front");
+                    Check(result.VideoCodec.StartsWith("hvc1") && Chain(result)[0].VideoCodec.StartsWith("hvc1"),
+                        "HEVC preference selects the available HEVC track first");
+                    Check(result.AvailableVideoCodecs.Any(item => item.Codec == PlaybackVideoCodecPreference.Avc && !item.IsAvailable && item.Reason.Length > 0),
+                        "a rejected AVC variant is listed with its rejection reason instead of being offered");
+                }
+                // A preference without a source in this tier falls back to H.264
+                // before the other modern codec.
+                Stub(request => Data(Track(80, "hvc1.1.6.L153.90", "hd-hevc.m4s"),
+                    Track(80, "avc1.640028", "hd-avc.m4s")));
+                using (var api = new BilibiliClient())
+                {
+                    await Login(api);
+                    var result = pgc ? await api.GetEpisodePlaybackAsync(601, 80, CancellationToken.None, PlaybackAudioMode.Standard, PlaybackVideoCodecPreference.Av1)
+                        : await api.GetPlaybackAsync(Video, 80, CancellationToken.None, PlaybackAudioMode.Standard, PlaybackVideoCodecPreference.Av1);
+                    Check(result.VideoCodec.StartsWith("avc1") && Chain(result)[0].VideoCodec.StartsWith("avc1"),
+                        "AV1 preference with no AV1 source prefers H.264 over HEVC");
+                }
+            }
+            return "PASS: "+_checks+" production multi-track UGC/PGC selection, codec preference, independent capabilities, fallback and diagnostic assertions (fixture transport).";
         }
     }
 }

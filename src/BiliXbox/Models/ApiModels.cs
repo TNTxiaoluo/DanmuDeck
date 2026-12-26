@@ -79,6 +79,49 @@ namespace BiliXbox.Models
 
     public enum PlaybackQualityFailure { None, ServerNotReturned, SourceUnsupported, DeviceUnsupported, CapabilityUnconfirmed, PlaybackFailed, DisplayFailed }
     public enum PlaybackAudioMode { Standard, Dolby, HiRes }
+    // Which video codec wins when one quality offers several DASH tracks.
+    // No preference keeps the historical ordering (AVC for SDR, hardware-verified
+    // HEVC for UHD/HDR10); a saved codec is placed first.
+    public enum PlaybackVideoCodecPreference { Avc = 0, Hevc = 1, Av1 = 2 }
+
+    public static class PlaybackVideoCodecs
+    {
+        public static PlaybackVideoCodecPreference? FromCodecString(string codecs)
+        {
+            codecs = codecs ?? "";
+            if (codecs.StartsWith("avc1", StringComparison.OrdinalIgnoreCase)) return PlaybackVideoCodecPreference.Avc;
+            if (codecs.StartsWith("av01", StringComparison.OrdinalIgnoreCase)) return PlaybackVideoCodecPreference.Av1;
+            // Dolby Vision tracks (dvh1 / dvhe) carry an HEVC base layer too.
+            if (codecs.StartsWith("hvc1", StringComparison.OrdinalIgnoreCase)
+                || codecs.StartsWith("hev1", StringComparison.OrdinalIgnoreCase)
+                || codecs.StartsWith("dvh1", StringComparison.OrdinalIgnoreCase)
+                || codecs.StartsWith("dvhe", StringComparison.OrdinalIgnoreCase)) return PlaybackVideoCodecPreference.Hevc;
+            return null;
+        }
+
+        public static string Label(PlaybackVideoCodecPreference codec)
+            => codec == PlaybackVideoCodecPreference.Hevc ? "HEVC"
+                : codec == PlaybackVideoCodecPreference.Av1 ? "AV1" : "AVC (H.264)";
+
+        public static string CodecToken(PlaybackVideoCodecPreference codec)
+            => codec == PlaybackVideoCodecPreference.Hevc ? "hvc1"
+                : codec == PlaybackVideoCodecPreference.Av1 ? "av01" : "avc1";
+
+        // The order presented in playback settings. Only device-playable
+        // codecs are turned into buttons; AVC stays available as the fallback.
+        public static readonly PlaybackVideoCodecPreference[] DeviceCodecOrder =
+        {
+            PlaybackVideoCodecPreference.Hevc, PlaybackVideoCodecPreference.Av1, PlaybackVideoCodecPreference.Avc
+        };
+    }
+
+    public sealed class PlaybackVideoCodecOption
+    {
+        public PlaybackVideoCodecPreference Codec { get; set; }
+        public string Label { get; set; } = "";
+        public bool IsAvailable { get; set; }
+        public string Reason { get; set; } = "";
+    }
 
     public sealed class PlaybackAudioOption
     {
@@ -125,6 +168,9 @@ namespace BiliXbox.Models
         public string AudioNotice { get; set; } = "";
         public string AudioCapabilityDiagnostic { get; set; } = "";
         public IReadOnlyList<PlaybackAudioOption> AvailableAudioModes { get; set; } = Array.Empty<PlaybackAudioOption>();
+        // Video codecs this response offers for the played quality tier.
+        public IReadOnlyList<PlaybackVideoCodecOption> AvailableVideoCodecs { get; set; } = Array.Empty<PlaybackVideoCodecOption>();
+        public string CodecNotice { get; set; } = "";
         // Same real video representation, standard AAC audio. Used once before
         // lowering video quality when a Dolby/FLAC decode/playback attempt fails.
         public PlaybackInfo AudioFallback { get; set; }

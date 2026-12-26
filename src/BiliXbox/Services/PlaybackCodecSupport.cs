@@ -145,6 +145,16 @@ namespace BiliXbox.Services
             long bitsPerSecond, int bitsPerChannel)
             => CheckDecode(codec, width, height, framesPerSecond, bitsPerSecond, bitsPerChannel) == Support.Supported;
 
+        // Settings list: AVC is the universal baseline; HEVC and AV1 are only
+        // offered when a normal 1080p30 SDR decode query succeeds on this
+        // device. Unsupported codecs never become a preference option.
+        internal static bool CanPlayVideoCodec(string codec)
+        {
+            codec = codec ?? "";
+            if (codec.StartsWith("avc1", StringComparison.OrdinalIgnoreCase)) return true;
+            return CheckDecode(codec, 1920, 1080, 30, 10000000, 8) == Support.Supported;
+        }
+
         internal static Support CheckDecode(string codec, int width, int height, double framesPerSecond,
             long bitsPerSecond, int bitsPerChannel, ProbeLog log = null)
             => Query(codec, width, height, framesPerSecond, bitsPerSecond, bitsPerChannel, false, false, log);
