@@ -44,11 +44,14 @@ namespace BiliXbox
                 + (string.IsNullOrWhiteSpace(_playback.CodecNotice) ? "" : "\n" + _playback.CodecNotice);
             if (_playback.AvailableVideoCodecs.Count == 0)
                 VideoCodecHint.Text += "\n此播放源未提供可切换的视频编码。";
+            bool detected = PlaybackPreferences.SelectableVideoCodecsDetected;
+            if (!detected) RefreshVideoCodecOptionsAfterDetection();
             foreach (var option in _playback.AvailableVideoCodecs)
             {
                 bool isCurrent = current == option.Codec;
-                if (!isCurrent && PlaybackPreferences.SelectableVideoCodecsDetected
-                    && !PlaybackPreferences.SelectableVideoCodecs.Contains(option.Codec)) continue;
+                // AV1 is offered only once the device is known to decode it.
+                if (!isCurrent && (detected ? !PlaybackPreferences.SelectableVideoCodecs.Contains(option.Codec)
+                    : option.Codec == PlaybackVideoCodecPreference.Av1)) continue;
                 string suffix = option.Reason.Length > 0 ? " · " + option.Reason : "";
                 var button = new Button
                 {
@@ -70,6 +73,20 @@ namespace BiliXbox
                     ?? available.FirstOrDefault();
                 if (target == null || !target.Focus(FocusState.Keyboard)) SettingsCloseButton.Focus(FocusState.Keyboard);
             }
+        }
+
+        private bool _videoCodecDetectionPending;
+
+        // The device query blocks, so it runs off the UI thread and the list
+        // is rebuilt when it ends. A failed query leaves the list as it is.
+        private async void RefreshVideoCodecOptionsAfterDetection()
+        {
+            if (_videoCodecDetectionPending) return;
+            _videoCodecDetectionPending = true;
+            try { await PlaybackPreferences.SelectableVideoCodecsAsync(); }
+            catch (Exception) { return; }
+            finally { _videoCodecDetectionPending = false; }
+            if (!_disposed && PlaybackPreferences.SelectableVideoCodecsDetected) UpdateVideoCodecOptions();
         }
 
         private async void VideoCodec_Click(object sender, RoutedEventArgs args)

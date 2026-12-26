@@ -52,7 +52,7 @@ namespace BiliXbox
                 codec = index + 1 < supportedCodecs.Count ? supportedCodecs[index + 1] : (PlaybackVideoCodecPreference?)null;
                 codecRow.Content = "视频编码优先 · " + (codec.HasValue ? PlaybackVideoCodecs.Label(codec.Value) : "自动（按视频选择）");
             });
-            codecRow.Content = "视频编码优先： " + (codec.HasValue ? PlaybackVideoCodecs.Label(codec.Value) : "自动（按视频选择）");
+            codecRow.Content = "视频编码优先 · " + (codec.HasValue ? PlaybackVideoCodecs.Label(codec.Value) : "自动（按视频选择）");
             panel.Children.Add(decoderRow);
             panel.Children.Add(Note("系统硬解使用" + (DeviceLabel.IsDesktop ? "系统" : " Xbox ") + "自带的硬件解码器，兼容性和功耗最好。FFmpeg 硬解改用 FFmpeg 的 D3D11 GPU 解码，"
                 + "可在个别视频花屏、绿边或无法打开时尝试；GPU 解码器不可用时自动回到系统硬解。杜比视界视频始终走专门的播放路径。"

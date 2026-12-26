@@ -33,7 +33,7 @@ namespace BiliXbox.DolbyVisionRpuTests
             using (var api = new BilibiliClient())
             {
                 var head = (PlaybackInfo)client.GetMethod("CreateDashPlaybackChain", any).Invoke(api,
-                    new[] { data, videos.ToList(), audio, 97d, 126, videos, capabilities });
+                    new[] { data, videos.ToList(), audio, 97d, 126, videos, capabilities, null });
                 var chain = new List<PlaybackInfo>();
                 for (; head != null; head = head.CodecFallback) chain.Add(head);
                 return chain;

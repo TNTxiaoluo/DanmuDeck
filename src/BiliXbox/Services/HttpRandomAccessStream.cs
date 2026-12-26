@@ -624,12 +624,11 @@ namespace BiliXbox.Services
                 using (var request = new HttpRequestMessage(HttpMethod.Get, _uri))
                 {
                     request.Headers.TryAppendWithoutValidation("Range", "bytes=" + start + "-" + end);
-                    // Never hand the cancellation token to the WinRT operation:
-                    // AsTask(token) cancels the native request while this method
-                    // may still be holding its response stream. Cancellation is
-                    // observed only after the native call has returned, so the
-                    // using blocks cannot dispose a stream with an IO in flight.
-                    using (var response = await _http.SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead).AsTask().ConfigureAwait(false))
+                    // The token must reach the WinRT calls: it is the only way the
+                    // 30 s timeout can end a request the CDN never answers. The
+                    // task ends after the native call has reported its cancellation,
+                    // and the HttpClient outlives it (see ReleaseReference).
+                    using (var response = await _http.SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead).AsTask(token).ConfigureAwait(false))
                     {
                         token.ThrowIfCancellationRequested();
                         recordStatus((int)response.StatusCode);
@@ -659,7 +658,7 @@ namespace BiliXbox.Services
                             _size = total;
                         }
                         var bytes = new Windows.Storage.Streams.Buffer((uint)expected);
-                        using (var input = await response.Content.ReadAsInputStreamAsync().AsTask().ConfigureAwait(false))
+                        using (var input = await response.Content.ReadAsInputStreamAsync().AsTask(token).ConfigureAwait(false))
                         {
                             token.ThrowIfCancellationRequested();
                             uint read = 0;
@@ -667,7 +666,7 @@ namespace BiliXbox.Services
                             {
                                 token.ThrowIfCancellationRequested();
                                 var buffer = new Windows.Storage.Streams.Buffer((uint)Math.Min(65536UL, expected - read));
-                                var part = await input.ReadAsync(buffer, buffer.Capacity, InputStreamOptions.Partial).AsTask().ConfigureAwait(false);
+                                var part = await input.ReadAsync(buffer, buffer.Capacity, InputStreamOptions.Partial).AsTask(token).ConfigureAwait(false);
                                 token.ThrowIfCancellationRequested();
                                 if (part.Length == 0) throw new IOException("播放线路返回的媒体分段不完整。");
                                 _meter.AddReceivedBytes(part.Length);
