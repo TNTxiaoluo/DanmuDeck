@@ -10,6 +10,7 @@ namespace BiliXbox.Controls
         private void LiveMediaFailed(object s, object e) { }
         private void LivePlaybackStateChanged(object s, object e) { }
         private void RecordLive(string phase, Exception error) { ++_errors; }
+        private void DisposeHdrMedia(bool keepDisplay) { }
         private static int checks;
         private static void Check(bool value, string reason) { ++checks; if (!value) throw new Exception(reason); }
 
