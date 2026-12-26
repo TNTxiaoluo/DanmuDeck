@@ -308,6 +308,7 @@ namespace BiliXbox
                 // Panels that scroll their content (reader, private messages) take the right stick.
                 PollAuxiliaryGamepad(reading, enabled && (!_dialogOpen || (_tvPanelScrollsContent && IsTvPanelOpen)));
                 PollPlaybackSpeed(reading, enabled);
+                PollStickPlayPause(reading, enabled);
                 if (enabled && !_pointerMode && !_dialogOpen && !_watching && !_creatorVisible && !_libraryVisible && !_liveVisible) EnsureGamepadHomeFocus();
                 if (enabled) DisablePointerCursor();
                 UpdateGamepadFocusOutline();

@@ -78,8 +78,11 @@ namespace BiliXbox.Controls
     // Sequential or shuffled order for list playback (合集 / 收藏夹 / 稍后再看).
     // A shuffle round never repeats an entry; the playing entry never changes
     // when the mode switches; a new round starts when every entry was played.
+    // Close neighbours wait until nothing further away is left, so a shuffled
+    // list never looks like it simply plays the next entry.
     public sealed class PlaylistOrder
     {
+        private const int NeighbourDistance = 3;
         private readonly Random _random;
         private readonly HashSet<string> _played = new HashSet<string>(StringComparer.Ordinal);
         private string _key, _pickFor, _pick;
@@ -111,6 +114,9 @@ namespace BiliXbox.Controls
                 candidates = order.Where(bvid => bvid != current).Distinct(StringComparer.Ordinal).ToList();
             }
             if (candidates.Count == 0) { _pickFor = _pick = null; return null; }
+            int position = IndexOf(order, current);
+            var distant = candidates.Where(bvid => Math.Abs(IndexOf(order, bvid) - position) > NeighbourDistance).ToList();
+            if (distant.Count > 0) candidates = distant;
             _pickFor = current; _pick = candidates[_random.Next(candidates.Count)];
             return _pick;
         }

@@ -251,7 +251,7 @@ namespace BiliXbox.Services
 
         private const string KeyboardHelpTail = "Esc：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\n/ 或 Ctrl+F：搜索　F12 / View：截图（个人中心 > 已保存的截图）\n滚轮：滚动列表 / 聊天\n\n";
 
-        private const string GamepadHelpBody = "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\nView（视图键）：截图（个人中心 > 已保存的截图，可传到手机）\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n首页按住 LB 再按上：打开播放历史\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n";
+        private const string GamepadHelpBody = "左摇杆 / 方向键：移动焦点\nA：确认；播放控件隐藏时播放 / 暂停\n按下左 / 右摇杆（LS / RS）：播放 / 暂停视频或直播\n首页：左右选视频，上下换行；边缘可到搜索、顶栏、翻页\n播放器：左右选按钮；上进进度条，再上到顶栏；下返回\n进度条：左右快退 / 快进 10 秒\nB：回复回主评论，再关闭面板 / 隐藏控件 / 返回列表\nX：发弹幕　Y：原生搜索键盘\nView（视图键）：截图（个人中心 > 已保存的截图，可传到手机）\n首页 LB / RB：切换分区；播放器 LB / RB：前后 5 秒\n首页按住 LB 再按上：打开播放历史\n右摇杆：滚动列表 / 聊天，焦点随画面移动\n\n";
 
         internal static string HelpHeading => Keyboard ? "键盘 / 鼠标操作" : "手柄操作";
 

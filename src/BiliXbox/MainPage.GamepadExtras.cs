@@ -33,6 +33,29 @@ namespace BiliXbox
             if (Math.Abs(extra.ScrollPixels) >= .05) ScrollGamepadSurface(extra.ScrollPixels);
         }
 
+        private bool _stickClickHeld;
+
+        // Pressing the left or right stick plays / pauses the video or live room,
+        // wherever the focus is. Sampled on every tick, so a press that began
+        // elsewhere (screen saver, dialog, home) never counts here.
+        private void PollStickPlayPause(GamepadReading reading, bool enabled)
+        {
+            bool down = (reading.Buttons & (GamepadButtons.LeftThumbstick | GamepadButtons.RightThumbstick)) != 0;
+            bool pressed = down && !_stickClickHeld;
+            _stickClickHeld = down;
+            if (!pressed || !enabled || _disposed || _dialogOpen || _creatorVisible || _libraryVisible) return;
+            if (_liveVisible)
+            {
+                if (LiveHub.IsPlayingRoom) LiveHub.SetPlayingFromCast(LiveHub.CastPlayState() != 4);
+                return;
+            }
+            // The pull-down panel resumes the video itself when it closes.
+            if (!_watching || _pausedRecommendationsVisible) return;
+            _dispatchingPlayerAction = true;
+            try { PlayPause_Click(PlayPauseButton, new RoutedEventArgs()); }
+            finally { _dispatchingPlayerAction = false; }
+        }
+
         private async void StepHomeSection(int step)
         {
             if (_disposed || _dialogOpen || _inputPaneVisible || IsNativeGamepadEditorActive || !IsSectionBrowseSurface) return;

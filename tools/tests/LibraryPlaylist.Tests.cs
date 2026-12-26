@@ -44,6 +44,19 @@ namespace BiliXbox.Controls
             Check(shuffle.Next("k", all, current) == null, "Without list loop a shuffle round ends");
             string again = shuffle.Next("k", all, current, true);
             Check(again != null && again != current, "List loop reshuffles a new round after the last entry");
+            var large = Enumerable.Range(0, 60).Select(i => "v" + i).ToArray();
+            for (int seed = 0; seed < 20; ++seed)
+            {
+                var wide = new PlaylistOrder(new Random(seed)) { Shuffle = true };
+                string playing = "v30"; var round = new List<string> { playing }; int near = 0;
+                for (int i = 0; i < 59; ++i)
+                {
+                    string next = wide.Next("w", large, playing);
+                    if (i < 40 && Math.Abs(Array.IndexOf(large, next) - Array.IndexOf(large, playing)) <= 3) ++near;
+                    round.Add(next); playing = next;
+                }
+                Check(near == 0 && round.Distinct().Count() == 60, "Neighbours are avoided while others remain, and a round still plays every entry once");
+            }
             shuffle.Shuffle = false;
             Check(shuffle.Next("k", all, "p3") == "p4", "Switching back to sequential keeps the playing entry");
             return "PASS: " + checks + " favorites / 稍后再看 queue and shuffle assertions.";

@@ -74,6 +74,42 @@ namespace BiliXbox
             if (CurrentAccountMid == list.AccountMid) list.Append(page);
         }
 
+        private const int ShufflePreloadPages = 50;
+        private Task _shufflePreload;
+        private LibraryPlaylist _shufflePreloadList;
+        private object _shufflePreloadSource;
+
+        private bool ShufflePreloading(LibraryPlaylist list)
+            => _listOrder.Shuffle && ReferenceEquals(list, _shufflePreloadList) && _shufflePreload != null && !_shufflePreload.IsCompleted;
+
+        // 列表随机播放 draws from the whole list, not only from the opened page:
+        // the remaining pages load in the background while the video plays.
+        // One attempt per opened video; the next video continues after a failure.
+        private void PreloadShuffleList()
+        {
+            var list = _libraryPlaylist; var source = _media.Source;
+            if (!_listOrder.Shuffle || !ContinuesList || source == null || !LibraryPlaylistActive || !list.HasMore || ShufflePreloading(list)) return;
+            if (ReferenceEquals(list, _shufflePreloadList) && ReferenceEquals(source, _shufflePreloadSource)) return;
+            _shufflePreloadList = list; _shufflePreloadSource = source;
+            _shufflePreload = LoadShuffleListAsync(list, _watchCts.Token);
+        }
+
+        private async Task LoadShuffleListAsync(LibraryPlaylist list, CancellationToken token)
+        {
+            try
+            {
+                for (int pages = 0; pages < ShufflePreloadPages && list.HasMore && _listOrder.Shuffle && ReferenceEquals(list, _libraryPlaylist); ++pages)
+                {
+                    await LoadMoreLibraryPlaylistAsync(list, token);
+                    await Task.Delay(150, token);
+                }
+                Services.PlaybackDiagnosticsLog.Record("shuffle-list loaded=" + list.Items.Count + " total=" + list.Total + " more=" + list.HasMore);
+            }
+            catch (OperationCanceledException) { }
+            // The loaded part stays usable.
+            catch (Exception ex) { Services.PlaybackDiagnosticsLog.Record("shuffle-list-failed loaded=" + list.Items.Count + " " + ex.GetType().Name + ": " + ex.Message); }
+        }
+
         // True when the loaded part of the queue ends before the next entry can be chosen.
         private bool LibraryPlaylistNeedsMore(LibraryPlaylist list, string current)
         {
@@ -86,6 +122,12 @@ namespace BiliXbox
         {
             var list = _libraryPlaylist; string current = _video?.Bvid;
             if (list == null || current == null) return false;
+            if (ShufflePreloading(list))
+            {
+                // A video skipped to its end can finish before the list is complete.
+                await Task.WhenAny(_shufflePreload, Task.Delay(3000));
+                if (_media.Source != source || !_watching || !ReferenceEquals(list, _libraryPlaylist)) return true;
+            }
             for (int pages = 0; pages < 50 && LibraryPlaylistNeedsMore(list, current); ++pages)
             {
                 try { await LoadMoreLibraryPlaylistAsync(list, _watchCts.Token); }
@@ -102,7 +144,7 @@ namespace BiliXbox
         private AccountLibraryItem PeekLibraryPlaylistNext(out bool pending)
         {
             var list = _libraryPlaylist; string current = _video.Bvid;
-            pending = LibraryPlaylistNeedsMore(list, current);
+            pending = ShufflePreloading(list) || LibraryPlaylistNeedsMore(list, current);
             return pending ? null : list.Find(_listOrder.Next(list.Key, list.Order(current), current, _endMode == VideoEndMode.ListLoop));
         }
 
@@ -212,6 +254,7 @@ namespace BiliXbox
         {
             var source = _media.Source;
             bool show = false; string title = null;
+            PreloadShuffleList();
             if (source != null && playing && !_sourceLoading && !_playbackIsPreview && !_liveVisible && _video != null
                 && !ReferenceEquals(_autoNextCancelledSource, source) && _endMode != VideoEndMode.Loop && duration > 1)
             {
@@ -264,10 +307,13 @@ namespace BiliXbox
         private async void ExtendPausedLibraryEntries(int focusedIndex)
         {
             var list = _libraryPlaylist; var video = _video;
-            if (!LibraryPlaylistActive || !list.HasMore || focusedIndex < PausedCollectionGrid.Items.Count - 3) return;
-            if (_libraryPlaylistLoading != null && !_libraryPlaylistLoading.IsCompleted) return;
-            try { await LoadMoreLibraryPlaylistAsync(list, _watchCts.Token); }
-            catch (Exception) { return; }
+            if (!LibraryPlaylistActive || focusedIndex < PausedCollectionGrid.Items.Count - 3) return;
+            if (list.HasMore)
+            {
+                if (_libraryPlaylistLoading != null && !_libraryPlaylistLoading.IsCompleted) return;
+                try { await LoadMoreLibraryPlaylistAsync(list, _watchCts.Token); }
+                catch (Exception) { return; }
+            }
             if (!_pausedRecommendationsVisible || !ReferenceEquals(list, _libraryPlaylist) || !ReferenceEquals(video, _video)) return;
             var entries = list.BuildEntries(video);
             for (int index = _pausedEpisodes.Count; index < entries.Count; ++index)

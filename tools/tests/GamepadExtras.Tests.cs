@@ -1,6 +1,6 @@
 namespace Windows.Gaming.Input
 {
-    [Flags] public enum GamepadButtons { None = 0, LeftShoulder = 1, RightShoulder = 2, Y = 4, X = 8 }
+    [Flags] public enum GamepadButtons { None = 0, LeftShoulder = 1, RightShoulder = 2, Y = 4, X = 8, LeftThumbstick = 16, RightThumbstick = 32 }
     public struct GamepadReading { public GamepadButtons Buttons; public double RightThumbstickY; }
 }
 namespace Windows.System
@@ -10,6 +10,7 @@ namespace Windows.System
 namespace Windows.UI.Xaml
 {
     public class DependencyObject { }
+    public class RoutedEventArgs { }
     // Seek commits are driven explicitly by the test through SettleSeek.
     public sealed class DispatcherTimer { public TimeSpan Interval; public event EventHandler<object> Tick; public void Start() { } public void Stop() { } }
 }
@@ -46,7 +47,9 @@ namespace BiliXbox.Controls
     }
     public sealed class ExtraView
     {
-        public bool IsPlayingRoom, Handled = true;
+        public bool IsPlayingRoom, Handled = true, Playing;
+        public int CastPlayState() => Playing ? 4 : 5;
+        public void SetPlayingFromCast(bool play) { Playing = play; }
         public int Scrolls; public double Delta;
         public bool ScrollBy(double delta) { ++Scrolls; Delta = delta; return Handled; }
     }
@@ -65,6 +68,14 @@ namespace BiliXbox
         private bool _rawLb, _lbChordUsed, _virtualLb, _accountChordUsed;
         private bool _pausedRecommendationsVisible;
         private bool _pausedPullReady = true;
+        // TEST ONLY: LB+Up (history) is covered elsewhere.
+        private bool _historyChordUsed;
+        private static bool IsHistoryChordUp(Windows.Gaming.Input.GamepadReading reading) => false;
+        private void RunHistoryChord() { _historyChordUsed = true; }
+        private bool _dispatchingPlayerAction;
+        private int PlayToggles;
+        private readonly object PlayPauseButton = new object();
+        private void PlayPause_Click(object sender, Windows.UI.Xaml.RoutedEventArgs args) { if (_dispatchingPlayerAction) ++PlayToggles; }
         private int PausedTabSwitches;
         private void SwitchPausedTab(int step) { PausedTabSwitches += step; }
         private void ScrollPausedIntro(double delta) { }
@@ -127,6 +138,9 @@ namespace BiliXbox
         private readonly List<HomeSection> _sections = new List<HomeSection>();
         private readonly List<Task> _sectionTransitions = new List<Task>();
         private Task _sectionLoad = Task.CompletedTask;
+        // TEST ONLY: every tab visible, in the default order (MainPage.Appearance.cs).
+        private static HomeSection? AdjacentSection(HomeSection current, int step)
+            => (HomeSection)Math.Max(0, Math.Min((int)HomeSection.Film, (int)current + Math.Sign(step)));
         private Task SelectSectionAsync(HomeSection section)
         {
             // The real section loader owns its pending target before awaiting
@@ -361,6 +375,24 @@ namespace BiliXbox
             page.ReconcileHomeScrollBeforeNavigation();
             Check(page._gamepadHomeIndex == 12 && ViewportFocusScroll.Reconciliations.Count == 1 && ReferenceEquals(ViewportFocusScroll.Cancellations[0], page.Root),
                 "Home direction handoff flushes visible bookmark then cancels all root scroll work");
+            foreach (var stick in new[] { Windows.Gaming.Input.GamepadButtons.LeftThumbstick, Windows.Gaming.Input.GamepadButtons.RightThumbstick })
+            {
+                var click = new Windows.Gaming.Input.GamepadReading { Buttons = stick }; var idle = new Windows.Gaming.Input.GamepadReading();
+                page = Fresh(); page._watching = true;
+                page.PollStickPlayPause(click, true); page.PollStickPlayPause(click, true);
+                Check(page.PlayToggles == 1 && !page._dispatchingPlayerAction, "Holding a stick press toggles the video once");
+                page.PollStickPlayPause(idle, true); page.PollStickPlayPause(click, true);
+                Check(page.PlayToggles == 2, "The next stick press toggles again");
+                page.PollStickPlayPause(idle, true); page.PollStickPlayPause(click, false); page.PollStickPlayPause(click, true);
+                Check(page.PlayToggles == 2, "A press that began while input was blocked never toggles");
+                page = Fresh(); page.PollStickPlayPause(click, true);
+                Check(page.PlayToggles == 0, "Stick press does nothing on the home page");
+                page = Fresh(); page._watching = page._dialogOpen = true; page.PollStickPlayPause(click, true);
+                Check(page.PlayToggles == 0, "Stick press does nothing behind a dialog");
+                page = Fresh(); page._liveVisible = page.LiveHub.IsPlayingRoom = page.LiveHub.Playing = true;
+                page.PollStickPlayPause(click, true); Check(!page.LiveHub.Playing && page.PlayToggles == 0, "Stick press pauses the live room");
+                page.PollStickPlayPause(idle, true); page.PollStickPlayPause(click, true); Check(page.LiveHub.Playing, "Stick press resumes the live room");
+            }
             Console.WriteLine("PASS: " + _checks + " production MainPage auxiliary gamepad routing assertions (offline view/viewport substitutes).");
         }
     }
