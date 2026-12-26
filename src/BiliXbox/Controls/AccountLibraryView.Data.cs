@@ -63,6 +63,15 @@ namespace BiliXbox.Controls
             _state.Notice = ""; Render(); Run(RefreshAsync);
         }
 
+        // 播放历史: 全部, or only the live rooms.
+        private void SwitchHistory(bool liveOnly)
+        {
+            if (_state.Pane != LibraryPane.History || _state.LiveOnly == liveOnly || !HasAccount) return;
+            ++_openGeneration; _openingItem = false;
+            CancelLoad(); _state.LiveOnly = liveOnly; _state.Pages.Clear(); _state.PageIndex = _state.SelectedIndex = 0;
+            _state.Notice = ""; Render(); Run(RefreshAsync);
+        }
+
         private void Push(ViewState state)
         {
             ++_openGeneration; _openingItem = false;
@@ -134,7 +143,7 @@ namespace BiliXbox.Controls
             {
                 AccountLibraryPage page;
                 if (state.Pane == LibraryPane.WatchLater) page = await _api.GetWatchLaterAsync(previous?.NextPage ?? 1, token);
-                else if (state.Pane == LibraryPane.History) page = await _api.GetHistoryAsync(previous?.NextCursor ?? "", token);
+                else if (state.Pane == LibraryPane.History) page = await _api.GetHistoryAsync(previous?.NextCursor ?? "", token, state.LiveOnly);
                 else if (state.Pane == LibraryPane.Favorites) page = await _api.GetFavoriteItemsAsync(state.FolderId, previous?.NextPage ?? 1, token);
                 else page = await _api.GetFollowedSeasonsAsync(state.Drama, previous?.NextPage ?? 1, token);
                 return () =>
@@ -211,7 +220,7 @@ namespace BiliXbox.Controls
                     if (generation != _openGeneration || !ReferenceEquals(state, _state) || account != _accountMid || !HasAccount || resolved == null) return;
                     item = resolved;
                 }
-                if (!item.IsPlayable || (item.EpisodeId <= 0 && string.IsNullOrWhiteSpace(item.Bvid)))
+                if (!item.IsPlayable || (item.EpisodeId <= 0 && item.RoomId <= 0 && string.IsNullOrWhiteSpace(item.Bvid)))
                 {
                     _state.Notice = string.IsNullOrWhiteSpace(item.UnavailableReason) ? "此内容暂时无法播放。" : item.UnavailableReason;
                     Render(); return;

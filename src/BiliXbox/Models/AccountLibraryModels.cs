@@ -10,6 +10,8 @@ namespace BiliXbox.Models
         public long SeasonId { get; set; }
         public long EpisodeId { get; set; }
         public long Cid { get; set; }
+        // > 0: a watched live room (播放历史), opened in the live player.
+        public long RoomId { get; set; }
         public int Page { get; set; } = 1;
         // -1 is the service's completed marker; it must not become a seek time.
         public long ProgressSeconds { get; set; }

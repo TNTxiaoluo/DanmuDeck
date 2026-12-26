@@ -26,7 +26,7 @@ namespace BiliXbox.Controls
             public LibraryPane Pane;
             public string Title = "我的内容", Notice = "";
             public long FolderId, SeasonId;
-            public bool Drama, NeedsRefresh;
+            public bool Drama, LiveOnly, NeedsRefresh;
             public int PageIndex, SelectedIndex;
             public readonly List<AccountLibraryPage> Pages = new List<AccountLibraryPage>();
             public IReadOnlyList<FavoriteFolder> Folders = Array.Empty<FavoriteFolder>();
@@ -46,7 +46,7 @@ namespace BiliXbox.Controls
         private readonly Grid _root, _overview, _browse;
         private readonly AvatarView _avatar;
         private readonly TextBlock _name, _subtitle, _sectionTitle, _notice, _empty, _pageLabel, _hint;
-        private readonly Button _back, _settings, _signOut, _history, _favorites, _follows, _anime, _drama, _refresh, _previous, _next;
+        private readonly Button _back, _settings, _signOut, _history, _favorites, _follows, _anime, _drama, _historyAll, _historyLive, _refresh, _previous, _next;
         private readonly StackPanel _tabs, _pager;
         private readonly GridView _videoGrid, _folderGrid;
         private readonly ProgressRing _progress;
@@ -140,6 +140,9 @@ namespace BiliXbox.Controls
             _tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             _anime = MakeButton("追番", () => SwitchFollows(false), "AccountAnimeTab");
             _drama = MakeButton("追剧 · 电影", () => SwitchFollows(true), "AccountDramaTab");
+            _historyAll = MakeButton("全部", () => SwitchHistory(false), "AccountHistoryAllTab");
+            _historyLive = MakeButton("看过的直播", () => SwitchHistory(true), "AccountHistoryLiveTab");
+            _tabs.Children.Add(_historyAll); _tabs.Children.Add(_historyLive);
             _tabs.Children.Add(_anime); _tabs.Children.Add(_drama); Add(toolbar, _tabs, 0, 1);
             _refresh = MakeButton("刷新", () => Run(RefreshAsync), "AccountRefreshButton"); Add(toolbar, _refresh, 0, 2);
             _browse.Children.Add(toolbar);
@@ -282,7 +285,12 @@ namespace BiliXbox.Controls
             _accountActions.Visibility = overview && HasAccount ? Visibility.Visible : Visibility.Collapsed;
             _screenshots.Visibility = overview ? Visibility.Visible : Visibility.Collapsed;
             _sectionTitle.Text = _state.Title;
-            _tabs.Visibility = _state.Pane == LibraryPane.Follows ? Visibility.Visible : Visibility.Collapsed;
+            bool follows = _state.Pane == LibraryPane.Follows, history = _state.Pane == LibraryPane.History;
+            _tabs.Visibility = follows || history ? Visibility.Visible : Visibility.Collapsed;
+            _anime.Visibility = _drama.Visibility = follows ? Visibility.Visible : Visibility.Collapsed;
+            _historyAll.Visibility = _historyLive.Visibility = history ? Visibility.Visible : Visibility.Collapsed;
+            SetTab(_historyAll, !_state.LiveOnly); SetTab(_historyLive, _state.LiveOnly);
+            _historyAll.IsEnabled = _historyLive.IsEnabled = HasAccount;
             SetTab(_anime, !_state.Drama); SetTab(_drama, _state.Drama);
             _refresh.IsEnabled = HasAccount && !_busy;
             _anime.IsEnabled = _drama.IsEnabled = HasAccount;

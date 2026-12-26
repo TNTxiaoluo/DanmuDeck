@@ -30,6 +30,7 @@ namespace BiliXbox
         private void Core_PointerMoved(CoreWindow sender, PointerEventArgs args)
         {
             if (_disposed || args.CurrentPoint.PointerDevice.PointerDeviceType != PointerDeviceType.Mouse) return;
+            if (ScreenSaverConsumesPointer(args.CurrentPoint.Position)) return;
             EnterPointerMode();
             FollowPointerFocus(args.CurrentPoint.Position);
             if (_watching && !_creatorVisible && !_libraryVisible && !_dialogOpen)
@@ -48,6 +49,7 @@ namespace BiliXbox
         private async void Core_PointerPressed(CoreWindow sender, PointerEventArgs args)
         {
             if (_disposed || args.CurrentPoint.PointerDevice.PointerDeviceType != PointerDeviceType.Mouse) return;
+            if (ScreenSaverConsumesInput()) { args.Handled = true; return; }
             EnterPointerMode();
             var properties = args.CurrentPoint.Properties;
             if (!properties.IsRightButtonPressed && !properties.IsXButton1Pressed) return;

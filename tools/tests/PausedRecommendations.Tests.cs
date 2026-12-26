@@ -16,15 +16,11 @@ namespace BiliXbox
         private class AccountLibraryItem : VideoItem { public long EpisodeId, SeasonId; public bool IsPlayable = true, IsSeason; public string UnavailableReason = ""; }
         private sealed class SeasonDetail { public long SeasonId; public List<AccountLibraryItem> Episodes = new List<AccountLibraryItem>(); }
         private AccountLibraryItem _playingEpisodeItem;
-        // Favorites / 稍后再看 queue and order button (MainPage.AutoNext.cs).
+        // Favorites / 稍后再看 queue (MainPage.AutoNext.cs).
         private sealed class LibraryPlaylistStub { public string Label = "收藏夹"; public AccountLibraryItem Find(string bvid) => null; }
         private Task OpenLibraryPlaylistItemAsync(AccountLibraryItem item) => Task.CompletedTask;
         private LibraryPlaylistStub _libraryPlaylist;
         private bool LibraryPlaylistActive => false;
-        private int _orderToggles;
-        private void UpdatePausedOrderButton() { }
-        private void TogglePausedOrder() { ++_orderToggles; }
-        private void TogglePausedLoop() { }
         private void ExtendPausedLibraryEntries(int index) { }
         private SeasonDetail _pausedSeason;
         private IReadOnlyList<AccountLibraryItem> _episodeChoices;
@@ -106,7 +102,7 @@ namespace BiliXbox
         private int FocusedPausedTag() => -1;
         private void FocusPausedTag(int index) { }
         private Task SearchPausedTagAsync(string tag) => Task.CompletedTask;
-        private readonly Button PausedRecommendationRefresh = new Button(), PausedRecommendationClose = new Button(), PlayPauseButton = new Button(), PausedOrderButton = new Button { Visibility = Visibility.Collapsed }, PausedLoopButton = new Button { Visibility = Visibility.Collapsed };
+        private readonly Button PausedRecommendationRefresh = new Button(), PausedRecommendationClose = new Button(), PlayPauseButton = new Button();
         private readonly Input _playerInput = new Input();
         private readonly Button[] PlayerButtons = { new Button() };
         /* CAN_OPEN */
@@ -208,6 +204,20 @@ namespace BiliXbox
             page.HandlePausedRecommendationKey(VirtualKey.A, false);
             Check(page.loadedPart == 2 && page._wantsPlayback && page.openedVideo == null && !page._pausedRecommendationsVisible,
                 "Selecting another 分 P loads that part in place");
+            // 刷新 / 返回视频 stay reachable to the right of the tabs from the list page.
+            page = new MainPage { _wantsPlayback = true };
+            page._video.CollectionEpisodes = collection;
+            await page.OpenPausedRecommendationsAsync();
+            page.HandlePausedRecommendationKey(VirtualKey.Up, false);
+            Check(FocusManager.Current == page.PausedTabCollection, "Up from the list focuses its tab");
+            page.HandlePausedRecommendationKey(VirtualKey.Right, false);
+            Check(FocusManager.Current == page.PausedTabRelated, "Right moves to 相关推荐");
+            page.HandlePausedRecommendationKey(VirtualKey.Right, false);
+            Check(FocusManager.Current == page.PausedRecommendationRefresh, "Right again reaches 刷新");
+            page.HandlePausedRecommendationKey(VirtualKey.Right, false);
+            Check(FocusManager.Current == page.PausedRecommendationClose, "Right again reaches 返回视频");
+            page.HandlePausedRecommendationKey(VirtualKey.A, false);
+            Check(!page._pausedRecommendationsVisible, "A on 返回视频 closes the panel");
             return "PASS: " + checks + " production pause-recommendation cache, cancellation, ownership, retry and return assertions.";
         }
     }

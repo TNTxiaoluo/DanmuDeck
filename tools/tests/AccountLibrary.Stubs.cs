@@ -217,7 +217,22 @@ namespace BiliXbox.AccountLibraryTests
             string same = "{\"max\":100,\"view_at\":1700000000,\"business\":\"archive\"}";
             Stub(request => HistoryPage(new JArray(HistoryRow(100)), 100, 1700000000));
             using (var client = new BilibiliClient()) { await Login(client); await Error(() => client.GetHistoryAsync(same), "repeated server cursor fails instead of loop or fake all-loaded"); }
-            Stub(request => HistoryPage(new JArray(HistoryRow(100, "live")), 101));
+            Stub(request =>
+            {
+                Check(Query(request)["type"] == "live", "live-only history asks the service for live rooms");
+                var row = HistoryRow(100, "live"); row["live_status"] = 1;
+                var ended = HistoryRow(0, "live");
+                return HistoryPage(new JArray(row, HistoryRow(300, "live"), ended), 101);
+            });
+            using (var client = new BilibiliClient())
+            {
+                await Login(client); var page = await client.GetHistoryAsync("", default(CancellationToken), true);
+                Check(page.Items.Count == 3 && page.Items[0].RoomId == 100 && page.Items[0].IsPlayable && page.Items[0].EpisodeId == 0
+                    && page.Items[0].DurationText == "直播中" && page.Items[0].Title.Length > 0, "watched live room keeps its room number and state");
+                Check(page.Items[1].DurationText == "未开播" && page.Items[1].IsPlayable && !page.Items[2].IsPlayable, "offline room can be opened, a row without a room cannot");
+                Check(page.Notice.Length == 0, "live rows are no longer reported as unsupported");
+            }
+            Stub(request => HistoryPage(new JArray(HistoryRow(100, "article")), 101));
             using (var client = new BilibiliClient())
             {
                 await Login(client); var page = await client.GetHistoryAsync();

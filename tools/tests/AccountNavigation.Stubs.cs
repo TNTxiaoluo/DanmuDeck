@@ -153,6 +153,9 @@ namespace BiliXbox
         private bool IgnorePlayerClick() => false;
         // Favorites / 稍后再看 continuous playback (MainPage.AutoNext.cs); navigation does not depend on it.
         private object _libraryPlaylist;
+        // MainPage.LiveHistory.cs
+        internal long OpenedLiveRoom;
+        private Task OpenLibraryLiveRoomAsync(long roomId) { OpenedLiveRoom = roomId; return Task.CompletedTask; }
         private void BeginLibraryPlaylist(AccountLibraryItem item) { _libraryPlaylist = item; }
         private Task ShowLoginAsync() => Task.CompletedTask;
         private Task ShowNetworkSettingsAsync() => Task.CompletedTask;

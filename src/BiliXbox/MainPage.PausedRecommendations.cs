@@ -162,7 +162,6 @@ namespace BiliXbox
             if (seasonRows) PausedCollectionGrid.Visibility = Visibility.Collapsed;
             PausedRecommendationGrid.Visibility = tab == PausedRelatedTab ? Visibility.Visible : Visibility.Collapsed;
             StylePausedTabs();
-            UpdatePausedOrderButton();
             if (PausedRecommendationGrid.Items.Count > 0 || !_pausedRecommendationsLoading) PausedRecommendationNotice.Text = PausedHint();
             if (!focusContent) { _pausedFocusGrid = null; return; }
             if (tab == PausedIntroTab)
@@ -218,7 +217,7 @@ namespace BiliXbox
         {
             var current = FocusManager.GetFocusedElement() as Control;
             return current == PausedTabIntro || current == PausedTabCollection || current == PausedTabRelated
-                || current == PausedOrderButton || current == PausedLoopButton || current == PausedRecommendationRefresh || current == PausedRecommendationClose;
+                || current == PausedRecommendationRefresh || current == PausedRecommendationClose;
         }
 
         // Right stick on the 简介 page scrolls a long description.
@@ -235,7 +234,6 @@ namespace BiliXbox
             ++_pausedRecommendationFocus;
             Cancel(ref _pausedRecommendationsCts);
             PausedRecommendationsPanel.Visibility = Visibility.Collapsed;
-            PausedOrderButton.Visibility = PausedLoopButton.Visibility = Visibility.Collapsed;
             PausedCollectionGrid.Items.Clear();
             _pausedFocusGrid = null;
             _pausedCollectionIndex = -1;
@@ -322,8 +320,8 @@ namespace BiliXbox
                 var current = FocusManager.GetFocusedElement() as Control;
                 var header = new List<Control>();
                 foreach (int tab in PausedTabs()) header.Add(PausedTabButton(tab));
-                if (PausedOrderButton.Visibility == Visibility.Visible) header.Add(PausedOrderButton);
-                if (PausedLoopButton.Visibility == Visibility.Visible) header.Add(PausedLoopButton);
+                // Moving onto a tab switches the page, so only buttons shown on every
+                // page may follow the tabs. Page-specific options belong in 播放设置.
                 header.Add(PausedRecommendationRefresh); header.Add(PausedRecommendationClose);
                 int headerIndex = header.IndexOf(current);
                 int tag = FocusedPausedTag();
@@ -422,8 +420,6 @@ namespace BiliXbox
                 else if (focused == PausedTabCollection) ShowPausedTab(PausedCollectionTab, true);
                 else if (focused == PausedTabRelated) ShowPausedTab(PausedRelatedTab, true);
                 else if (focused == PausedRecommendationClose) ClosePausedRecommendations();
-                else if (focused == PausedOrderButton) TogglePausedOrder();
-                else if (focused == PausedLoopButton) TogglePausedLoop();
                 else if (focused == PausedRecommendationRefresh)
                 { if (PausedRecommendationRefresh.IsEnabled) _ = OpenPausedRecommendationsAsync(true); }
                 else if (_seasonGrids.Contains(_pausedFocusGrid)) _ = OpenSeasonCellAsync(_seasonGrids.IndexOf(_pausedFocusGrid), _seasonCol);

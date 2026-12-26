@@ -87,6 +87,8 @@ namespace BiliXbox.AccountNavigationTests
             Check(Field<bool>(page, "_libraryVisible") && View(page).ShowCount == 1 && View(page).LastUser.Mid == 42, "home opens authenticated library");
             Check(OriginBookmark(page) == null, "home origin has no invented playback bookmark");
             Check(Field<FrameworkElement>(page, "HomeView").Visibility == Visibility.Collapsed && View(page).Visibility == Visibility.Visible, "library owns page surface");
+            await View(page).RaiseOpen(new AccountLibraryItem { RoomId = 6, Title = "live" });
+            Check(page.OpenedLiveRoom == 6 && page.Navigations.Count == 0, "watched live room opens the live player, not a video");
             var history = Item();
             await View(page).RaiseOpen(history);
             Check(page.Navigations.Count == 1 && Field<bool>(page, "_videoReturnsToLibrary") && !Field<bool>(page, "_libraryVisible"), "real event handler opens selected history video with library return path");

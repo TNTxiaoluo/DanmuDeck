@@ -82,6 +82,8 @@ namespace BiliXbox
         public event Func<Task> LoginRequested;
         public void ReconcileScrollFocus() { }
         public event EventHandler PlaybackChanged;
+        public event Action WatchedRoomReported;
+        public void RaiseWatchedRoom() => WatchedRoomReported?.Invoke();
         public Func<TextBox, string, int, Task<bool>> RequestTextInputAsync;
         public bool IsEditing, IsPlayingRoom;
         public Func<bool, int, int, Task<bool>> HdrDisplayRequested { get; set; }
@@ -111,6 +113,11 @@ namespace BiliXbox
         private readonly FakePlaybackDisplay PlaybackDisplay = new FakePlaybackDisplay();
         private static class PlaybackDiagnosticsLog { public static void Record(string line) { } }
         private readonly object _api = new object();
+        // TEST ONLY: MainPage.LiveHistory.cs needs the dispatcher and account library.
+        internal int LiveReturnChecks; private bool _liveReturnsToLibrary; internal bool ReturnsToLibrary => _liveReturnsToLibrary;
+        internal sealed class FakeAccountLibrary { public int Invalidations; public void InvalidateHistoryContent() => Invalidations++; }
+        internal readonly FakeAccountLibrary AccountLibrary = new FakeAccountLibrary();
+        private void QueueLiveReturnToLibrary() => LiveReturnChecks++;
         private readonly LiveNavigationView LiveHub = new LiveNavigationView();
         private readonly Button LiveSectionButton = new Button { Tag = "Live" }, HomeButton = new Button(), PopularSectionButton = new Button { Tag = "Popular" },
             AnimationSectionButton = new Button { Tag = "Animation" }, FilmSectionButton = new Button { Tag = "Film" }, FilmGenreButton = new Button(),
@@ -291,6 +298,10 @@ namespace BiliXbox
             await page.SelectSectionAsync(HomeSection.Live);
             check(page._status.Contains("current failure"), "Current live failure is shown to user");
 
+            page = new MainPage(); page.InitializeSections(); page.LiveHub.RaiseWatchedRoom();
+            check(page.AccountLibrary.Invalidations == 1, "A watched room refreshes the history list next time");
+            await page.SelectSectionAsync(HomeSection.Live); page.LiveHub.RaisePlayback(true); page.LiveHub.RaisePlayback(false);
+            check(page.LiveReturnChecks >= 2, "Every live playback change checks whether to return to history");
             page = new MainPage(); page.InitializeSections(); await page.LiveHub.RaiseLogin();
             check(page._loginShows == 0, "Hidden live callback cannot open login");
             await page.SelectSectionAsync(HomeSection.Live); await page.LiveHub.RaiseLogin();

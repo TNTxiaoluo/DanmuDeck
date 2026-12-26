@@ -24,6 +24,7 @@ namespace BiliXbox
         private IReadOnlyList<SubtitleCue> _subtitleCues = Array.Empty<SubtitleCue>();
         private IReadOnlyList<AccountLibraryItem> _episodeChoices = Array.Empty<AccountLibraryItem>();
         private readonly List<Control> _experienceOptions = new List<Control>();
+        private Button _loopOption, _shuffleOption, _episodeOrderOption, _recommendOption, _backgroundOption, _commentLayoutOption, _partsOption;
 
         private void InitializeViewingExperience()
         {
@@ -36,21 +37,23 @@ namespace BiliXbox
             int mode; if (int.TryParse(values["videoEndMode"] as string, out mode) && mode >= 0 && mode <= 3) _endMode = (VideoEndMode)mode;
             _backgroundAudio = values["backgroundAudio"] as bool? == true;
             _splitComments = values["splitComments"] as bool? == true;
-            AddExperienceButton("播放结束", () => {
+            _loopOption = AddExperienceButton("循环播放", () => {
                 SetEndMode(_endMode == VideoEndMode.NextPart ? VideoEndMode.ListLoop : _endMode == VideoEndMode.ListLoop ? VideoEndMode.Loop
                     : _endMode == VideoEndMode.Loop ? VideoEndMode.Stop : VideoEndMode.NextPart);
             });
             InitializeAutoNext();
             InitializeSeasonProgress();
-            AddExperienceButton("播完自动播放推荐", () => {
+            _shuffleOption = AddExperienceButton("列表随机播放", ToggleListShuffle);
+            _episodeOrderOption = AddExperienceButton("选集排序", () => { ToggleEpisodeOrder(); UpdateExperienceButtons(); });
+            _recommendOption = AddExperienceButton("播完自动播放推荐", () => {
                 _autoPlayRecommended = !_autoPlayRecommended; values["autoPlayRecommended"] = _autoPlayRecommended; UpdateExperienceButtons();
             });
-            AddExperienceButton("后台音频", () => {
+            _backgroundOption = AddExperienceButton("后台音频", () => {
                 _backgroundAudio = !_backgroundAudio; values["backgroundAudio"] = _backgroundAudio; UpdateExperienceButtons();
             });
             ExperienceOptions.Children.Add(new TextBlock { Text = DeviceLabel.BackgroundAudioNotice, TextWrapping = TextWrapping.Wrap, FontSize = 14 });
-            AddExperienceButton("评论布局", () => { _splitComments = !_splitComments; values["splitComments"] = _splitComments; UpdateExperienceButtons(); ApplyCommentLayout(); });
-            AddExperienceButton("选集", async () => await ShowEpisodeChoicesAsync());
+            _commentLayoutOption = AddExperienceButton("评论布局", () => { _splitComments = !_splitComments; values["splitComments"] = _splitComments; UpdateExperienceButtons(); ApplyCommentLayout(); });
+            _partsOption = AddExperienceButton("选集", async () => await ShowEpisodeChoicesAsync());
             AddExperienceButton("加入稍后再看", async () => {
                 if (_addingWatchLater || _video == null || _playingEpisodeItem != null) return;
                 if (!_api.IsLoggedIn) { await ShowLoginAsync(); return; }
@@ -77,18 +80,21 @@ namespace BiliXbox
             };
             _media.AudioCategory = Windows.Media.Playback.MediaPlayerAudioCategory.Media;
         }
-        private void AddExperienceButton(string label, Action action)
+        private Button AddExperienceButton(string label, Action action)
         {
             var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch,
                 Style = (Style)Application.Current.Resources["TvRowButtonStyle"], Tag = action };
             button.Click += (s, e) => { if (!IgnorePlayerClick()) action(); }; _experienceOptions.Add(button); ExperienceOptions.Children.Add(button);
+            return button;
         }
         private void UpdateExperienceButtons()
         {
-            ((Button)_experienceOptions[0]).Content = "播放结束：" + EndModeText;
-            ((Button)_experienceOptions[1]).Content = "播完自动播放推荐视频：" + (_autoPlayRecommended ? "开" : "关");
-            ((Button)_experienceOptions[2]).Content = "后台音频：" + (_backgroundAudio ? "开" : "关");
-            ((Button)_experienceOptions[3]).Content = "评论布局：" + (_splitComments ? "视频与评论并排" : "默认悬浮");
+            _loopOption.Content = "循环播放：" + EndModeText;
+            _shuffleOption.Content = "列表随机播放：" + (_listOrder.Shuffle ? "开（本轮不重复）" : "关");
+            _episodeOrderOption.Content = "选集" + EpisodeOrderLabel;
+            _recommendOption.Content = "播完自动播放推荐视频：" + (_autoPlayRecommended ? "开" : "关");
+            _backgroundOption.Content = "后台音频：" + (_backgroundAudio ? "开" : "关");
+            _commentLayoutOption.Content = "评论布局：" + (_splitComments ? "视频与评论并排" : "默认悬浮");
             UpdateCurrentPartUi();
         }
         private void ApplyCommentLayout()
@@ -182,7 +188,8 @@ namespace BiliXbox
             var part = hasParts ? _video.Parts.FirstOrDefault(item => item.Cid == _currentCid) : null;
             VideoPartTitle.Text = part == null ? "" : PartLabel(part);
             VideoPartTitle.Visibility = part == null ? Visibility.Collapsed : Visibility.Visible;
-            var button = (Button)_experienceOptions[4];
+            _episodeOrderOption.Visibility = _playingEpisodeItem != null ? Visibility.Visible : Visibility.Collapsed;
+            var button = _partsOption;
             button.Content = _playingEpisodeItem != null ? "选集" : "分 P";
             button.Visibility = hasParts || _playingEpisodeItem != null ? Visibility.Visible : Visibility.Collapsed;
         }

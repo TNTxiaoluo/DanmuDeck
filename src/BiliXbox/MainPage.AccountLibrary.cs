@@ -147,6 +147,7 @@ namespace BiliXbox
             if (_disposed || !_libraryVisible || item == null || CurrentAccountMid != _libraryAccountMid) return;
             if (!item.IsPlayable)
             { SetStatus(string.IsNullOrWhiteSpace(item.UnavailableReason) ? "此条内容暂不可播放。" : item.UnavailableReason); return; }
+            if (item.RoomId > 0) { await OpenLibraryLiveRoomAsync(item.RoomId); return; }
             AccountLibrary.StopRequests();
             _libraryVisible = false;
             AccountLibrary.Visibility = Visibility.Collapsed;

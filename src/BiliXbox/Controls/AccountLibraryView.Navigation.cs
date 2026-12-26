@@ -48,6 +48,8 @@ namespace BiliXbox.Controls
             else FocusFirst();
         }
 
+        private Control FirstTab => _state.Pane == LibraryPane.Follows ? _anime : _state.Pane == LibraryPane.History ? _historyAll : _refresh;
+
         internal void Navigate(PlayerDirection direction)
         {
             if (_state.Pane == LibraryPane.Activity) { NavigateActivity(direction); return; }
@@ -63,7 +65,7 @@ namespace BiliXbox.Controls
                 else if (direction == PlayerDirection.Right) target = Math.Min(Math.Min(list.Items.Count - 1, (index / columns + 1) * columns - 1), index + 1);
                 else if (direction == PlayerDirection.Up)
                 {
-                    if (index < columns) { Focus(_state.Pane == LibraryPane.Follows ? _anime : _refresh); return; }
+                    if (index < columns) { Focus(FirstTab); return; }
                     target = index - columns;
                 }
                 else if (index + columns >= list.Items.Count)
@@ -89,13 +91,14 @@ namespace BiliXbox.Controls
                 else if (direction == PlayerDirection.Down)
                 {
                     if (_state.Pane == LibraryPane.Overview) Focus(_history);
-                    else if (_state.Pane == LibraryPane.Follows) Focus(_anime);
+                    else if (!ReferenceEquals(FirstTab, _refresh)) Focus(FirstTab);
                     else if (!_busy) FocusFirst();
                 }
                 return;
             }
             var tabs = new List<Control>();
             if (_state.Pane == LibraryPane.Follows) { tabs.Add(_anime); tabs.Add(_drama); }
+            else if (_state.Pane == LibraryPane.History) { tabs.Add(_historyAll); tabs.Add(_historyLive); }
             tabs.Add(_refresh); tabs = tabs.Where(IsAvailable).ToList();
             int tabIndex = tabs.IndexOf(current);
             if (tabIndex >= 0)
@@ -150,6 +153,8 @@ namespace BiliXbox.Controls
             else if (ReferenceEquals(current, _screenshots)) OpenScreenshots();
             else if (ReferenceEquals(current, _anime) && _anime.IsEnabled) SwitchFollows(false);
             else if (ReferenceEquals(current, _drama) && _drama.IsEnabled) SwitchFollows(true);
+            else if (ReferenceEquals(current, _historyAll) && _historyAll.IsEnabled) SwitchHistory(false);
+            else if (ReferenceEquals(current, _historyLive) && _historyLive.IsEnabled) SwitchHistory(true);
             else if (ReferenceEquals(current, _refresh) && _refresh.IsEnabled) Run(RefreshAsync);
             else if (ReferenceEquals(current, _previous) && _previous.IsEnabled) Run(() => ChangePageAsync(-1));
             else if (ReferenceEquals(current, _next) && _next.IsEnabled) Run(() => ChangePageAsync(1));

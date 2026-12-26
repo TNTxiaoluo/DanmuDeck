@@ -271,6 +271,20 @@ namespace BiliXbox.Services
                 Emotes = LiveEmoteMetadata.FromHistory(item, PlainText(Str(item, "text"))) }).ToList();
         }
 
+        // Entering a room is what puts it into the account's 播放历史 on the website.
+        public async Task ReportLiveHistoryAsync(long roomId, CancellationToken ct = default(CancellationToken))
+        {
+            CheckId(roomId, nameof(roomId));
+            var account = CaptureInteractionAccount(true, ct);
+            var root = await LivePostAsync("/xlive/web-room/v1/index/roomEntryAction", roomId, new Dictionary<string, string>
+            {
+                ["room_id"] = Invariant(roomId), ["platform"] = "pc", ["csrf"] = account.Csrf, ["csrf_token"] = account.Csrf, ["visit_id"] = ""
+            }, ct);
+            EnsureInteractionAccount(account, ct);
+            int code = ResponseCode(root);
+            if (code != 0) throw ApiError(code, Str(root, "message"));
+        }
+
         public async Task SendLiveDanmakuAsync(long roomId, string text, CancellationToken ct = default(CancellationToken))
         {
             CheckId(roomId, nameof(roomId));

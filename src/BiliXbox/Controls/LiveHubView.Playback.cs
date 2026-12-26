@@ -80,6 +80,7 @@ namespace BiliXbox.Controls
                 // The room and its chat remain usable when the streamer is
                 // offline or media fails; each path reports its own error.
                 var chat = ConnectChatAsync(generation);
+                if (room.IsLive) ReportWatchedRoom(room.Id, _roomCts.Token);
                 if (room.IsLive) await LoadPlaybackAsync(10000, generation);
                 else { SetBuffering(false); _watchNotice.Text = "主播暂未开播，可在直播聊天中查看消息。"; }
                 await chat;

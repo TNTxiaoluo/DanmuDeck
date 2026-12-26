@@ -146,6 +146,7 @@ namespace BiliXbox
             Window.Current.CoreWindow.KeyDown += Core_KeyDown;
             Window.Current.CoreWindow.KeyUp += Core_KeyUp;
             InitializeGamepadInput();
+            InitializeScreenSaver();
         }
 
         private async void Page_Loaded(object sender, RoutedEventArgs e)
@@ -1547,6 +1548,7 @@ namespace BiliXbox
         private void PlayerSurface_Click(object sender, RoutedEventArgs e) => PlayPause_Click(sender, e);
         private void Home_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
         {
+            if (ScreenSaverConsumesInput()) { args.Handled = true; return; }
             if (OwnsTvPanelNavigation)
             {
                 args.Handled = GamepadKeyRouting.IsNavigationEvent(args) || PlayerConfirmKey(args.Key)
@@ -2060,6 +2062,7 @@ namespace BiliXbox
         private async void Back_Requested(object sender, BackRequestedEventArgs e)
         {
             if (_disposed) return;
+            if (ScreenSaverConsumesInput()) { e.Handled = true; return; }
             if (HandleRelayPairingKey(VirtualKey.GamepadB)) { e.Handled = true; return; }
             if (_dialogOpen)
             {
@@ -2096,7 +2099,9 @@ namespace BiliXbox
             if (_pausedRecommendationsVisible) { ClosePausedRecommendations(); return true; }
             if (_liveVisible)
             {
-                if (!LiveHub.Back()) await ShowRecommendationsAsync();
+                if (LiveHub.Back()) return true;
+                if (_liveReturnsToLibrary) ReturnToAccountLibraryFromVideo();
+                else await ShowRecommendationsAsync();
                 return true;
             }
             if (_libraryVisible)
@@ -2153,6 +2158,7 @@ namespace BiliXbox
         // remote-control simulator (which has no KeyEventArgs to hand over).
         private async Task DispatchCoreKeyDownAsync(VirtualKey key, bool repeat, Action<bool> setHandled)
         {
+            if (ScreenSaverConsumesInput()) { setHandled(true); return; }
             if (HandleRelayPairingKey(key)) { setHandled(true); return; }
             if (OwnsTvPanelNavigation)
             {
@@ -2378,6 +2384,7 @@ namespace BiliXbox
             Cancel(ref _feedCts); Cancel(ref _watchCts); Cancel(ref _partCts); Cancel(ref _replyCts);
             DisposeViewingExperience();
             DisposeDesktop();
+            DisposeScreenSaver();
             ClosePausedRecommendations(false, true);
             ControlHints.ModeChanged -= ControlHints_ModeChanged;
             Window.Current.CoreWindow.KeyDown -= Core_KeyDown;

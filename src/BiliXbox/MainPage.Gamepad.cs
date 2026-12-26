@@ -49,7 +49,7 @@ namespace BiliXbox
         {
             get
             {
-                if (!_gamepadStarted || _disposed || _relayPairingLayer != null || !_gamepadWindowActive || !_gamepadWindowVisible ||
+                if (!_gamepadStarted || _disposed || _screenSaverBlocksInput || _relayPairingLayer != null || !_gamepadWindowActive || !_gamepadWindowVisible ||
                     (_dialogOpen && !OwnsTvPanelNavigation) || _inputPaneVisible || IsNativeGamepadEditorActive) return false;
                 return _activeGamepad != null && _gamepadCount > 0;
             }
@@ -247,6 +247,7 @@ namespace BiliXbox
             {
                 var previousGamepad = _activeGamepad;
                 RefreshGamepadDevices();
+                ObserveScreenSaverGamepad();
                 if (!ReferenceEquals(previousGamepad, _activeGamepad))
                 {
                     _gamepadDirectionMapper.Reset();

@@ -17,11 +17,11 @@ namespace BiliXbox.Services
         private readonly HashSet<long> _libraryFolderIds = new HashSet<long>();
 
         public async Task<AccountLibraryPage> GetHistoryAsync(string cursor = "",
-            CancellationToken ct = default(CancellationToken))
+            CancellationToken ct = default(CancellationToken), bool liveOnly = false)
         {
             long owner = RequireLibraryAccount();
             var position = ParseHistoryCursor(cursor);
-            var data = RequireData(await GetJsonAsync(Api + "/x/web-interface/history/cursor?ps=30&type=all&max="
+            var data = RequireData(await GetJsonAsync(Api + "/x/web-interface/history/cursor?ps=30&type=" + (liveOnly ? "live" : "all") + "&max="
                 + Invariant(Number(position, "max")) + "&view_at=" + Invariant(Number(position, "view_at"))
                 + "&business=" + Uri.EscapeDataString(Str(position, "business")), ct));
             EnsureLibraryAccount(owner, ct);
@@ -389,6 +389,7 @@ namespace BiliXbox.Services
                 var history = row["history"] as JObject;
                 string business = Str(history, "business");
                 if (history == null || business.Length == 0) throw LibraryFormatError("历史记录");
+                if (business == "live") { items.Add(MapHistoryLive(row, history)); continue; }
                 if (business != "archive" && business != "pgc") { ++skipped; continue; }
                 long episode = Number(history, "epid"), aid = Number(history, "oid"), viewed = Number(row, "view_at");
                 string bvid = Str(history, "bvid");
@@ -419,7 +420,23 @@ namespace BiliXbox.Services
                 next = valid.ToString(Newtonsoft.Json.Formatting.None);
             }
             return new AccountLibraryPage { Items = items, HasMore = more, NextCursor = next,
-                Notice = skipped > 0 ? "本页的直播、专栏等非视频记录暂不支持播放，可继续加载后续历史。" : "" };
+                Notice = skipped > 0 ? "本页的专栏等非视频记录暂不支持播放，可继续加载后续历史。" : "" };
+        }
+
+        private static AccountLibraryItem MapHistoryLive(JToken row, JObject history)
+        {
+            long room = Number(history, "oid"), viewed = Number(row, "view_at");
+            string cover = Str(row, "cover");
+            if (cover.Length == 0) cover = Str(row, "user_cover");
+            string state = Number(row, "live_status") == 1 ? "直播中" : "未开播";
+            return new AccountLibraryItem
+            {
+                Key = "live:" + Invariant(room) + ":" + Invariant(viewed), RoomId = room,
+                Title = PlainText(Str(row, "title")), CoverUrl = ImageUrl(cover),
+                Owner = Str(row, "author_name"), OwnerMid = Number(row, "author_mid"), OwnerAvatarUrl = ImageUrl(Str(row, "author_face")),
+                PlayText = FormatDate(viewed), DurationText = state, BadgeText = state,
+                IsPlayable = room > 0, UnavailableReason = room > 0 ? "" : "此直播记录未提供房间号。"
+            };
         }
 
         private static AccountLibraryItem MapFollowedSeason(JToken item, bool drama)

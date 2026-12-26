@@ -63,8 +63,11 @@ namespace BiliXbox
             };
             LiveHub.PlaybackChanged += (sender, args) =>
             {
-                if (!_disposed && _liveVisible) ApplyLiveSectionSurface();
+                if (_disposed || !_liveVisible) return;
+                ApplyLiveSectionSurface();
+                QueueLiveReturnToLibrary();
             };
+            LiveHub.WatchedRoomReported += () => { if (!_disposed) AccountLibrary.InvalidateHistoryContent(); };
             UpdateSectionButtons();
         }
 
@@ -252,7 +255,7 @@ namespace BiliXbox
         private void HideLiveSection()
         {
             Cancel(ref _liveCts);
-            _liveVisible = false;
+            _liveVisible = _liveReturnsToLibrary = false;
             LiveHub.StopRequests(); LiveHub.Visibility = Visibility.Collapsed;
         }
 

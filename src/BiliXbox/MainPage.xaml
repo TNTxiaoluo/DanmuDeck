@@ -218,8 +218,6 @@
             <TextBlock x:Name="PausedTabNextKeyText" FontSize="15" Foreground="{ThemeResource ThB77FFFFFF}" VerticalAlignment="Center" Margin="4,0,0,0" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-            <Button x:Name="PausedOrderButton" Content="顺序播放" Click="PausedOrder_Click" Visibility="Collapsed" />
-            <Button x:Name="PausedLoopButton" Content="循环：关" Click="PausedLoop_Click" Visibility="Collapsed" />
             <Button x:Name="PausedRecommendationRefresh" Content="刷新" Click="RefreshPausedRecommendations_Click" />
             <Button x:Name="PausedRecommendationClose" Content="返回视频" Click="ClosePausedRecommendations_Click" />
           </StackPanel>
@@ -450,5 +448,6 @@
   </Viewbox>
   <!-- Optional dimming of the light interface; hidden while video plays. -->
   <Rectangle x:Name="InterfaceDimLayer" Fill="Black" IsHitTestVisible="False" Visibility="Collapsed" />
+  <controls:ScreenSaverView x:Name="ScreenSaver" Visibility="Collapsed" />
   </Grid>
 </Page>

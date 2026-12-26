@@ -239,43 +239,19 @@ namespace BiliXbox
             return true;
         }
 
-        // 顺序 / 随机 applies to list playback only: 合集, 收藏夹 and 稍后再看.
-        private bool CurrentListSupportsShuffle => _playingEpisodeItem == null && _video != null
-            && (LibraryPlaylistActive || PlaybackEpisodeList.InCollection(_video));
-
-        private void UpdatePausedOrderButton()
+        // 列表随机播放 applies to 合集, 收藏夹 and 稍后再看 (播放设置).
+        private void ToggleListShuffle()
         {
-            bool season = _playingEpisodeItem != null && _pausedSeason != null && _pausedSeason.Episodes.Count > 1;
-            bool visible = _pausedRecommendationsVisible && _pausedTab == PausedCollectionTab && _pausedHasCollection && (CurrentListSupportsShuffle || season);
-            PausedOrderButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            PausedLoopButton.Visibility = _pausedRecommendationsVisible && _pausedTab == PausedCollectionTab && _pausedHasCollection
-                ? Visibility.Visible : Visibility.Collapsed;
-            PausedLoopButton.Content = LoopButtonText;
-            PausedOrderButton.Content = season ? (_episodesDescending ? "倒序" : "正序") : _listOrder.Shuffle ? "随机播放" : "顺序播放";
-        }
-
-        private void TogglePausedOrder()
-        {
-            if (_playingEpisodeItem != null)
-            {
-                // Bangumi / film: switch the episode order and keep focus here.
-                ToggleEpisodeOrder();
-                RefreshPausedSeasonPanel(false);
-                UpdatePausedOrderButton();
-                PausedOrderButton.Focus(Windows.UI.Xaml.FocusState.Keyboard);
-                return;
-            }
             _listOrder.Shuffle = !_listOrder.Shuffle;
             ApplicationData.Current.LocalSettings.Values["listShuffle"] = _listOrder.Shuffle;
-            UpdatePausedOrderButton();
-            SetStatus(_listOrder.Shuffle ? "列表随机播放：本轮不重复" : "列表顺序播放");
+            UpdateExperienceButtons();
         }
 
         // 连续播放 and 列表循环 both move on through 分 P, 合集, lists and episodes.
         private bool ContinuesList => _endMode == VideoEndMode.NextPart || _endMode == VideoEndMode.ListLoop;
 
-        private string EndModeText => _endMode == VideoEndMode.Stop ? "播完停止" : _endMode == VideoEndMode.NextPart ? "连续播放分 P / 合集 / 剧集"
-            : _endMode == VideoEndMode.ListLoop ? "列表循环（播完最后一个回到第一个）" : "单个视频循环";
+        private string EndModeText => _endMode == VideoEndMode.Stop ? "关（播完停止）" : _endMode == VideoEndMode.NextPart ? "关（连续播放下一个）"
+            : _endMode == VideoEndMode.ListLoop ? "列表循环" : "单个视频循环";
 
         private void SetEndMode(VideoEndMode mode)
         {
@@ -283,21 +259,6 @@ namespace BiliXbox
             ApplicationData.Current.LocalSettings.Values["videoEndMode"] = ((int)mode).ToString();
             UpdateExperienceButtons();
         }
-
-        // 循环: 关 → 列表循环 → 单个循环 → 关. The same value as 播放设置's 播放结束.
-        private void TogglePausedLoop()
-        {
-            SetEndMode(_endMode == VideoEndMode.ListLoop ? VideoEndMode.Loop
-                : _endMode == VideoEndMode.Loop ? VideoEndMode.NextPart : VideoEndMode.ListLoop);
-            UpdatePausedOrderButton();
-            SetStatus("播放结束：" + EndModeText);
-        }
-
-        private string LoopButtonText => _endMode == VideoEndMode.ListLoop ? "列表循环" : _endMode == VideoEndMode.Loop ? "单个循环" : "循环：关";
-
-        private void PausedLoop_Click(object sender, RoutedEventArgs args) { if (!IgnorePlayerClick()) TogglePausedLoop(); }
-
-        private void PausedOrder_Click(object sender, RoutedEventArgs args) { if (!IgnorePlayerClick()) TogglePausedOrder(); }
 
         // The list page loads the next favorites / 稍后再看 page when focus nears its end.
         private async void ExtendPausedLibraryEntries(int focusedIndex)
