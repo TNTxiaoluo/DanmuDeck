@@ -45,17 +45,20 @@ namespace BiliXbox.Controls
             string again = shuffle.Next("k", all, current, true);
             Check(again != null && again != current, "List loop reshuffles a new round after the last entry");
             var large = Enumerable.Range(0, 60).Select(i => "v" + i).ToArray();
+            var firstPicks = new HashSet<string>();
+            for (int seed = 0; seed < 2000; ++seed)
+                firstPicks.Add(new PlaylistOrder(new Random(seed)) { Shuffle = true }.Next("w", large, "v30"));
+            Check(firstPicks.Count == 59 && !firstPicks.Contains("v30"), "Every other entry, near or far, can be drawn");
             for (int seed = 0; seed < 20; ++seed)
             {
                 var wide = new PlaylistOrder(new Random(seed)) { Shuffle = true };
-                string playing = "v30"; var round = new List<string> { playing }; int near = 0;
+                string playing = "v30"; var round = new List<string> { playing };
                 for (int i = 0; i < 59; ++i)
                 {
                     string next = wide.Next("w", large, playing);
-                    if (i < 40 && Math.Abs(Array.IndexOf(large, next) - Array.IndexOf(large, playing)) <= 3) ++near;
                     round.Add(next); playing = next;
                 }
-                Check(near == 0 && round.Distinct().Count() == 60, "Neighbours are avoided while others remain, and a round still plays every entry once");
+                Check(round.Distinct().Count() == 60, "A round plays every entry once");
             }
             shuffle.Shuffle = false;
             Check(shuffle.Next("k", all, "p3") == "p4", "Switching back to sequential keeps the playing entry");
