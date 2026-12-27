@@ -165,9 +165,11 @@ namespace BiliXbox.Controls
                     .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToArray(), roomId, owner.Token);
                 if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
                 // AAC-LC 7.1 live audio exceeds the 6 channels the system AAC
-                // decoder supports. FFmpegInteropX decodes it itself; the native
-                // adaptive path below remains the fallback.
-                if (!_sdrFfmpegUnavailable
+                // decoder supports. Only those rooms use FFmpegInteropX; every
+                // other room keeps the native adaptive path below, which also
+                // remains the fallback.
+                if (!_sdrFfmpegUnavailable && await NeedsFfmpegAudioAsync(candidates, roomId, owner.Token)
+                    && RoomCurrent(roomGeneration) && attempt == _playGeneration
                     && await AttachFfmpegSdrAsync(playback, candidates, roomId, roomGeneration, attempt, hdrNotice, owner.Token)) return;
                 if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
                 Exception failure = null; bool attached = false;
