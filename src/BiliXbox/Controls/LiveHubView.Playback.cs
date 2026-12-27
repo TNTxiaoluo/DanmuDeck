@@ -5,6 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using BiliXbox.Models;
 using BiliXbox.Services;
+using FFmpegInteropX;
+using Windows.Foundation.Collections;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Media.Streaming.Adaptive;
@@ -20,6 +22,9 @@ namespace BiliXbox.Controls
     {
         private MediaPlayer _player;
         private MediaSource _liveMediaSource;
+        // FFmpeg rejected the SDR live stream for this room; stay on the
+        // native adaptive pipeline until the room is left.
+        private bool _sdrFfmpegUnavailable;
         private AdaptiveMediaSource _adaptive;
         private HttpClient _playHttp;
         private CancellationTokenSource _playCts;
@@ -32,10 +37,18 @@ namespace BiliXbox.Controls
         private readonly LiveMessageQueue<QueuedLiveMessage> _queuedMessages = new LiveMessageQueue<QueuedLiveMessage>();
         private readonly LivePlaybackWatchdog _watchdog = new LivePlaybackWatchdog();
         private bool _liveReloadInFlight;
+        // Rotating HDR decoder modes (and the SDR fallback after them) runs
+        // without a player for a while. The watchdog must not read that gap
+        // as a lost player: its reload would restart LoadPlaybackAsync and
+        // reset the mode rotation back to the first HDR transport.
+        private int _hdrSwitchDepth;
+        private bool HdrSwitching => _hdrSwitchDepth > 0;
+        private void BeginHdrSwitch() { ++_hdrSwitchDepth; }
+        private void EndHdrSwitch() { if (_hdrSwitchDepth > 0) --_hdrSwitchDepth; }
 
         private async void ReloadLiveSource(string reason)
         {
-            if (_liveReloadInFlight || !IsPlayingRoom || _room == null) return;
+            if (_liveReloadInFlight || HdrSwitching || !IsPlayingRoom || _room == null) return;
             int generation = _roomGeneration;
             int quality = _playback?.QualityId > 0 ? _playback.QualityId : 10000;
             bool hdr = _playback?.IsHdr == true;
@@ -109,20 +122,53 @@ namespace BiliXbox.Controls
                 string hdrNotice = "";
                 if (playback.IsHdr)
                 {
-                    _watchNotice.Text = "正在连接 HDR 直播视频…";
+                    BeginHdrSwitch();
+                    try
+                    {
+                        _watchNotice.Text = "正在连接 HDR 直播视频…";
+                        _hdrMode = 0;
+                        _hdrFailure = "";
+                        _hdrFatal = false;
+                        var hdrCandidates = new[] { playback.Url }.Concat(playback.BackupUrls ?? Array.Empty<string>())
+                            .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToArray();
+                        bool attachedHdr = false;
+                        while (!attachedHdr && _hdrMode < HdrModeCount)
+                        {
+                            attachedHdr = await AttachHdrAsync(playback, hdrCandidates, roomId, roomGeneration, attempt, owner.Token);
+                            if (attachedHdr || !RoomCurrent(roomGeneration) || attempt != _playGeneration) break;
+                            if (_hdrFatal || _hdrMode + 1 >= HdrModeCount) break;
+                            ++_hdrMode;
+                            _hdrFailure = "";
+                            RecordLive("hdr-mode-retry mode=" + CurrentHdrModeName + " from=attach");
+                        }
+                        if (attachedHdr) return;
+                        if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
+                        // HDR could not start: release the failed attempt, return
+                        // the HDMI output to normal, then keep watching in SDR.
+                        DisposeMedia();
+                        hdrNotice = "HDR 播放失败" + (string.IsNullOrWhiteSpace(_hdrFailure) ? "" : "（" + _hdrFailure + "）") + "，已改用 SDR。";
+                        _hdrFailure = "";
+                        playback = await _api.GetLivePlaybackAsync(roomId, quality, owner.Token);
+                        if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
+                    }
+                    finally { EndHdrSwitch(); }
+                }
+                else if (!string.IsNullOrWhiteSpace(_hdrFailure))
+                {
+                    // An asynchronous HDR attempt exhausted its decoder modes;
+                    // report why and continue with the SDR stream.
+                    hdrNotice = "HDR 播放失败（" + _hdrFailure + "），已改用 SDR。";
                     _hdrFailure = "";
-                    var hdrCandidates = new[] { playback.Url }.Concat(playback.BackupUrls ?? Array.Empty<string>())
-                        .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToArray();
-                    if (await AttachHdrAsync(playback, hdrCandidates, roomId, roomGeneration, attempt, owner.Token)) return;
-                    if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
-                    // HDR could not start: keep watching in SDR.
-                    hdrNotice = "HDR 播放失败" + (string.IsNullOrWhiteSpace(_hdrFailure) ? "" : "（" + _hdrFailure + "）") + "，已改用 SDR。";
-                    playback = await _api.GetLivePlaybackAsync(roomId, quality, owner.Token);
-                    if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
                 }
                 _watchNotice.Text = "正在连接直播视频…";
                 var candidates = await RankLiveCandidatesAsync(new[] { playback.Url }.Concat(playback.BackupUrls ?? Array.Empty<string>())
                     .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().ToArray(), roomId, owner.Token);
+                if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
+                // AAC-LC 7.1 live audio exceeds the 6 channels the system AAC
+                // decoder supports. FFmpegInteropX decodes it itself; the native
+                // adaptive path below remains the fallback.
+                if (!_sdrFfmpegUnavailable
+                    && await AttachFfmpegSdrAsync(playback, candidates, roomId, roomGeneration, attempt, hdrNotice, owner.Token)) return;
                 if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return;
                 Exception failure = null; bool attached = false;
                 foreach (string address in candidates)
@@ -194,6 +240,132 @@ namespace BiliXbox.Controls
             catch (OperationCanceledException) { }
             catch (Exception ex) { if (RoomCurrent(roomGeneration) && attempt == _playGeneration) { SetBuffering(false); _watchNotice.Text = Friendly(ex); } }
             finally { if (RoomCurrent(roomGeneration) && attempt == _playGeneration) _qualityButton.IsEnabled = true; }
+        }
+
+        // Live rooms can broadcast AAC-LC 7.1 (8 channels). The Windows AAC
+        // decoder decodes at most 6 channels, so the adaptive pipeline plays
+        // such rooms as silent video. FFmpegInteropX decodes the stream with
+        // FFmpeg (and downmixes to stereo); the adaptive source stays as the
+        // fallback when FFmpeg cannot open the stream or the media pipeline
+        // rejects it.
+        private async Task<bool> AttachFfmpegSdrAsync(LivePlayback playback, System.Collections.Generic.IList<string> candidates, long roomId,
+            int roomGeneration, int attempt, string notice, CancellationToken token)
+        {
+            foreach (string address in candidates)
+            {
+                token.ThrowIfCancellationRequested();
+                Uri uri;
+                if (!Uri.TryCreate(address, UriKind.Absolute, out uri) || (uri.Scheme != "https" && uri.Scheme != "http")) continue;
+                FFmpegMediaSource ffmpeg = null; MediaPlayer player = null; MediaPlaybackItem item = null; bool adopted = false;
+                try
+                {
+                    ffmpeg = await OpenLiveFfmpegAsync(address, roomId, token);
+                    if (!RoomCurrent(roomGeneration) || attempt != _playGeneration) return true;
+                    var audio = ffmpeg.CurrentAudioStream;
+                    item = ffmpeg.CreateMediaPlaybackItem();
+                    player = new MediaPlayer { AutoPlay = false };
+                    player.MediaOpened += LiveMediaOpened;
+                    player.MediaFailed += LiveMediaFailed;
+                    player.PlaybackSession.PlaybackStateChanged += LivePlaybackStateChanged;
+                    DisposeMedia();
+                    _liveFfmpeg = ffmpeg; _liveFfmpegItem = item; ffmpeg = null; item = null;
+                    _player = player; player = null; _playback = playback; adopted = true;
+                    var now = DateTimeOffset.UtcNow;
+                    var expires = LivePlaybackWatchdog.ParseExpiry(address);
+                    _watchdog.Attach(now, expires);
+                    RecordLive("fmpeg-source-attached expiresInMin=" + (expires.HasValue
+                        ? (expires.Value - now).TotalMinutes.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "unknown")
+                        + " refreshInMin=" + (_watchdog.RefreshAt - now).TotalMinutes.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                        + " host=" + uri.Host);
+                    RecordLive("fmpeg-audio codec=" + (audio != null ? audio.CodecName : "-")
+                        + " channels=" + (audio != null ? audio.Channels : 0)
+                        + " rate=" + (audio != null ? audio.SampleRate : 0));
+                    _currentLiveHost = uri.Host; ApplyLiveVolume(_player);
+                    _surface.SetMediaPlayer(_player); _player.Source = _liveFfmpegItem;
+                    _qualityButton.Content = string.IsNullOrWhiteSpace(playback.QualityLabel) ? "画质" : playback.QualityLabel;
+                    if (_wantsPlay) _player.Play();
+                    _watchNotice.Text = notice.Length > 0 ? notice : "正在缓冲直播视频…";
+                    return true;
+                }
+                catch (OperationCanceledException)
+                {
+                    if (adopted) DisposeMedia();
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    if (adopted) DisposeMedia();
+                    RecordLive("fmpeg-source-failed", ex);
+                }
+                finally
+                {
+                    if (!adopted)
+                    {
+                        if (player != null)
+                        {
+                            player.MediaOpened -= LiveMediaOpened;
+                            player.MediaFailed -= LiveMediaFailed;
+                            player.PlaybackSession.PlaybackStateChanged -= LivePlaybackStateChanged;
+                            try { player.Source = null; } catch (Exception) { }
+                            try { player.Dispose(); } catch (Exception) { }
+                        }
+                        try { ffmpeg?.Dispose(); } catch (Exception) { }
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static async Task<FFmpegMediaSource> OpenLiveFfmpegAsync(string address, long roomId, CancellationToken token)
+        {
+            var operation = FFmpegMediaSource.CreateFromUriAsync(address, BuildLiveFfmpegConfig(roomId));
+            return await LiveSourceConnectionGate.ConnectAsync(operation.AsTask(), token, TimeSpan.FromSeconds(12),
+                () => operation.Cancel(), late => late?.Dispose());
+        }
+
+        private static MediaSourceConfig BuildLiveFfmpegConfig(long roomId)
+        {
+            var config = new MediaSourceConfig();
+            // Decode AAC with FFmpeg instead of the system decoder (which
+            // caps at 6 channels) and downmix multichannel audio to stereo.
+            config.Audio.SystemDecoderAAC = false;
+            config.Audio.DownmixAudioStreamsToStereo = true;
+            var options = config.FFmpegOptions ?? (config.FFmpegOptions = new PropertySet());
+            options["headers"] = "Referer: https://live.bilibili.com/" + roomId + "\r\n";
+            options["user_agent"] = BilibiliClient.UserAgent;
+            options["reconnect"] = "1";
+            options["reconnect_streamed"] = "1";
+            options["reconnect_on_network_error"] = "1";
+            return config;
+        }
+
+        // Assigns a ready MediaPlaybackItem and waits for MediaOpened or
+        // MediaFailed, so callers can tell a rejected pipeline from a good one
+        // before taking ownership.
+        private static async Task<bool> OpenFfmpegPlayerAsync(MediaPlayer player, MediaPlaybackItem item, CancellationToken token)
+        {
+            var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Windows.Foundation.TypedEventHandler<MediaPlayer, object> opened = (s, e) => finished.TrySetResult(true);
+            Windows.Foundation.TypedEventHandler<MediaPlayer, MediaPlayerFailedEventArgs> failed = (s, e) => finished.TrySetResult(false);
+            player.MediaOpened += opened;
+            player.MediaFailed += failed;
+            try
+            {
+                player.Source = item;
+                using (token.Register(() => finished.TrySetResult(false)))
+                {
+                    var timeout = Task.Delay(TimeSpan.FromSeconds(12));
+                    if (await Task.WhenAny(finished.Task, timeout).ConfigureAwait(false) != finished.Task)
+                        return false;
+                }
+                token.ThrowIfCancellationRequested();
+                return finished.Task.Result;
+            }
+            finally
+            {
+                player.MediaOpened -= opened;
+                player.MediaFailed -= failed;
+            }
         }
 
         private async Task ConnectChatAsync(int generation)
@@ -324,7 +496,7 @@ namespace BiliXbox.Controls
             if (_room == null || !_room.IsLive) return;
             double position = 0; bool hasPlayer = _player != null;
             try { if (hasPlayer) position = _player.PlaybackSession.Position.TotalSeconds; } catch (Exception) { hasPlayer = false; }
-            string reason = _watchdog.Sample(DateTimeOffset.UtcNow, _wantsPlay, _liveReloadInFlight, hasPlayer, playing, position);
+            string reason = _watchdog.Sample(DateTimeOffset.UtcNow, _wantsPlay, _liveReloadInFlight || HdrSwitching, hasPlayer, playing, position);
             if (reason == null) return;
             if (reason != "expiry") _watchNotice.Text = "直播画面停住了，正在自动重新连接…";
             ReloadLiveSource(reason);
@@ -333,8 +505,24 @@ namespace BiliXbox.Controls
         { _loading.IsActive = value; ((FrameworkElement)_loading.Tag).Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
         private void WakeChrome() { if (!IsPlayingRoom) return; _lastActivity = DateTimeOffset.UtcNow; _chrome.Visibility = Visibility.Visible; }
         private void TogglePlayback()
-        { if (_player == null) return; WakeChrome(); try { _wantsPlay = _player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing; if (_wantsPlay) _player.Play(); else _player.Pause(); }
-            catch (Exception ex) { RecordLive("play-pause-failed", ex); DisposeMedia(); SetBuffering(false); _watchNotice.Text = "直播播放器已停止，可在画质面板重新加载。"; } }
+        {
+            if (_player == null) return;
+            WakeChrome();
+            try
+            {
+                _wantsPlay = _player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing;
+                if (_wantsPlay) _player.Play(); else _player.Pause();
+            }
+            catch (Exception ex) { RecordLive("play-pause-failed", ex); DisposeMedia(); SetBuffering(false); _watchNotice.Text = "直播播放器已停止，可在画质面板重新加载。"; return; }
+            // HDR 7.1 rooms play their sound through a second FFmpeg player;
+            // keep it in step with the picture.
+            var audio = _liveAudio;
+            if (audio != null)
+            {
+                try { if (_wantsPlay) audio.Play(); else audio.Pause(); }
+                catch (Exception ex) { RecordLive("audio-play-pause-failed", ex); }
+            }
+        }
         private void ToggleDanmaku()
         {
             _danmaku = !_danmaku;
@@ -378,7 +566,37 @@ namespace BiliXbox.Controls
             Queue(generation, () =>
             {
                 if (!ReferenceEquals(sender, _player)) return;
-                RecordLive("media-failed", args.ExtendedErrorCode); SetBuffering(false); DisposeMedia(); _play.Content = "播放";
+                var error = args.ExtendedErrorCode;
+                RecordLive("media-failed", error);
+                string message = (args.ErrorMessage ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+                if (message.Length > 160) message = message.Substring(0, 160);
+                PlaybackDiagnosticsLog.Record("live-media-failed-detail room=" + (_room?.Id ?? 0) + " generation=" + generation
+                    + " quality=" + (_playback?.QualityId ?? 0) + " error=" + args.Error
+                    + " hresult=" + (error?.HResult ?? 0).ToString("X8") + " message=" + message);
+                var failed = _playback;
+                if (failed != null && failed.IsHdr)
+                {
+                    // A rejected HDR media type is not fatal: switch to the next
+                    // decoder mode while keeping the HDMI HDR10 output, then fall
+                    // back to SDR after all modes failed.
+                    SetBuffering(true);
+                    _watchNotice.Text = "正在切换 HDR 直播解码方式…";
+                    var ignored = RetryHdrWithNextModeAsync(generation, failed, error);
+                    return;
+                }
+                if (failed != null && _liveFfmpeg != null)
+                {
+                    // FFmpeg rejected the SDR stream. Retry natively for this
+                    // room: the picture stays available even when the room's
+                    // 7.1 audio cannot be decoded by the system path.
+                    _sdrFfmpegUnavailable = true;
+                    int quality = failed.QualityId;
+                    RecordLive("fmpeg-source-fallback");
+                    DisposeMedia();
+                    var ignored = LoadPlaybackAsync(quality, generation, false);
+                    return;
+                }
+                SetBuffering(false); DisposeMedia(); _play.Content = "播放";
                 _watchNotice.Text = "直播播放失败，可打开画质面板重新加载。";
             });
         }
@@ -406,6 +624,7 @@ namespace BiliXbox.Controls
             _sending = false; _giftBusy = false; _send.IsEnabled = true;
             LiveResourceCleanup.Run(ex => RecordLive("cancel-failed", ex), () => Cancel(ref _roomCts), () => Cancel(ref _playCts), StopChatConnection);
             _queuedMessages.Clear();
+            _sdrFfmpegUnavailable = false;
             _tick.Stop(); DisposeMedia(); _watchdog.Reset(); _liveClock.Reset(); _overlay.Reset(); _overlay.Load(Array.Empty<DanmakuItem>());
             _room = null; _playback = null; _quote = null; _selectedGift = null; _pane = Pane.None; _editing = false; ResetChatScroll();
             _drawer.Visibility = Visibility.Collapsed; _watch.Visibility = Visibility.Collapsed; _browse.Visibility = Visibility.Visible;

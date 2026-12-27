@@ -198,6 +198,9 @@ jobs:
       - name: Test section switching and cached viewport restoration
         shell: pwsh
         run: ./tools/Test-LiveNavigation.ps1
+      - name: Test live HLS fMP4 playlist parsing and stream buffer
+        shell: pwsh
+        run: ./tools/Test-LiveFmp4.ps1
       - name: Test focus scale and wide-card expansion bounds
         shell: pwsh
         run: ./tools/Test-TvFocusGeometry.ps1

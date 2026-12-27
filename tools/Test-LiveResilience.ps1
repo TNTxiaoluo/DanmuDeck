@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $production = [IO.File]::ReadAllText((Join-Path $root 'src/BiliXbox/Controls/LiveHubView.Playback.cs'))
-$start = $production.IndexOf('private void DisposeMedia()', [StringComparison]::Ordinal)
+$start = $production.IndexOf('private void DisposeMedia(', [StringComparison]::Ordinal)
 if ($start -lt 0) { throw 'Live media cleanup missing.' }
 $brace = $production.IndexOf('{', $start); $depth = 0; $end = $brace
 for (; $end -lt $production.Length; $end++) {

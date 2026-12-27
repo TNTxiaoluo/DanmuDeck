@@ -128,12 +128,17 @@ namespace BiliXbox.Controls
             try
             {
                 var session = _player.PlaybackSession;
+                if (!session.CanSeek) return;
                 var ranges = session.GetSeekableRanges();
                 if (ranges == null || ranges.Count == 0) return;
                 var end = ranges[ranges.Count - 1].End;
+                // A live stream whose end is unknown reports TimeSpan.MaxValue;
+                // there is no real edge to seek to in that case.
+                if (end <= TimeSpan.Zero || end.TotalSeconds > 6 * 3600) return;
                 double lag = (end - session.Position).TotalSeconds;
-                if (lag <= MaximumEdgeLagSeconds) return;
+                if (double.IsNaN(lag) || double.IsInfinity(lag) || lag <= MaximumEdgeLagSeconds) return;
                 var target = end - TimeSpan.FromSeconds(EdgeTargetSeconds);
+                if (target <= TimeSpan.Zero) return;
                 RecordLive("edge-catch-up lagSec=" + lag.ToString("0.0", CultureInfo.InvariantCulture));
                 session.Position = target;
             }
@@ -156,9 +161,18 @@ namespace BiliXbox.Controls
         private void ApplyLiveVolume(MediaPlayer player)
         {
             LoadLiveVolume();
+            // With a 7.1 audio sidecar playing, the picture player stays muted
+            // and the sidecar carries the saved live volume.
+            bool sidecar = _liveAudio != null;
             if (player != null)
             {
-                try { player.Volume = _liveVolume; player.IsMuted = _liveMuted; }
+                try { player.Volume = _liveVolume; player.IsMuted = _liveMuted || (sidecar && !ReferenceEquals(player, _liveAudio)); }
+                catch (Exception ex) { RecordLive("volume-failed", ex); }
+            }
+            var audio = _liveAudio;
+            if (audio != null)
+            {
+                try { audio.Volume = _liveVolume; audio.IsMuted = _liveMuted; }
                 catch (Exception ex) { RecordLive("volume-failed", ex); }
             }
             if (_volumeButton != null) _volumeButton.Content = VolumeLabel();
