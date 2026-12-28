@@ -461,4 +461,185 @@ namespace BiliXbox.LiveFmp4Tests
             return result;
         }
     }
+
+    // Offline checks for LiveFmp4InbandPatcher: keyframe segments can repeat
+    // the full-range SPS in-band, which overrides the patched hvcC entry.
+    public static class InbandTests
+    {
+        private static int checks;
+
+        // The 51-byte HEVC Main10 SPS from the 1920x1080 HDR10 live variant.
+        private static readonly byte[] Sps =
+        {
+            0x42, 0x01, 0x01, 0x02, 0x20, 0x00, 0x00, 0x03, 0x00, 0xB0, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03,
+            0x00, 0x7B, 0xA0, 0x03, 0xC0, 0x80, 0x11, 0x07, 0xCA, 0xDC, 0xB9, 0x24, 0x29, 0x59, 0x2E, 0x3F,
+            0xF0, 0x00, 0x10, 0x00, 0x16, 0xE1, 0x22, 0x01, 0x20, 0x80, 0x00, 0x00, 0x03, 0x00, 0x80, 0x00,
+            0x01, 0xE6, 0x20
+        };
+
+        private static void Check(bool value, string reason)
+        {
+            ++checks;
+            if (!value) throw new Exception(reason);
+        }
+
+        public static string Run()
+        {
+            string note;
+            var patcher = new LiveFmp4InbandPatcher();
+
+            // A video sample carrying AUD + full-range SPS + PPS in one
+            // keyframe fragment.
+            byte[] segment = Segment(true);
+            byte[] before = (byte[])segment.Clone();
+            int spsOffset = Find(segment, Sps);
+            Check(spsOffset > 0, "test fragment carries the SPS in-band");
+            byte[] result = patcher.Patch(segment, out note);
+            Check(ReferenceEquals(result, segment), "in-band patch rewrites the segment in place");
+            Check(note == "sps=1 patched=1", "one in-band SPS is reported as patched");
+            Check(result.Length == before.Length, "in-band patch keeps the segment length");
+            int diffs = 0;
+            for (int i = 0; i < result.Length; ++i) if (result[i] != before[i]) ++diffs;
+            Check(diffs == 1, "in-band patch changes only the range bit");
+            bool limited;
+            byte[] patchedNal = new byte[Sps.Length];
+            Buffer.BlockCopy(result, spsOffset, patchedNal, 0, Sps.Length);
+            Check(LiveFmp4InitPatcher.PatchSpsNal(patchedNal, out limited) == null && limited,
+                "patched in-band SPS is limited range");
+
+            byte[] afterFirst = (byte[])result.Clone();
+            byte[] again = patcher.Patch(result, out note);
+            Check(ReferenceEquals(again, result) && note == "sps=1 patched=0" && Same(afterFirst, result),
+                "a second pass finds the SPS limited and leaves it unchanged");
+
+            // Raw audio samples (no NAL length prefix) are left alone.
+            byte[] audio = AudioOnlySegment();
+            byte[] audioBefore = (byte[])audio.Clone();
+            byte[] audioOut = patcher.Patch(audio, out note);
+            Check(ReferenceEquals(audioOut, audio) && note == "" && Same(audioBefore, audio),
+                "non-HEVC samples are ignored");
+
+            // Segment without any in-band SPS.
+            byte[] noSps = Segment(false);
+            byte[] noSpsBefore = (byte[])noSps.Clone();
+            byte[] noSpsOut = patcher.Patch(noSps, out note);
+            Check(ReferenceEquals(noSpsOut, noSps) && note == "" && Same(noSpsBefore, noSps),
+                "fragments without in-band parameter sets are untouched");
+
+            // Truncated / malformed data is returned untouched.
+            byte[] truncated = new byte[24];
+            Buffer.BlockCopy(segment, 0, truncated, 0, truncated.Length);
+            byte[] truncatedBefore = (byte[])truncated.Clone();
+            byte[] truncatedOut = patcher.Patch(truncated, out note);
+            Check(ReferenceEquals(truncatedOut, truncated) && note == "inband-skipped"
+                && Same(truncatedBefore, truncated), "truncated fragments are reported as skipped");
+            Check(ReferenceEquals(patcher.Patch(null, out note), null) && note == "",
+                "null fragments are ignored");
+
+            return "PASS: " + checks + " live fMP4 in-band SPS patch checks (offline).";
+        }
+
+        private static bool Same(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; ++i) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        private static int Find(byte[] data, byte[] pattern)
+        {
+            for (int i = 0; i + pattern.Length <= data.Length; ++i)
+            {
+                bool match = true;
+                for (int j = 0; j < pattern.Length; ++j) if (data[i + j] != pattern[j]) { match = false; break; }
+                if (match) return i;
+            }
+            return -1;
+        }
+
+        // Builds a one-sample video fragment: moof/traf/tfhd/tfdt/trun + mdat
+        // holding AUD + (SPS) + PPS as 4-byte length-prefixed NAL units.
+        private static byte[] Segment(bool includeSps)
+        {
+            var sample = new MemoryStream();
+            WriteNal(sample, new byte[] { 0x46, 0x01, 0x50 });
+            if (includeSps) WriteNal(sample, Sps);
+            WriteNal(sample, new byte[] { 0x44, 0x01, 0xC0 });
+            byte[] sampleBytes = sample.ToArray();
+            byte[] moof = Moof(2, sampleBytes.Length, 0);
+            return Combine(moof, Box("mdat", sampleBytes));
+        }
+
+        // One audio-like sample whose bytes are not length-prefixed NALs.
+        private static byte[] AudioOnlySegment()
+        {
+            byte[] sampleBytes = new byte[] { 0x21, 0x10, 0x05, 0x00, 0x42, 0x01, 0x01, 0x02, 0x99 };
+            byte[] moof = Moof(1, sampleBytes.Length, 0);
+            return Combine(moof, Box("mdat", sampleBytes));
+        }
+
+        private static byte[] Moof(int trackId, int sampleSize, int unused)
+        {
+            // mdat payload starts right after moof(8+16+16+32+16) + mdat header.
+            // Compute moof size from a zero-offset placeholder first.
+            byte[] tfhd = Box("tfhd", new byte[]
+            {
+                0, 0x02, 0x00, 0x00, // default-base-is-moof
+                0, 0, 0, (byte)trackId
+            });
+            byte[] tfdt = Box("tfdt", new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 });
+            byte[] placeholder = Trun(0, sampleSize);
+            int moofSize = 8 + 8 + tfhd.Length + tfdt.Length + placeholder.Length;
+            int dataOffset = moofSize + 8;
+            byte[] traf = Box("traf", Combine(tfhd, tfdt, Trun(dataOffset, sampleSize)));
+            return Box("moof", traf);
+        }
+
+        private static byte[] Trun(int dataOffset, int sampleSize)
+        {
+            return Box("trun", new byte[]
+            {
+                0, 0x00, 0x02, 0x01, // data-offset + sample-size present
+                0, 0, 0, 1,          // sample_count
+                (byte)(dataOffset >> 24), (byte)(dataOffset >> 16), (byte)(dataOffset >> 8), (byte)dataOffset,
+                (byte)(sampleSize >> 24), (byte)(sampleSize >> 16), (byte)(sampleSize >> 8), (byte)sampleSize
+            });
+        }
+
+        private static void WriteNal(MemoryStream stream, byte[] nal)
+        {
+            stream.WriteByte((byte)(nal.Length >> 24)); stream.WriteByte((byte)(nal.Length >> 16));
+            stream.WriteByte((byte)(nal.Length >> 8)); stream.WriteByte((byte)nal.Length);
+            stream.Write(nal, 0, nal.Length);
+        }
+
+        private static void Write(MemoryStream stream, byte[] bytes)
+        {
+            stream.Write(bytes, 0, bytes.Length);
+        }
+
+        private static byte[] Combine(params byte[][] parts)
+        {
+            int length = 0;
+            for (int i = 0; i < parts.Length; ++i) length += parts[i].Length;
+            var result = new byte[length];
+            int at = 0;
+            for (int i = 0; i < parts.Length; ++i)
+            {
+                Buffer.BlockCopy(parts[i], 0, result, at, parts[i].Length);
+                at += parts[i].Length;
+            }
+            return result;
+        }
+
+        private static byte[] Box(string type, byte[] payload)
+        {
+            var result = new byte[8 + payload.Length];
+            result[0] = (byte)(result.Length >> 24); result[1] = (byte)(result.Length >> 16);
+            result[2] = (byte)(result.Length >> 8); result[3] = (byte)result.Length;
+            Encoding.ASCII.GetBytes(type, 0, 4, result, 4);
+            Buffer.BlockCopy(payload, 0, result, 8, payload.Length);
+            return result;
+        }
+    }
 }
