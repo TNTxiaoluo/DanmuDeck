@@ -3,15 +3,17 @@ namespace BiliXbox.Services
     using System;
     using System.Collections.Generic;
 
-    // Bilibili's HDR10 live variant is HEVC Main10 BT.2020 PQ with
-    // video_full_range_flag = 1 in the SPS. Windows has no full-range PQ
-    // colour space for the HDR output path (the DXGI G2084 spaces are studio
-    // range only), so on Xbox the native pipeline rejects the media type with
-    // MF_E_INVALIDMEDIATYPE. This rewriter clears that flag in the hvcC SPS
-    // (re-escaping the NAL) and adds a matching limited-range colr nclx box;
-    // the sample data itself is left untouched. Only HEVC initialization
-    // segments are modified, and any structural surprise returns the
-    // original segment so a stream is never broken by the patch.
+    /*
+    Bilibili's HDR10 live variant is HEVC Main10 BT.2020 PQ with
+    video_full_range_flag = 1 in the SPS. Windows has no full-range PQ
+    colour space for the HDR output path (the DXGI G2084 spaces are studio
+    range only), so on Xbox the native pipeline rejects the media type with
+    MF_E_INVALIDMEDIATYPE. This rewriter clears that flag in the hvcC SPS
+    (re-escaping the NAL) and adds a matching limited-range colr nclx box;
+    the sample data itself is left untouched. Only HEVC initialization
+    segments are modified, and any structural surprise returns the
+    original segment so a stream is never broken by the patch.
+    */
     internal static class LiveFmp4InitPatcher
     {
         private const int VisualSampleEntryFixedBytes = 78;
@@ -266,22 +268,39 @@ namespace BiliXbox.Services
             return result;
         }
 
-        private static byte[] PatchSps(byte[] nal, PatchState state)
+        // Clears video_full_range_flag inside one SPS NAL. Returns null when
+        // the NAL is not a parseable full-range SPS; alreadyLimited reports a
+        // valid limited-range SPS that needed no change.
+        internal static byte[] PatchSpsNal(byte[] nal, out bool alreadyLimited)
         {
-            if (nal.Length < 5) return nal;
-            state.SpsSeen = true;
+            alreadyLimited = false;
+            if (nal == null || nal.Length < 5) return null;
             byte[] rbsp = Unescape(nal, 2, nal.Length - 2);
             int bitPos, value;
-            if (!TryParseVuiRange(rbsp, out bitPos, out value)) return nal;
-            if (value == 0) { state.LimitedSps = true; return nal; }
+            if (!TryParseVuiRange(rbsp, out bitPos, out value)) return null;
+            if (value == 0) { alreadyLimited = true; return null; }
             int rbspByte = bitPos >> 3;
-            if (rbspByte >= rbsp.Length) return nal;
+            if (rbspByte >= rbsp.Length) return null;
             rbsp[rbspByte] = (byte)(rbsp[rbspByte] & ~(1 << (7 - (bitPos & 7))));
             byte[] ebsp = Escape(rbsp);
             var result = new byte[2 + ebsp.Length];
             result[0] = nal[0];
             result[1] = nal[1];
             Buffer.BlockCopy(ebsp, 0, result, 2, ebsp.Length);
+            return result;
+        }
+
+        private static byte[] PatchSps(byte[] nal, PatchState state)
+        {
+            if (nal.Length < 5) return nal;
+            state.SpsSeen = true;
+            bool limited;
+            byte[] result = PatchSpsNal(nal, out limited);
+            if (result == null)
+            {
+                if (limited) state.LimitedSps = true;
+                return nal;
+            }
             state.Patched = true;
             state.LimitedSps = true;
             state.SpsBefore += nal.Length;
@@ -633,13 +652,15 @@ namespace BiliXbox.Services
         }
     }
 
-    // Live HLS fMP4 fragments carry the encoder's running decode time in
-    // tfdt (stream uptime, e.g. 740 s). The native MP4 pipeline starts a live
-    // stream at position 0 and renders nothing while its position is before
-    // the first sample, so each track's first appended fragment is rebased
-    // to zero and later fragments keep their relative timing. Only tfdt is
-    // rewritten, in place, before the fragment reaches the byte buffer; a
-    // segment that does not parse cleanly is left untouched.
+    /*
+    Live HLS fMP4 fragments carry the encoder's running decode time in
+    tfdt (stream uptime, e.g. 740 s). The native MP4 pipeline starts a live
+    stream at position 0 and renders nothing while its position is before
+    the first sample, so each track's first appended fragment is rebased
+    to zero and later fragments keep their relative timing. Only tfdt is
+    rewritten, in place, before the fragment reaches the byte buffer; a
+    segment that does not parse cleanly is left untouched.
+    */
     internal sealed class LiveFmp4Timeline
     {
         private sealed class PendingWrite
@@ -753,6 +774,179 @@ namespace BiliXbox.Services
                 offset += size;
             }
             if (offset != end) throw new FormatException("traf size mismatch");
+        }
+    }
+
+    /* 
+    Some live HDR encoders repeat the HEVC SPS in-band at the start of
+    keyframe samples. That SPS still carries video_full_range_flag = 1 and
+    overrides the rewritten hvcC entry, so the native decoder rejects the
+    stream again (0xC00D36B4). Fragments are scanned through their trun
+    sample table and each in-band SPS is rewritten in place; a patched SPS
+    whose length differs is skipped so moof sample sizes never go out of
+    sync.
+    */
+    internal sealed class LiveFmp4InbandPatcher
+    {
+        private sealed class PendingWrite
+        {
+            internal int Offset;
+            internal byte[] Bytes;
+        }
+
+        internal byte[] Patch(byte[] segment, out string note)
+        {
+            note = "";
+            if (segment == null || segment.Length < 16) return segment;
+            try
+            {
+                var writes = new List<PendingWrite>();
+                int seen = 0, skipped = 0;
+                int offset = 0, end = segment.Length;
+                while (offset + 8 <= end)
+                {
+                    int size, header;
+                    string type = LiveFmp4InitPatcher.ReadBoxHeader(segment, offset, end, out size, out header);
+                    if (type == "moof")
+                        WalkMoof(segment, offset, offset + header, offset + size, writes, ref seen, ref skipped);
+                    offset += size;
+                }
+                if (offset != end) throw new FormatException("segment size mismatch");
+                if (seen == 0) return segment;
+                for (int i = 0; i < writes.Count; ++i)
+                    Buffer.BlockCopy(writes[i].Bytes, 0, segment, writes[i].Offset, writes[i].Bytes.Length);
+                note = "sps=" + seen + " patched=" + writes.Count + (skipped > 0 ? " skipped=" + skipped : "");
+                return segment;
+            }
+            catch (Exception)
+            {
+                note = "inband-skipped";
+                return segment;
+            }
+        }
+
+        private static void WalkMoof(byte[] data, int moofStart, int start, int end,
+            List<PendingWrite> writes, ref int seen, ref int skipped)
+        {
+            int offset = start;
+            while (offset + 8 <= end)
+            {
+                int size, header;
+                string type = LiveFmp4InitPatcher.ReadBoxHeader(data, offset, end, out size, out header);
+                if (type == "traf")
+                    WalkTraf(data, moofStart, offset + header, offset + size, writes, ref seen, ref skipped);
+                offset += size;
+            }
+            if (offset != end) throw new FormatException("moof size mismatch");
+        }
+
+        private static void WalkTraf(byte[] data, int moofStart, int start, int end,
+            List<PendingWrite> writes, ref int seen, ref int skipped)
+        {
+            bool haveTfhd = false, baseIsMoof = true, haveDefaultSize = false;
+            long baseOffset = 0;
+            int defaultSize = 0;
+            int offset = start;
+            while (offset + 8 <= end)
+            {
+                int size, header;
+                string type = LiveFmp4InitPatcher.ReadBoxHeader(data, offset, end, out size, out header);
+                int body = offset + header, bodyEnd = offset + size;
+                if (type == "tfhd")
+                {
+                    if (body + 8 > bodyEnd) throw new FormatException("short tfhd");
+                    int flags = LiveFmp4InitPatcher.ReadUInt32(data, body) & 0xFFFFFF;
+                    int p = body + 8;
+                    haveTfhd = true; baseIsMoof = (flags & 0x20000) != 0; baseOffset = 0; haveDefaultSize = false;
+                    if ((flags & 0x1) != 0)
+                    {
+                        if (p + 8 > bodyEnd) throw new FormatException("short tfhd base");
+                        baseOffset = ((long)(uint)LiveFmp4InitPatcher.ReadUInt32(data, p) << 32)
+                            | (uint)LiveFmp4InitPatcher.ReadUInt32(data, p + 4);
+                        baseIsMoof = false; p += 8;
+                    }
+                    if ((flags & 0x2) != 0) p += 4;
+                    if ((flags & 0x8) != 0) p += 4;
+                    if ((flags & 0x10) != 0)
+                    {
+                        if (p + 4 > bodyEnd) throw new FormatException("short tfhd size");
+                        defaultSize = LiveFmp4InitPatcher.ReadUInt32(data, p);
+                        haveDefaultSize = true; p += 4;
+                    }
+                }
+                else if (type == "trun" && haveTfhd)
+                {
+                    if (body + 8 > bodyEnd) throw new FormatException("short trun");
+                    int flags = LiveFmp4InitPatcher.ReadUInt32(data, body) & 0xFFFFFF;
+                    int count = LiveFmp4InitPatcher.ReadUInt32(data, body + 4);
+                    if (count < 0 || count > 100000) throw new FormatException("trun count");
+                    int p = body + 8;
+                    if ((flags & 0x1) != 0)
+                    {
+                        if (p + 4 > bodyEnd) throw new FormatException("short trun offset");
+                        int dataOffset = LiveFmp4InitPatcher.ReadUInt32(data, p); p += 4;
+                        if ((flags & 0x4) != 0) p += 4;
+                        long at = (baseIsMoof ? moofStart : baseOffset) + dataOffset;
+                        for (int i = 0; i < count; ++i)
+                        {
+                            if ((flags & 0x100) != 0) p += 4;
+                            int sampleSize;
+                            if ((flags & 0x200) != 0)
+                            {
+                                if (p + 4 > bodyEnd) throw new FormatException("short trun size");
+                                sampleSize = LiveFmp4InitPatcher.ReadUInt32(data, p); p += 4;
+                            }
+                            else
+                            {
+                                if (!haveDefaultSize) throw new FormatException("trun has no sample size");
+                                sampleSize = defaultSize;
+                            }
+                            if ((flags & 0x400) != 0) p += 4;
+                            if ((flags & 0x800) != 0) p += 4;
+                            if (p > bodyEnd) throw new FormatException("trun overrun");
+                            if (sampleSize > 0) PatchSample(data, at, sampleSize, writes, ref seen, ref skipped);
+                            at += sampleSize;
+                        }
+                    }
+                }
+                offset += size;
+            }
+            if (offset != end) throw new FormatException("traf size mismatch");
+        }
+
+        private static void PatchSample(byte[] data, long sampleStart, int size,
+            List<PendingWrite> writes, ref int seen, ref int skipped)
+        {
+            if (sampleStart < 0 || sampleStart + size > data.Length) throw new FormatException("sample out of range");
+            int start = (int)sampleStart, end = start + size, q = start;
+            var local = new List<PendingWrite>();
+            while (q + 4 <= end)
+            {
+                int length = LiveFmp4InitPatcher.ReadUInt32(data, q);
+                // Only clean 4-byte length-prefixed NAL samples qualify; raw
+                // AAC samples fail this walk and stay untouched.
+                if (length <= 0 || length > end - q - 4) return;
+                int nalStart = q + 4;
+                int nalType = (data[nalStart] >> 1) & 0x3F;
+                if (nalType == 33)
+                {
+                    var nal = new byte[length];
+                    Buffer.BlockCopy(data, nalStart, nal, 0, length);
+                    bool alreadyLimited;
+                    byte[] patched = LiveFmp4InitPatcher.PatchSpsNal(nal, out alreadyLimited);
+                    if (patched != null || alreadyLimited) ++seen;
+                    if (patched != null)
+                    {
+                        if (patched.Length == length)
+                            local.Add(new PendingWrite { Offset = nalStart, Bytes = patched });
+                        else
+                            ++skipped;
+                    }
+                }
+                q = nalStart + length;
+            }
+            if (q != end) return;
+            writes.AddRange(local);
         }
     }
 }

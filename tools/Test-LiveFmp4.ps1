@@ -13,3 +13,4 @@ Add-Type -TypeDefinition $source -CompilerOptions '/langversion:7.3', '/nowarn:0
 [BiliXbox.LiveFmp4Tests.PatcherTests]::Run()
 [BiliXbox.LiveFmp4Tests.TimelineTests]::Run()
 [BiliXbox.LiveFmp4Tests.AudioLayoutTests]::Run()
+[BiliXbox.LiveFmp4Tests.InbandTests]::Run()

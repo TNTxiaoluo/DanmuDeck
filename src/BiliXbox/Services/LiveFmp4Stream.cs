@@ -199,6 +199,7 @@
 
             private readonly LiveFmp4Buffer _buffer = new LiveFmp4Buffer(RetainBytes);
             private readonly LiveFmp4Timeline _timeline = new LiveFmp4Timeline();
+            private readonly LiveFmp4InbandPatcher _inband = new LiveFmp4InbandPatcher();
             private readonly HttpBaseProtocolFilter _filter;
             private readonly HttpClient _http;
             private readonly CancellationTokenSource _lifetime;
@@ -333,10 +334,13 @@
                     if (bytes == null || bytes.Length == 0) throw new IOException("直播 HDR 分段为空。");
                     string timelineNote;
                     bytes = _timeline.Rebase(bytes, out timelineNote);
+                    string inbandNote;
+                    bytes = _inband.Patch(bytes, out inbandNote);
                     _buffer.Append(bytes);
                     _nextSequence = sequence + 1;
                     Report("live-fmp4-append seq=" + sequence + " bytes=" + bytes.Length + " size=" + _buffer.Size);
                     if (timelineNote.Length > 0) Report("live-fmp4-timeline " + timelineNote);
+                    if (inbandNote.Length > 0) Report("live-fmp4-inband " + inbandNote);
                 }
                 if (playlist.Ended && _nextSequence > last)
                 {
