@@ -15,7 +15,7 @@ namespace BiliXbox.Controls
 
         // True only when the room is known to send more channels than the system
         // AAC decoder supports. Unknown layouts stay on the native pipeline.
-        private async Task<bool> NeedsFfmpegAudioAsync(IReadOnlyList<string> candidates, long roomId, CancellationToken token)
+        public async Task<bool> NeedsFfmpegAudioAsync(IReadOnlyList<string> candidates, long roomId, CancellationToken token)
         {
             int channels = 0;
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
