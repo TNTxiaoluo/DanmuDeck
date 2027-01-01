@@ -758,7 +758,7 @@ namespace BiliXbox
                 _playbackIsPreview = previewOnly;
                 _audioOnlyPlayback = audioOnly;
                 UpdateQualities();
-                PrepareVideoRotation();
+                PrepareVideoPicture();
                 _media.Source = audioOnly ? (IMediaPlaybackSource)_source : CreateFrameRateValidationPlaybackSource(_source, playback, generation, _ffmpegItem);
                 if (AppVersionInfo.IsTestBuild && playback.DolbyVisionRpuForward && !audioOnly) WatchDolbyVisionRpu(playback, generation);
                 // Start only after MediaOpened applies the previous position and pause state.
@@ -1143,7 +1143,7 @@ namespace BiliXbox
                     ErrorPanel.Visibility = Visibility.Collapsed;
                     OfficialVideoButton.Visibility = Visibility.Collapsed;
                     ApplyRestorePosition();
-                    ApplyVideoRotation();
+                    ApplyVideoPicture();
                     ApplyPlaybackSpeed();
                     // MediaOpened can still report the placeholder display size.
                     // Standard 4K tracks already passed encoded-dimension checks.
@@ -1337,6 +1337,7 @@ namespace BiliXbox
 
         private void Clock_Tick(object sender, object e)
         {
+            UpdateSleepTimer();
             if (_inBackground) { try { ObservePlaybackHistory(); UpdatePlaybackTransport(_sourceLoading || _media.PlaybackSession.PlaybackState == MediaPlaybackState.Buffering); } catch (Exception ex) { RecordBackgroundFailure("clock", ex); } return; }
             RenderSubtitle();
             ObservePlaybackHistory();

@@ -26,15 +26,17 @@ namespace BiliXbox.Controls
         private string _lastSvg;
         private double _width, _height;
         private int _videoWidth, _videoHeight, _turns;
+        private VideoAspectMode _mode;
+        private bool _mirrored;
 
         public DanmakuMaskController(FrameworkElement host) { _host = host; }
 
-        public void Apply(string svg, int videoWidth, int videoHeight, int turns)
+        public void Apply(string svg, int videoWidth, int videoHeight, int turns, VideoAspectMode mode, bool mirrored)
         {
             double width = _host.ActualWidth, height = _host.ActualHeight;
             if (width <= 0 || height <= 0) { Clear(); return; }
             if (_lastSvg == svg && _width == width && _height == height &&
-                _videoWidth == videoWidth && _videoHeight == videoHeight && _turns == turns) return;
+                _videoWidth == videoWidth && _videoHeight == videoHeight && _turns == turns && _mode == mode && _mirrored == mirrored) return;
             if (string.IsNullOrWhiteSpace(svg)) { Clear(); return; }
             var parsed = SvgMaskDocument.Parse(svg);
             var device = CanvasDevice.GetSharedDevice();
@@ -44,10 +46,10 @@ namespace BiliXbox.Controls
             {
                 double aspect = videoWidth > 0 && videoHeight > 0 ? (double)videoWidth / videoHeight : parsed.Width / parsed.Height;
                 double left, top, displayWidth, displayHeight;
-                VideoRotation.Fit(width, height, aspect, turns, out left, out top, out displayWidth, out displayHeight);
+                VideoRotation.Layout(width, height, aspect, turns, mode, out left, out top, out displayWidth, out displayHeight);
                 var viewport = Matrix3x2.CreateTranslation((float)-parsed.X, (float)-parsed.Y)
                     * Matrix3x2.CreateScale((float)(1 / parsed.Width), (float)(1 / parsed.Height))
-                    * VideoRotation.FrameToPicture(turns, left, top, displayWidth, displayHeight);
+                    * VideoRotation.FrameToPicture(turns, mirrored, left, top, displayWidth, displayHeight);
                 using (var document = CanvasSvgDocument.LoadFromXml(device, parsed.Xml))
                 {
                     foreach (var item in parsed.Paths)
@@ -82,7 +84,7 @@ namespace BiliXbox.Controls
                 _clip?.Dispose(); _path?.Dispose();
                 _clip = newClip; _path = newPath;
                 _lastSvg = svg; _width = width; _height = height;
-                _videoWidth = videoWidth; _videoHeight = videoHeight; _turns = turns;
+                _videoWidth = videoWidth; _videoHeight = videoHeight; _turns = turns; _mode = mode; _mirrored = mirrored;
             }
             finally
             {

@@ -781,13 +781,13 @@ namespace BiliXbox
 
             if (_playerUi.Drawer == PlayerDrawer.Settings)
             {
-                if (_settingsShowsOptions && MoveVideoRotationFocus(current, direction)) return;
+                if (_settingsShowsOptions && MoveOptionRowFocus(current, direction)) return;
                 // Explicit order includes options below the viewport. Focusing
                 // the next row scrolls its own focus visual into view.
                 var options = new List<Control> { SettingsCloseButton };
                 if (_settingsShowsOptions)
                 {
-                    foreach (var option in _experienceOptions) if (IsVideoRotationRowStop(option, current)) options.Add(option);
+                    foreach (var option in _experienceOptions) if (IsOptionRowStop(option, current)) options.Add(option);
                 }
                 else
                 {

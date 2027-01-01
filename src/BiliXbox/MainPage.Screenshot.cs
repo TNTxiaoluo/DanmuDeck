@@ -183,20 +183,23 @@ namespace BiliXbox
         private async Task<ScreenshotResult> CapturePlaybackScreenshotAsync(PlaybackInfo playback, TimeSpan position)
         {
             // Everything that lives on screen is read now, before any await.
-            double playerWidth = Math.Max(1, Player.ActualWidth), playerHeight = Math.Max(1, Player.ActualHeight);
+            var area = VideoArea;
+            double playerWidth = Math.Max(1, area.Width), playerHeight = Math.Max(1, area.Height);
             bool danmakuShown = Danmaku.Visibility == Visibility.Visible && DanmakuMaskHost.Visibility == Visibility.Visible
                 && DanmakuMaskHost.Opacity > 0 && Danmaku.ActualWidth > 0;
             var danmaku = danmakuShown ? Danmaku.Snapshot() : (IReadOnlyList<DanmakuSnapshotItem>)Array.Empty<DanmakuSnapshotItem>();
             var danmakuSettings = Danmaku.Settings;
-            var danmakuOrigin = danmakuShown ? Danmaku.TransformToVisual(Player).TransformPoint(new Point(0, 0)) : new Point();
+            var danmakuOrigin = danmakuShown ? Danmaku.TransformToVisual(WatchView).TransformPoint(new Point(0, 0)) : new Point();
             bool subtitleShown = SubtitleLayer.Visibility == Visibility.Visible && SubtitleLayer.ActualWidth > 0 && !string.IsNullOrWhiteSpace(SubtitleText.Text);
-            var subtitleOrigin = subtitleShown ? SubtitleLayer.TransformToVisual(Player).TransformPoint(new Point(0, 0)) : new Point();
+            var subtitleOrigin = subtitleShown ? SubtitleLayer.TransformToVisual(WatchView).TransformPoint(new Point(0, 0)) : new Point();
 
             // The output covers the player area (letterbox included, as seen on
             // screen) at the video's own pixel density, 3840 x 2160 at most.
             int sourceWidth = playback.VideoWidth > 0 ? playback.VideoWidth : 1920;
             int sourceHeight = playback.VideoHeight > 0 ? playback.VideoHeight : 1080;
             int turns = _videoRotation;
+            var aspectMode = _videoAspect;
+            bool mirrored = _videoMirrored;
             bool swapped = VideoRotation.SwapsSides(turns);
             double scale = ScreenshotScale(playerWidth, playerHeight, swapped ? sourceHeight : sourceWidth, swapped ? sourceWidth : sourceHeight);
             RenderedElement subtitle = null;
@@ -241,10 +244,10 @@ namespace BiliXbox
                             DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Ignore))
                         {
                             double left, top, width, height;
-                            VideoRotation.Fit(outputWidth, outputHeight, (double)frame.DisplayWidth / frame.Height, turns, out left, out top, out width, out height);
+                            VideoRotation.Layout(outputWidth, outputHeight, (double)frame.DisplayWidth / frame.Height, turns, aspectMode, out left, out top, out width, out height);
                             var bounds = new Rect(0, 0, frame.Width, frame.Height);
                             session.Transform = System.Numerics.Matrix3x2.CreateScale(1f / frame.Width, 1f / frame.Height)
-                                * VideoRotation.FrameToPicture(turns, left, top, width, height);
+                                * VideoRotation.FrameToPicture(turns, mirrored, left, top, width, height);
                             session.DrawImage(video, bounds, bounds, 1, CanvasImageInterpolation.HighQualityCubic);
                             session.Transform = System.Numerics.Matrix3x2.Identity;
                         }

@@ -37,7 +37,8 @@ namespace BiliXbox
             int mode; if (int.TryParse(values["videoEndMode"] as string, out mode) && mode >= 0 && mode <= 3) _endMode = (VideoEndMode)mode;
             _backgroundAudio = values["backgroundAudio"] as bool? == true;
             _splitComments = values["splitComments"] as bool? == true;
-            InitializeVideoRotation();
+            InitializeVideoPicture();
+            InitializeSleepTimer();
             _loopOption = AddExperienceButton("循环播放", () => {
                 SetEndMode(_endMode == VideoEndMode.NextPart ? VideoEndMode.ListLoop : _endMode == VideoEndMode.ListLoop ? VideoEndMode.Loop
                     : _endMode == VideoEndMode.Loop ? VideoEndMode.Stop : VideoEndMode.NextPart);
@@ -103,10 +104,11 @@ namespace BiliXbox
             bool split = _splitComments && _playerUi.Drawer == Controls.PlayerDrawer.Comments;
             double width = split ? Math.Max(360, WatchView.ActualWidth / 3) : 440;
             CommentSide.Width = ReplySide.Width = width;
-            Player.Margin = DanmakuMaskHost.Margin = new Thickness(0, 0, split ? width : 0, 0);
+            DanmakuMaskHost.Margin = new Thickness(0, 0, split ? width : 0, 0);
             double subtitleEdge = SubtitleEdgeOffset(_playerUi.ControlsVisible), subtitleRight = split ? width + 32 : 32;
             SubtitleLayer.Margin = SubtitleStyle.Top ? new Thickness(32, subtitleEdge, subtitleRight, 0) : new Thickness(32, 0, subtitleRight, subtitleEdge);
             DrawerBackdrop.Visibility = split ? Visibility.Collapsed : _playerUi.Drawer == Controls.PlayerDrawer.None ? Visibility.Collapsed : Visibility.Visible;
+            ApplyVideoAspect();
         }
         private void DisposeViewingExperience()
         {

@@ -80,7 +80,6 @@ namespace BiliXbox
         // player is scaled about the top-left of its letterboxed picture so
         // that the real rows fill it, and the padded rows are clipped off.
         private double _ffmpegPadScaleX = 1, _ffmpegPadScaleY = 1, _ffmpegPadAspect;
-        private bool _ffmpegPadHooked;
 
         private void ApplyFfmpegSurfaceCrop(Windows.Media.Playback.MediaPlayer player)
         {
@@ -104,42 +103,33 @@ namespace BiliXbox
             var ignored = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
             {
                 _ffmpegPadScaleX = sx; _ffmpegPadScaleY = sy; _ffmpegPadAspect = aspect;
-                if (!_ffmpegPadHooked) { Player.SizeChanged += (s, e) => UpdateFfmpegPaddingView(); _ffmpegPadHooked = true; }
-                UpdateFfmpegPaddingView();
+                UpdatePlayerTransform();
             });
         }
 
-        private void UpdateFfmpegPaddingView()
+        // Null when there is no padding to remove. Also sets the clip.
+        private Windows.UI.Xaml.Media.Transform FfmpegPaddingTransform(double width, double height)
         {
-            double width = Player.ActualWidth, height = Player.ActualHeight;
             if (_ffmpegPadAspect <= 0 || (_ffmpegPadScaleX == 1 && _ffmpegPadScaleY == 1) || width <= 0 || height <= 0)
             {
-                Player.RenderTransform = null;
                 Player.Clip = null;
-                return;
+                return null;
             }
-            // The renderer letterboxes the padded surface into the video's own
-            // aspect ratio (Stretch="Uniform"), turned by 画面旋转. The frame's
-            // top-left corner stays put; the padding is at its far edges.
+            // The renderer lays out the padded surface like the video itself
+            // (画面比例). The frame's top-left corner stays put; the padding is
+            // at its far edges. A forced ratio is the view's own shape, so the
+            // picture fills it.
             double left, top, pictureWidth, pictureHeight;
-            VideoRotation.Fit(width, height, _ffmpegPadAspect, _videoRotation, out left, out top, out pictureWidth, out pictureHeight);
-            var picture = VideoRotation.FrameToPicture(_videoRotation, left, top, pictureWidth, pictureHeight);
-            var origin = System.Numerics.Vector2.Transform(System.Numerics.Vector2.Zero, picture);
-            var edge = System.Numerics.Vector2.Transform(
-                new System.Numerics.Vector2((float)(1 / _ffmpegPadScaleX), (float)(1 / _ffmpegPadScaleY)), picture);
-            bool swapped = VideoRotation.SwapsSides(_videoRotation);
-            Player.RenderTransform = new Windows.UI.Xaml.Media.ScaleTransform
-            {
-                CenterX = origin.X, CenterY = origin.Y,
-                ScaleX = swapped ? _ffmpegPadScaleY : _ffmpegPadScaleX, ScaleY = swapped ? _ffmpegPadScaleX : _ffmpegPadScaleY
-            };
-            // Clip is in the element's own (pre-transform) coordinates.
-            Player.Clip = new Windows.UI.Xaml.Media.RectangleGeometry
-            {
-                Rect = new Windows.Foundation.Rect(new Windows.Foundation.Point(origin.X, origin.Y), new Windows.Foundation.Point(edge.X, edge.Y))
-            };
+            VideoRotation.Layout(width, height, _ffmpegPadAspect, 0,
+                VideoRotation.ForcesRatio(_videoAspect) ? VideoAspectMode.Stretch : _videoAspect, out left, out top, out pictureWidth, out pictureHeight);
+            // Clip is in the element's own (pre-transform) coordinates. 填充
+            // reaches past the view; what is scaled must stay inside it.
+            var visible = new Windows.Foundation.Rect(left, top, pictureWidth / _ffmpegPadScaleX, pictureHeight / _ffmpegPadScaleY);
+            visible.Intersect(new Windows.Foundation.Rect(left - left / _ffmpegPadScaleX, top - top / _ffmpegPadScaleY,
+                width / _ffmpegPadScaleX, height / _ffmpegPadScaleY));
+            Player.Clip = new Windows.UI.Xaml.Media.RectangleGeometry { Rect = visible };
+            return new Windows.UI.Xaml.Media.ScaleTransform { CenterX = left, CenterY = top, ScaleX = _ffmpegPadScaleX, ScaleY = _ffmpegPadScaleY };
         }
-
         private void RecordFfmpegVideoState(string stage)
         {
             var ffmpeg = _ffmpegVideo;
