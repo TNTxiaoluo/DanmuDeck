@@ -119,18 +119,24 @@ namespace BiliXbox
                 return;
             }
             // The renderer letterboxes the padded surface into the video's own
-            // aspect ratio (Stretch="Uniform").
-            double pictureWidth = width, pictureHeight = width / _ffmpegPadAspect;
-            if (pictureHeight > height) { pictureHeight = height; pictureWidth = height * _ffmpegPadAspect; }
-            double left = (width - pictureWidth) / 2, top = (height - pictureHeight) / 2;
+            // aspect ratio (Stretch="Uniform"), turned by 画面旋转. The frame's
+            // top-left corner stays put; the padding is at its far edges.
+            double left, top, pictureWidth, pictureHeight;
+            VideoRotation.Fit(width, height, _ffmpegPadAspect, _videoRotation, out left, out top, out pictureWidth, out pictureHeight);
+            var picture = VideoRotation.FrameToPicture(_videoRotation, left, top, pictureWidth, pictureHeight);
+            var origin = System.Numerics.Vector2.Transform(System.Numerics.Vector2.Zero, picture);
+            var edge = System.Numerics.Vector2.Transform(
+                new System.Numerics.Vector2((float)(1 / _ffmpegPadScaleX), (float)(1 / _ffmpegPadScaleY)), picture);
+            bool swapped = VideoRotation.SwapsSides(_videoRotation);
             Player.RenderTransform = new Windows.UI.Xaml.Media.ScaleTransform
             {
-                CenterX = left, CenterY = top, ScaleX = _ffmpegPadScaleX, ScaleY = _ffmpegPadScaleY
+                CenterX = origin.X, CenterY = origin.Y,
+                ScaleX = swapped ? _ffmpegPadScaleY : _ffmpegPadScaleX, ScaleY = swapped ? _ffmpegPadScaleX : _ffmpegPadScaleY
             };
             // Clip is in the element's own (pre-transform) coordinates.
             Player.Clip = new Windows.UI.Xaml.Media.RectangleGeometry
             {
-                Rect = new Windows.Foundation.Rect(left, top, pictureWidth / _ffmpegPadScaleX, pictureHeight / _ffmpegPadScaleY)
+                Rect = new Windows.Foundation.Rect(new Windows.Foundation.Point(origin.X, origin.Y), new Windows.Foundation.Point(edge.X, edge.Y))
             };
         }
 

@@ -37,6 +37,7 @@ namespace BiliXbox
             int mode; if (int.TryParse(values["videoEndMode"] as string, out mode) && mode >= 0 && mode <= 3) _endMode = (VideoEndMode)mode;
             _backgroundAudio = values["backgroundAudio"] as bool? == true;
             _splitComments = values["splitComments"] as bool? == true;
+            InitializeVideoRotation();
             _loopOption = AddExperienceButton("循环播放", () => {
                 SetEndMode(_endMode == VideoEndMode.NextPart ? VideoEndMode.ListLoop : _endMode == VideoEndMode.ListLoop ? VideoEndMode.Loop
                     : _endMode == VideoEndMode.Loop ? VideoEndMode.Stop : VideoEndMode.NextPart);

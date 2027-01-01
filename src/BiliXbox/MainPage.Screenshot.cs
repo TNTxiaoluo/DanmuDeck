@@ -196,7 +196,9 @@ namespace BiliXbox
             // screen) at the video's own pixel density, 3840 x 2160 at most.
             int sourceWidth = playback.VideoWidth > 0 ? playback.VideoWidth : 1920;
             int sourceHeight = playback.VideoHeight > 0 ? playback.VideoHeight : 1080;
-            double scale = ScreenshotScale(playerWidth, playerHeight, sourceWidth, sourceHeight);
+            int turns = _videoRotation;
+            bool swapped = VideoRotation.SwapsSides(turns);
+            double scale = ScreenshotScale(playerWidth, playerHeight, swapped ? sourceHeight : sourceWidth, swapped ? sourceWidth : sourceHeight);
             RenderedElement subtitle = null;
             if (subtitleShown)
             {
@@ -224,7 +226,8 @@ namespace BiliXbox
                     + " exact=" + (frame?.Exact ?? false) + " transfer=" + transfer + " ms=" + clock.ElapsedMilliseconds
                     + " danmaku=" + danmaku.Count + " subtitle=" + (subtitle != null));
 
-            if (frame != null) scale = ScreenshotScale(playerWidth, playerHeight, frame.DisplayWidth, frame.Height);
+            if (frame != null) scale = ScreenshotScale(playerWidth, playerHeight,
+                swapped ? frame.Height : frame.DisplayWidth, swapped ? frame.DisplayWidth : frame.Height);
             int outputWidth = Math.Max(1, (int)Math.Round(playerWidth * scale)), outputHeight = Math.Max(1, (int)Math.Round(playerHeight * scale));
             var device = CanvasDevice.GetSharedDevice();
             using (var target = new CanvasRenderTarget(device, outputWidth, outputHeight, 96))
@@ -237,10 +240,13 @@ namespace BiliXbox
                         using (var video = CanvasBitmap.CreateFromBytes(device, frame.Bgra, frame.Width, frame.Height,
                             DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Ignore))
                         {
-                            double fit = Math.Min(playerWidth / frame.DisplayWidth, playerHeight / frame.Height);
-                            double width = frame.DisplayWidth * fit * scale, height = frame.Height * fit * scale;
-                            var destination = new Rect((outputWidth - width) / 2, (outputHeight - height) / 2, width, height);
-                            session.DrawImage(video, destination, new Rect(0, 0, frame.Width, frame.Height), 1, CanvasImageInterpolation.HighQualityCubic);
+                            double left, top, width, height;
+                            VideoRotation.Fit(outputWidth, outputHeight, (double)frame.DisplayWidth / frame.Height, turns, out left, out top, out width, out height);
+                            var bounds = new Rect(0, 0, frame.Width, frame.Height);
+                            session.Transform = System.Numerics.Matrix3x2.CreateScale(1f / frame.Width, 1f / frame.Height)
+                                * VideoRotation.FrameToPicture(turns, left, top, width, height);
+                            session.DrawImage(video, bounds, bounds, 1, CanvasImageInterpolation.HighQualityCubic);
+                            session.Transform = System.Numerics.Matrix3x2.Identity;
                         }
                     }
                     DrawDanmaku(session, danmaku, danmakuSettings, danmakuOrigin, scale);

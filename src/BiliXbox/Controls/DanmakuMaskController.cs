@@ -6,6 +6,7 @@ using System.Linq;
 using System.Numerics;
 using System.Xml;
 using System.Xml.Linq;
+using BiliXbox.Models;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Svg;
@@ -24,16 +25,16 @@ namespace BiliXbox.Controls
         private CompositionPathGeometry _path;
         private string _lastSvg;
         private double _width, _height;
-        private int _videoWidth, _videoHeight;
+        private int _videoWidth, _videoHeight, _turns;
 
         public DanmakuMaskController(FrameworkElement host) { _host = host; }
 
-        public void Apply(string svg, int videoWidth, int videoHeight)
+        public void Apply(string svg, int videoWidth, int videoHeight, int turns)
         {
             double width = _host.ActualWidth, height = _host.ActualHeight;
             if (width <= 0 || height <= 0) { Clear(); return; }
             if (_lastSvg == svg && _width == width && _height == height &&
-                _videoWidth == videoWidth && _videoHeight == videoHeight) return;
+                _videoWidth == videoWidth && _videoHeight == videoHeight && _turns == turns) return;
             if (string.IsNullOrWhiteSpace(svg)) { Clear(); return; }
             var parsed = SvgMaskDocument.Parse(svg);
             var device = CanvasDevice.GetSharedDevice();
@@ -42,11 +43,11 @@ namespace BiliXbox.Controls
             try
             {
                 double aspect = videoWidth > 0 && videoHeight > 0 ? (double)videoWidth / videoHeight : parsed.Width / parsed.Height;
-                double displayWidth = Math.Min(width, height * aspect), displayHeight = displayWidth / aspect;
-                float left = (float)((width - displayWidth) / 2), top = (float)((height - displayHeight) / 2);
+                double left, top, displayWidth, displayHeight;
+                VideoRotation.Fit(width, height, aspect, turns, out left, out top, out displayWidth, out displayHeight);
                 var viewport = Matrix3x2.CreateTranslation((float)-parsed.X, (float)-parsed.Y)
-                    * Matrix3x2.CreateScale((float)(displayWidth / parsed.Width), (float)(displayHeight / parsed.Height))
-                    * Matrix3x2.CreateTranslation(left, top);
+                    * Matrix3x2.CreateScale((float)(1 / parsed.Width), (float)(1 / parsed.Height))
+                    * VideoRotation.FrameToPicture(turns, left, top, displayWidth, displayHeight);
                 using (var document = CanvasSvgDocument.LoadFromXml(device, parsed.Xml))
                 {
                     foreach (var item in parsed.Paths)
@@ -67,7 +68,7 @@ namespace BiliXbox.Controls
                 // Preserve comments in letterbox bars; the mask follows the
                 // displayed video rectangle, including portrait video alignment.
                 using (var whole = CanvasGeometry.CreateRectangle(device, 0, 0, (float)width, (float)height))
-                using (var video = CanvasGeometry.CreateRectangle(device, left, top, (float)displayWidth, (float)displayHeight))
+                using (var video = CanvasGeometry.CreateRectangle(device, (float)left, (float)top, (float)displayWidth, (float)displayHeight))
                     visible = whole.CombineWith(video, Matrix3x2.Identity, CanvasGeometryCombine.Exclude);
                 foreach (var piece in pieces)
                 {
@@ -81,7 +82,7 @@ namespace BiliXbox.Controls
                 _clip?.Dispose(); _path?.Dispose();
                 _clip = newClip; _path = newPath;
                 _lastSvg = svg; _width = width; _height = height;
-                _videoWidth = videoWidth; _videoHeight = videoHeight;
+                _videoWidth = videoWidth; _videoHeight = videoHeight; _turns = turns;
             }
             finally
             {

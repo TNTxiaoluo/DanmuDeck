@@ -232,7 +232,7 @@ namespace BiliXbox
                 if (_disposed || token.IsCancellationRequested || service != _danmakuMaskService || version != _danmakuMaskVersion) return;
                 var current = _media.PlaybackSession.Position;
                 if (frame == null || current < frame.Time || current >= frame.EndTime) { _danmakuMaskController.Clear(); return; }
-                _danmakuMaskController.Apply(frame.Svg, _playback?.VideoWidth ?? 0, _playback?.VideoHeight ?? 0);
+                _danmakuMaskController.Apply(frame.Svg, _playback?.VideoWidth ?? 0, _playback?.VideoHeight ?? 0, _videoRotation);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
