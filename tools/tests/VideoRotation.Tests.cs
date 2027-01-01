@@ -45,7 +45,8 @@ namespace BiliXbox.VideoRotationTests
                     && Near(Math.Min(origin.Y, scaled.Y), top) && Near(Math.Max(origin.Y, scaled.Y), top + height),
                     "padding removed at " + 90 * turns + " degrees");
             }
-            return "PASS: " + _checks + " video rotation geometry checks (offline).";
+            new RowFixture().Run();
+            return "PASS: " + _checks + " video rotation geometry and icon row checks (offline).";
         }
 
         private static void CheckFit(double aspect, int turns, double left, double top, double width, double height)
@@ -61,6 +62,37 @@ namespace BiliXbox.VideoRotationTests
             var first = Vector2.Transform(Vector2.Zero, map);
             var second = Vector2.Transform(Vector2.UnitX, map);
             Check(Near(first.X, x0) && Near(first.Y, y0) && Near(second.X, x1) && Near(second.Y, y1), "corners turns=" + turns);
+        }
+
+        private class Control { }
+        private sealed class Button : Control { }
+        private static class Controls { internal enum PlayerDirection { Left, Right, Up, Down } }
+
+        private sealed class RowFixture
+        {
+            private readonly List<Button> _rotationOptions = new List<Button> { new Button(), new Button(), new Button(), new Button() };
+            private int _videoRotation;
+            private Control _focused;
+
+            private void FocusGamepadControl(Control control) { _focused = control; }
+
+            /* ROW_METHODS */
+
+            internal void Run()
+            {
+                var row = _rotationOptions;
+                var other = new Button();
+                Check(MoveVideoRotationFocus(row[0], Controls.PlayerDirection.Right) && _focused == row[1], "right moves one icon");
+                Check(MoveVideoRotationFocus(row[3], Controls.PlayerDirection.Right) && _focused == row[3], "right stops at the last icon");
+                Check(MoveVideoRotationFocus(row[0], Controls.PlayerDirection.Left) && _focused == row[0], "left stops at the first icon");
+                Check(!MoveVideoRotationFocus(row[1], Controls.PlayerDirection.Down) && !MoveVideoRotationFocus(other, Controls.PlayerDirection.Right),
+                    "vertical moves and other options keep the list navigation");
+                _videoRotation = 2;
+                Check(row.FindAll(icon => IsVideoRotationRowStop(icon, other)).Count == 1 && IsVideoRotationRowStop(row[2], other),
+                    "the list enters the row at the selected icon");
+                Check(row.FindAll(icon => IsVideoRotationRowStop(icon, row[1])).Count == 1 && IsVideoRotationRowStop(row[1], row[1])
+                    && IsVideoRotationRowStop(other, row[1]), "leaving the row counts it as one stop");
+            }
         }
 
         private static bool Near(double a, double b) => Math.Abs(a - b) < 0.01;

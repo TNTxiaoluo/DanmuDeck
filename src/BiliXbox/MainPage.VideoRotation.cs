@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BiliXbox.Controls;
 using BiliXbox.Models;
 using BiliXbox.Services;
 using Windows.Media.MediaProperties;
@@ -34,12 +35,8 @@ namespace BiliXbox
                     Style = (Style)Application.Current.Resources["TvRowButtonStyle"], Tag = action,
                     HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
                     Padding = new Thickness(0, 12, 0, 12), BorderThickness = new Thickness(3),
-                    Content = new FontIcon
-                    {
-                        FontFamily = new FontFamily("Segoe MDL2 Assets"), Glyph = "\uE8B9", FontSize = 26,
-                        RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
-                        RenderTransform = new RotateTransform { Angle = 90 * turns }
-                    }
+                    Content = new VideoRotationIcon(turns)
+
                 };
                 AutomationProperties.SetName(button, name);
                 ToolTipService.SetToolTip(button, name);
